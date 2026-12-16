@@ -1,0 +1,134 @@
+{
+  "_about": "에이드 › 기억의 '쓰임' 보기와 '저장' 보기의 '쓰는 곳'이 함께 읽는 한 벌. 줄마다 src는 그 말이 사실인 코드 자리([파일, 그 안의 글]). 파일은 aide: 또는 cc: 로 시작해요. cc/memuse.py check()가 자리가 사라지면 알려 줘요 (python3 -m cc.memuse).",
+
+  "places": {
+    "me": ["나", "Me"],
+    "me/taste": ["단축어 › 음악 목록", "Shortcuts › Music"],
+    "rules": ["에이드 공통 규칙", "Aide's common rules"],
+    "project": ["프로젝트", "Projects"],
+    "project/rules": ["프로젝트 › 규칙", "Projects › Rules"],
+    "project/jobsearch/profile": ["지원자 프로필", "Applicant profile"],
+    "project/jobsearch/resume_source": ["이력서 원본", "Resume source"],
+    "project/jobsearch/site_maps": ["사이트 요령", "Site maps"],
+    "project/jobsearch/appeal": ["어필 색인", "Appeal index"],
+    "project/jobsearch/qa": ["쓴 답", "Written answers"],
+    "project/jobsearch/applications": ["지원서 기록", "Application records"],
+    "project/jobsearch/records": ["지원 현황 기록", "Pipeline records"],
+    "journal": ["일지", "Journal"],
+    "past": ["지난 대화", "Past conversations"],
+    "automem": ["자동 메모리", "Auto memory"],
+    "docs": ["Claude Code 지침", "Claude Code instructions"],
+    "agents": ["서브에이전트 = 역할", "Subagents = roles"],
+    "session": ["세션 기록", "Session records"],
+    "-screen": ["지금 화면", "Screen now"],
+    "-brief": ["에이드의 지시", "Aide's brief"],
+    "-tasks": ["맡긴 일 목록", "Handed work list"],
+    "-recorded": ["녹화한 순서", "Recorded steps"]
+  },
+
+  "marks": { "on": ["늘", "Always"], "pull": ["필요할 때", "On demand"], "write": ["남김", "Kept"] },
+
+  "table": [
+    { "group": ["나와 지난 일", "You and past work"], "rows": ["me", "me/taste", "journal", "past", "session"] },
+    { "group": ["규칙과 프로젝트", "Rules and projects"], "rows": ["rules", "project", "project/rules", "agents", "automem", "docs"] },
+    { "group": ["그때그때", "In the moment"], "rows": ["-screen", "-brief", "-tasks", "-recorded"] },
+    { "group": ["잡 지원이 따로 갖는 기억", "Job search's own memory"], "fold": true, "rows": ["project/jobsearch/profile", "project/jobsearch/resume_source", "project/jobsearch/site_maps", "project/jobsearch/appeal", "project/jobsearch/qa", "project/jobsearch/applications", "project/jobsearch/records"] }
+  ],
+
+  "moments": [
+    { "id": "talk", "name": ["대화할 때", "When we talk"], "who": ["에이드", "Aide"], "rows": [
+      { "mem": "me", "mark": "on", "text": ["대화를 시작할 때 나에 대해 기억해 둔 것을 읽어요", "Reads what it remembers about you when a talk starts"], "src": [["aide:src/v2/context.ts", "export function meCard"], ["aide:src/cc/main.ts", "ctx.meCard()"]] },
+      { "mem": "me/taste", "mark": "on", "text": ["대화를 시작할 때 좋아하는 음악 목록을 읽어요", "Reads your music list when a talk starts"], "src": [["aide:src/v2/context.ts", "export function meCard"], ["aide:src/v2/context.ts", "tastes"]] },
+      { "mem": "rules", "mark": "on", "text": ["어떻게 말하고 움직일지 늘 따라요", "Always follows how to talk and act"], "src": [["aide:src/cc/prompts.ts", "export const MAIN"]] },
+      { "mem": "project", "mark": "on", "text": ["어떤 프로젝트와 역할이 있는지만 알아요", "Knows only which projects and roles exist"], "src": [["aide:src/v2/context.ts", "export function packCatalog"]] },
+      { "mem": "journal", "mark": "on", "text": ["대화를 시작할 때 최근 7일 동안 한 일을 읽어요", "Reads the last 7 days of work when a talk starts"], "src": [["aide:src/cc/main.ts", "ctx.journalDays(Number((settings() as any).journalDays) || 7)"]] },
+      { "mem": "journal", "mark": "pull", "text": ["더 오래된 일은 필요할 때 찾아요", "Searches older work when needed"], "src": [["aide:src/cc/prompts.ts", "name: \"recall\""]] },
+      { "mem": "past", "mark": "pull", "text": ["필요하면 그때 나눈 말을 다시 열어요", "Opens what was said then, when needed"], "src": [["aide:src/cc/prompts.ts", "name: \"read_session\""]] },
+      { "mem": "automem", "mark": "on", "text": ["command-center 폴더에서 배운 것의 제목 목록을 읽고, 내용은 필요할 때 열어요", "Reads the titles of what was learned in command-center; opens one when needed"], "src": [["aide:src/cc/main.ts", "static mainCwd()"]] },
+      { "mem": "docs", "mark": "write", "text": ["Claude Code 지침이 바뀌면 에이드에도 필요한 줄만 골라 제안해요. 받은 줄만 '나'와 프로젝트 규칙에 들어가요", "When your Claude Code instructions change, it proposes only the lines Aide also needs. Only those you take go into Me and project rules"], "src": [["aide:src/instr-sources.ts", "export function sync"], ["cc:cc/instr.py", "def decide"]] },
+      { "mem": "-screen", "mark": "on", "text": ["말할 때마다 지금 화면을 봐요", "Sees the screen every time you speak"], "src": [["aide:src/cc/main.ts", "pageBlock(pg, samePage)"]] }
+    ] },
+
+    { "id": "role", "name": ["역할이 일할 때", "When a role works"], "who": ["맡은 일", "Handed work"], "rows": [
+      { "mem": "-brief", "mark": "on", "text": ["에이드가 할 일을 적고, 최근 대화는 코드가 그대로 붙여요", "Aide writes the task; code adds the recent talk word for word"], "src": [["aide:src/cc/prompts.ts", "역할은 이 대화를 못 보지만"], ["aide:src/cc/background.mjs", "export function withTalk"]] },
+      { "mem": "agents", "mark": "on", "text": ["에이드가 대화를 열 때 역할 설명서를 새로 만들어요", "Aide rewrites each role's instructions when a conversation opens"], "src": [["aide:src/cc/packs.ts", "export function buildPlugins"]] },
+      { "mem": "rules", "mark": "on", "text": ["에이드와 같은 규칙을 따라요", "Follows the same rules as Aide"], "src": [["aide:src/cc/packs.ts", "ROLE_RULES({ repos"]] },
+      { "mem": "me", "mark": "on", "text": ["나에 대해 기억해 둔 것을 받아요 (음악 취향은 빼고)", "Gets what is remembered about you, without music"], "src": [["aide:src/v2/context.ts", "export function roleMeCard"]] },
+      { "mem": "project/rules", "mark": "on", "text": ["그 프로젝트의 공통 규칙과 자기 역할의 규칙을 받아요", "Gets the project's shared rules and its own role's"], "src": [["aide:src/v2/context.ts", "export function packCard"]] },
+      { "mem": "automem", "mark": "on", "text": ["그 프로젝트 코드 폴더와 command-center에서 배운 것의 제목 목록을 받아요", "Gets the titles of what was learned in the project's folders and command-center"], "src": [["aide:src/cc/packs.ts", "index.slice(0, 6000)"]] },
+      { "mem": "docs", "mark": "on", "text": ["코드를 고치는 역할은 그 저장소의 CLAUDE.md·AGENTS.md를 그대로 받아요. 에이드 공통 규칙이 우선이에요", "A role that edits code gets its repo's CLAUDE.md and AGENTS.md as they are; Aide's common rules come first"], "src": [["aide:src/cc/packs.ts", "instr.rawBlock"], ["aide:src/instr-sources.ts", "export function rawBlock"]] },
+      { "mem": "past", "mark": "pull", "text": ["에이드가 알려 준 지난 대화만 열어요", "Opens only the past conversation Aide points to"], "src": [["aide:src/cc/prompts.ts", "지시에 지난 일의 대화 경로가 있으면"]] },
+      { "mem": "-screen", "mark": "pull", "text": ["필요할 때 화면을 직접 봐요", "Looks at the screen when it needs to"], "src": [["aide:src/cc/packs.ts", "mcp__aide__look"]] },
+      { "group": ["잡 지원 역할만", "Job search roles only"] },
+      { "mem": "project/jobsearch/profile", "mark": "pull", "text": ["공고를 판단할 때는 일부, 지원서를 채울 때는 전부 읽어요", "Reads part when judging, all when filling"], "src": [["aide:src/cc/main.ts", "profile.judgeInput("], ["aide:src/cc/main.ts", "APPLICANT FACTS"], ["cc:aide/applicant.py", "def profile_slice"]] },
+      { "mem": "project/jobsearch/resume_source", "mark": "pull", "text": ["글은 미리 옮겨 둔 사본을 읽고, 올릴 때는 PDF 파일을 써요", "Reads a saved text copy; uploads the PDF"], "src": [["cc:aide/applicant.py", "self.resume_txt = "], ["aide:src/cc/main.ts", "RESUME FILE:"]] },
+      { "mem": "project/jobsearch/site_maps", "mark": "pull", "text": ["지원서를 열 때 그 사이트에서 배운 요령을 읽어요", "Reads that site's notes when a form opens"], "src": [["aide:src/cc/main.ts", "SITE MAP:"]] },
+      { "mem": "project/jobsearch/appeal", "mark": "pull", "text": ["긴 글로 답하는 칸이 보이면 읽어요", "Reads it when a written-answer field shows"], "src": [["aide:src/cc/writing-material.ts", "export function forForm"], ["aide:src/cc/writing-material.ts", "APPEAL_HEAD"]] },
+      { "mem": "project/jobsearch/qa", "mark": "pull", "text": ["내가 직접 쓰거나 고친 답 가운데 한 회사 전용이 아닌 것을 최근 10개까지 참고해요", "Uses up to 10 recent answers you wrote or fixed that are not about one company"], "src": [["aide:src/cc/writing-material.ts", "MAX_QA = 10"], ["aide:src/cc/writing-material.ts", "r.by === \"user\""]] }
+    ] },
+
+    { "id": "quick", "name": ["단축어가 돌 때", "When a shortcut runs"], "who": ["정해 둔 말", "Set phrases"], "shortcuts": [
+      { "id": "music", "name": ["음악 틀기", "Play music"], "say": ["\"피아노 틀어 줘\"", "\"play some piano\""],
+        "note": ["\"음악 틀어 줘\"만 하면 어떤 거냐고 되물어요.", "\"play music\" alone asks which one."],
+        "src": [["aide:skills-real/music/SKILL.md", "name: music"], ["aide:src/skills/basics.ts", "export function asksTaste"], ["aide:src/skills/basics.ts", "어떤 거요?"]],
+        "steps": [
+          { "text": ["말에서 음악 이름 찾기", "Find the music's name in the words"], "mem": ["me/taste"], "src": [["aide:src/skills/basics.ts", "function pickTaste"]] },
+          { "text": ["에이드 크롬에 그 영상 탭이 있나 확인", "Check Aide's Chrome for that video's tab"], "mem": [], "src": [["aide:src/skills/live.ts", "async function playInAgentChrome"]] },
+          { "text": ["없으면 뒤에 새 창 열기", "Or open a window behind"], "mem": ["me/taste"], "src": [["aide:src/skills/live.ts", "t = await newBackgroundTab(url, true)"]] },
+          { "text": ["정해 둔 소리 크기로 틀기 (없으면 50)", "Play at your volume (else 50)"], "mem": ["me"], "src": [["aide:src/skills/basics.ts", "musicVolume ?? 50"]] }
+        ] },
+      { "id": "start", "name": ["작업 시작", "Start working"], "say": ["\"좋은 아침\" \"일 시작하자\"", "\"set up my workspace\""],
+        "src": [["aide:skills-real/start/SKILL.md", "name: start"]],
+        "steps": [
+          { "text": ["음악 목록 보이고 묻기", "Show your music and ask"], "mem": ["me/taste"], "src": [["aide:src/skills/basics.ts", "me.tastes.slice(0, me.showTastes ?? 10)"]] },
+          { "text": ["고른 음악 틀기", "Play the pick"], "mem": ["me/taste"], "src": [["aide:src/skills/basics.ts", "s.awaiting === \"taste\""]] },
+          { "text": ["커맨드 센터와 Claude를 반반", "Command Center and Claude side by side"], "mem": [], "src": [["aide:src/skills/basics.ts", "ctx.effects.layout(\"browser\", \"Claude\")"]] }
+        ] },
+      { "id": "cc", "name": ["커맨드 센터 열기", "Open Command Center"], "say": ["\"커맨드 센터 열어 줘\"", "\"open command center\""],
+        "src": [["aide:skills-real/today/SKILL.md", "open:"]],
+        "steps": [
+          { "text": ["열고 Claude와 반반", "Open it beside Claude"], "mem": [], "src": [["aide:src/skills/basics.ts", "if (intent === \"open\")"]] }
+        ] },
+      { "id": "judge", "name": ["공고 판단", "Judge a posting"], "say": ["\"지원할까?\"", "\"should I apply?\""],
+        "note": ["이미 지원했거나 못 하는 언어면 모델 없이 바로 답해요.", "Applied already, or a language you don't work in: answered with no model."],
+        "src": [["aide:src/cc/judge.ts", "export function isJudgeAsk"]],
+        "steps": [
+          { "text": ["지금 공고 읽기", "Read the posting in front"], "mem": ["-screen"], "src": [["aide:src/cc/judge.ts", "await tab.text(30000)"]] },
+          { "text": ["이미 지원했는지 확인", "Applied already?"], "mem": ["project/jobsearch/records", "journal"], "src": [["cc:aide/applicant.py", "def applied_before"], ["cc:services/jobapply/provider.py", "ap.journal(home)"]] },
+          { "text": ["언어 조건 확인", "Language needed?"], "mem": ["project/jobsearch/profile"], "src": [["cc:aide/applicant.py", "def readable_languages"]] },
+          { "text": ["AI에게 한 번 물어 판단", "Ask the AI once"], "mem": ["project/rules", "project/jobsearch/profile", "project/jobsearch/resume_source"], "src": [["cc:aide/applicant.py", "def judge_criteria"], ["cc:aide/applicant.py", "profile_slice('judge', p=p)"]] },
+          { "text": ["답을 일지에 한 줄", "One journal line"], "mem": ["journal"], "write": true, "src": [["aide:src/cc/judge.ts", "source: \"aide:judge\""]] }
+        ] },
+      { "id": "apply", "name": ["지원하기", "Apply"], "say": ["\"지원하자\"", "\"let's apply\""],
+        "src": [["aide:src/cc/apply.ts", "export function isApplyAsk"]],
+        "steps": [
+          { "text": ["이미 보냈거나 채우는 중인지 확인", "Sent or being filled already?"], "mem": ["project/jobsearch/records", "journal"], "src": [["cc:aide/applicant.py", "def apply_fast"]] },
+          { "text": ["뒤에 새 탭 열기", "Open a tab behind"], "mem": [], "src": [["aide:src/cc/main.ts", "await this.openHand(r.posting.url"]] },
+          { "text": ["에이드가 작성 역할에게 맡김", "Aide hands it to the Writer"], "mem": [], "src": [["aide:src/cc/apply.ts", "main: true, posting"]] }
+        ] },
+      { "id": "replay", "name": ["녹화와 다시 하기", "Record and replay"], "say": ["\"녹화 시작\"", "\"start recording\""],
+        "note": ["녹화한 것은 지도 밖에 있어요. 저장한 순서에 판단 단계가 있으면 이력서를 읽어요.", "Recordings are kept off the map. A saved judging step reads your resume."],
+        "src": [["aide:skills-real/record/SKILL.md", "name: record"], ["aide:src/replay.ts", "steps.json"]],
+        "steps": [
+          { "text": ["누른 것과 한 말 적기", "Write down clicks and words"], "mem": ["-recorded"], "write": true, "src": [["aide:src/recorder.ts", "rec.jsonl"]] },
+          { "text": ["저장한 순서를 다시 (판단 단계만 AI)", "Run saved steps (AI only to judge)"], "mem": ["-recorded"], "src": [["aide:src/replay.ts", "steps.json"], ["aide:src/skills/replay.ts", "judge.readResume()"]] }
+        ] }
+    ] },
+
+    { "id": "end", "name": ["일이 끝날 때", "When work ends"], "who": ["남는 것", "What stays"], "rows": [
+      { "mem": "journal", "mark": "write", "text": ["하던 일이 바뀌면 한 일과 남은 일을 한 줄 남겨요", "Leaves one line of done and left when the work changes"], "src": [["aide:src/cc/main.ts", "private closeWork"]] },
+      { "mem": "past", "mark": "write", "text": ["나눈 말을 사진만 빼고 보관해요", "Keeps the talk, without photos"], "src": [["aide:src/cc/main.ts", "sessions.keep(w.id"]] },
+      { "mem": "session", "mark": "write", "text": ["보관한 뒤 원본은 지워요", "Deletes the original after keeping a copy"], "src": [["aide:src/cc/main.ts", "private finish(w: Work)"]] },
+      { "mem": "-tasks", "mark": "write", "text": ["역할이 마지막에 한 보고가 남아요", "A role's last report stays"], "src": [["aide:src/cc/main.ts", "private static logEnd"]] },
+      { "mem": "me", "mark": "write", "text": ["\"기억해 줘\" 한 것을 한 번 더 확인하고 남겨요", "Keeps what you asked to remember, after a second check"], "src": [["aide:src/memory-gate.ts", "export function keep"]] },
+      { "mem": "project/rules", "mark": "write", "text": ["프로젝트에 관해 \"기억해 줘\" 한 것을 남겨요 (역할은 직접 못 적어요)", "Keeps what you asked to remember about a project; roles cannot write it"], "src": [["aide:src/cc/guard.mjs", "memory files are not written directly"]] },
+      { "group": ["잡 지원", "Job search"] },
+      { "mem": "project/jobsearch/profile", "mark": "write", "text": ["구직에 관해 기억해 달라고 한 것을 남겨요", "Keeps what you asked to remember about the job hunt"], "src": [["aide:src/memory-gate.ts", "d.pack === \"jobsearch\""]] },
+      { "mem": "project/jobsearch/applications", "mark": "write", "text": ["긴 글 답과 그 근거를 지원서마다 남겨요", "Keeps written answers and their grounds per application"], "src": [["cc:aide/fill/grounds.py", "def save("]] },
+      { "mem": "project/jobsearch/qa", "mark": "write", "text": ["긴 글 답을 남겨요 (한 회사에만 맞는 질문은 빼고)", "Keeps written answers, except company-only questions"], "src": [["cc:aide/fill/grounds.py", "JOB_SPECIFIC.search(question)"]] },
+      { "mem": "journal", "mark": "write", "text": ["공고를 판단한 것과 보낸 지원서를 한 줄씩 남겨요", "Leaves a line for each judgement and sent application"], "src": [["aide:src/cc/main.ts", "private static sentLine"]] }
+    ] }
+  ],
+
+  "unused": { "settings": ["안 써요", "Not used"] }
+}

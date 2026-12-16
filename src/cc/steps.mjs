@@ -1,0 +1,223 @@
+// Every role's work is cut into steps (2026-12-09, the user asked for this). Roles have no todo tool (their tools: Bash, Read, Write …), so the list is this
+// one command, and code does the rest:
+//   node steps.mjs set  --task ID --role aide:coder --step "…" --step "…" --step "…"   (3 to 8; step 1 starts)
+//   node steps.mjs done --task ID --n 2 [--out "…"]                                   (ends step 2, step 3 starts)
+//   node steps.mjs show --task ID
+// gate(): a role's first change (a changing Bash, Edit, Write) without steps is turned down (stopguard.mjs, workboard.mjs).
+// Each start writes down the git state of the role's repositories; each end writes what changed during the step. So a step cut
+// in the middle is done again from a known state, and a new role gets the finished steps instead of a whole transcript.
+// Writes: AIDE_HOME/work/board/notes.jsonl, kinds "steps" and "step".
+import { startedDirectly } from "./is-main.mjs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { changing } from "./changing.mjs";
+import { mins, stepEstimate } from "./durations.mjs";
+
+export const SCRIPT = fileURLToPath(import.meta.url);
+export const aideHome = (env = process.env) => resolve(String(env.AIDE_HOME || join(homedir(), ".aide")).replace(/^~(?=\/|$)/, homedir()));
+export const MIN_STEPS = 3, MAX_STEPS = 8;
+/** runtime files: not part of anyone's work (as in workboard.mjs) */
+const NOISE = /(^|\/)\.DS_Store$|\.log$|^data\/|(^|\/)__pycache__\/|\.pyc$/;
+const notesFile = (h) => join(h, "work", "board", "notes.jsonl");
+const tilde = (p) => String(p).replace(/^~(?=\/|$)/, homedir());
+
+export function readSteps(h, task) {
+  let text = ""; try { text = readFileSync(notesFile(h), "utf8"); } catch { return []; }
+  const out = [];
+  for (const l of text.split("\n")) {
+    if (!l.includes('"step')) continue;
+    try { const n = JSON.parse(l); if ((n.kind === "steps" || n.kind === "step") && (!task || n.task === task)) out.push(n); } catch {}
+  }
+  return out;
+}
+function write(h, n, now) {
+  mkdirSync(join(h, "work", "board"), { recursive: true });
+  appendFileSync(notesFile(h), JSON.stringify({ at: new Date(now ?? Date.now()).toISOString(), ...n }) + "\n");
+}
+
+// ── the role and its repositories ────────────────────────────────────────────────────────────────
+/** the role's agent file ("aide:coder" → AIDE_HOME/plugins/aide/agents/coder.md), or "" */
+function agentFile(h, agentType) {
+  const [plugin, role] = String(agentType ?? "").split(":");
+  if (!plugin || !role || /[/.]/.test(plugin + role)) return "";
+  try { return readFileSync(join(h, "plugins", plugin, "agents", `${role}.md`), "utf8"); } catch { return ""; }
+}
+/** an Aide role that can run the command (it has Bash). Other subagents (think, Explore, a role without a shell) are not asked. */
+export function asksSteps(h, agentType) { return /^tools:.*\bBash\b/m.test(agentFile(h, agentType)); }
+
+export function reposOf(h, agentType) {
+  const m = agentFile(h, agentType).match(/\[이 (?:팩|프로젝트)의 저장소\]\s*([^\n]+)/);
+  let list = m ? m[1].split(/,\s*/) : [];
+  if (!list.length) {
+    let ids = []; try { ids = readdirSync(join(h, "projects")); } catch {}
+    for (const id of ids) { try { list.push(...(JSON.parse(readFileSync(join(h, "projects", id, "project.json"), "utf8")).repos ?? [])); } catch {} }
+  }
+  return [...new Set(list.map((r) => resolve(tilde(String(r).trim()))))].filter((r) => existsSync(join(r, ".git")));
+}
+
+// ── git state ────────────────────────────────────────────────────────────────────────────────────
+const git = (repo, args) => { try { return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", timeout: 8000, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 32 << 20 }); } catch { return ""; } };
+/** head and, for each uncommitted file, the hash of what is in it now ("-" for a deleted one) */
+export function snapshot(repos) {
+  return repos.map((repo) => {
+    const parts = git(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]).split("\0"), rels = [];
+    for (let i = 0; i < parts.length && rels.length < 300; i++) {
+      const e = parts[i]; if (!e) continue;
+      const code = e.slice(0, 2), rel = e.slice(3);
+      if (/^R|^C/.test(code)) i++;
+      if (!NOISE.test(rel)) rels.push(rel);
+    }
+    const there = rels.filter((r) => existsSync(join(repo, r)));
+    const hashes = there.length ? git(repo, ["hash-object", "--", ...there]).trim().split("\n") : [];
+    const files = {};
+    for (const r of rels) files[r] = hashes[there.indexOf(r)] || "-";
+    return { repo, head: git(repo, ["rev-parse", "HEAD"]).trim(), files };
+  });
+}
+/** what is different between two snapshots: files touched or committed, and the commits made in between */
+export function changedSince(before = [], after = []) {
+  const files = [], commits = [];
+  for (const a of after) {
+    const b = before.find((x) => x.repo === a.repo); if (!b) continue;
+    const name = a.repo.split("/").pop(), set = new Set();
+    const inCommits = a.head !== b.head && b.head ? git(a.repo, ["diff", "--name-only", b.head, a.head]).split("\n").filter(Boolean) : [];
+    for (const rel of new Set([...Object.keys(a.files), ...Object.keys(b.files), ...inCommits])) {
+      // uncommitted before: compare what is in it now (committed since without a further change is not a new change)
+      const now = a.files[rel] ?? (b.files[rel] !== undefined ? (existsSync(join(a.repo, rel)) ? git(a.repo, ["hash-object", "--", rel]).trim() : "-") : undefined);
+      if (b.files[rel] !== undefined && now === b.files[rel]) continue;
+      if (!NOISE.test(rel)) set.add(rel);
+    }
+    for (const rel of [...set].sort()) files.push(`${name}/${rel}`);
+    if (a.head !== b.head && b.head) commits.push(...git(a.repo, ["log", "--format=%h %s", `${b.head}..${a.head}`]).split("\n").filter(Boolean).map((c) => `${name} ${c.slice(0, 80)}`));
+  }
+  return { files, commits };
+}
+
+// ── progress ─────────────────────────────────────────────────────────────────────────────────────
+/** The role's list now: {total, n (the current step; total + 1 when all ended), name, since, elapsedMs, steps} or null */
+export function progress(h, task, now = Date.now()) {
+  let list = null, marks = [];
+  for (const x of readSteps(h, task)) {
+    if (x.kind === "steps") { list = x; marks = []; } else marks.push(x);
+  }
+  if (!list) return null;
+  const steps = list.steps.map((name, i) => {
+    const start = marks.filter((m) => m.n === i + 1 && m.state === "start").pop(), end = marks.filter((m) => m.n === i + 1 && m.state === "done").pop();
+    return { n: i + 1, name, start: start?.at, end: end?.at, snap: start?.snap, files: end?.files ?? [], commits: end?.commits ?? [], out: end?.out ?? "" };
+  });
+  const cur = steps.find((s) => !s.end), total = steps.length, since = cur?.start ? Date.parse(cur.start) : 0;
+  return { total, n: cur ? cur.n : total + 1, name: cur?.name ?? "", since, elapsedMs: since ? Math.max(0, now - since) : 0, role: list.role ?? "", steps };
+}
+const secs = (ms) => (ms < 90_000 ? `${Math.round(ms / 1000)}초째` : `${Math.round(ms / 60_000)}분째`);
+/** "4/8단계 · 30초째" (the board), with the record's usual length of one step when there is one */
+export function progressLine(h, task, now = Date.now()) {
+  const p = progress(h, task, now);
+  if (!p) return "";
+  if (p.n > p.total) return `${p.total}/${p.total}단계 끝`;
+  const est = stepEstimate(h, p.role, p.total);
+  return `${p.n}/${p.total}단계 · ${secs(p.elapsedMs)}${est ? ` · 보통 ${mins(est)}` : ""}`;
+}
+/** the role box's words for a steps command (cc/main.ts sees the call before it runs), or "" */
+export function labelOf(command, h = aideHome()) {
+  const c = String(command ?? "");
+  const m = /steps\.mjs["']?\s+(set|done)\b/.exec(c);
+  if (!m) return "";
+  if (m[1] === "set") { const all = [...c.matchAll(/--step\s+(?:"([^"]*)"|'([^']*)'|(\S+))/g)].map((x) => x[1] ?? x[2] ?? x[3]); return all.length ? `1/${all.length}단계 · ${all[0]}` : ""; }
+  const task = /--task\s+["']?([\w-]+)/.exec(c)?.[1], n = Number(/--n\s+["']?(\d+)/.exec(c)?.[1]);
+  const p = task && n ? progress(h, task) : null;
+  if (!p) return "";
+  return n >= p.total ? `${p.total}/${p.total}단계 끝` : `${n + 1}/${p.total}단계 · ${p.steps[n].name}`;
+}
+
+/** Lines for a role continued after a restart (cc/main.ts resumeCut): finished steps and what each left, the step it was in,
+ *  and what has changed since that step began. [] when the role declared no steps. */
+export function stepBrief(h, task) {
+  const p = progress(h, task);
+  if (!p) return [];
+  const some = (xs) => (xs.length > 8 ? `${xs.slice(0, 8).join(", ")} 외 ${xs.length - 8}` : xs.join(", "));
+  const out = [`단계 기록 (전체 ${p.total}, 끝난 것 ${p.n - 1}):`];
+  for (const s of p.steps.filter((x) => x.end)) out.push(`  ${s.n}. 끝남 · ${s.name}${s.out ? ` · ${s.out}` : ""}${s.files.length ? ` · 바뀐 파일: ${some(s.files)}` : ""}${s.commits.length ? ` · 커밋: ${some(s.commits)}` : ""}`);
+  const cur = p.steps[p.n - 1];
+  if (cur) {
+    const d = cur.snap ? changedSince(cur.snap, snapshot(cur.snap.map((x) => x.repo))) : { files: [], commits: [] };
+    out.push(`  ${cur.n}. 하던 중 · ${cur.name} · ${d.files.length || d.commits.length
+      ? `이 단계를 시작한 뒤 바뀐 것: ${some([...d.files, ...d.commits])}. 반쯤 됐을 수 있으니 git diff로 먼저 확인하고 같은 것을 두 번 하지 마 (남의 일이 바꾼 것일 수도 있어: 되돌리지 마)`
+      : "시작한 뒤 바뀐 파일 없음: 처음부터 다시 해"}`);
+    for (const s of p.steps.slice(p.n)) out.push(`  ${s.n}. 남음 · ${s.name}`);
+  }
+  return out;
+}
+
+// ── writing ──────────────────────────────────────────────────────────────────────────────────────
+export function setSteps(h, task, role, names, now) {
+  write(h, { kind: "steps", task, role, steps: names }, now);
+  write(h, { kind: "step", task, n: 1, state: "start", snap: snapshot(reposOf(h, role)) }, now);
+}
+export function doneStep(h, task, n, out = "", now = Date.now()) {
+  const p = progress(h, task, now);
+  if (!p) return "단계 목록이 없어. 먼저 set으로 적어.";
+  const s = p.steps[n - 1];
+  if (!s) return `${n}번째 단계는 없어 (전체 ${p.total}).`;
+  if (s.end) return `${n}번째는 이미 끝났다고 적혀 있어. 지금은 ${p.n > p.total ? "모두 끝" : `${p.n}번째`}.`;
+  if (n !== p.n) return `지금은 ${p.n}번째야 (${p.name}). 순서대로 끝내거나, 계획이 바뀌었으면 set으로 남은 단계를 다시 적어.`;
+  const repos = (s.snap ?? []).map((x) => x.repo), snap = snapshot(repos);
+  const d = changedSince(s.snap ?? [], snap);
+  write(h, { kind: "step", task, n, state: "done", role: p.role, ms: s.start ? now - Date.parse(s.start) : 0, files: d.files, commits: d.commits, ...(out ? { out } : {}) }, now);
+  if (n < p.total) write(h, { kind: "step", task, n: n + 1, state: "start", snap }, now);
+  return n < p.total ? `${n}/${p.total}단계 끝. 이제 ${n + 1}번째: ${p.steps[n].name}` : `${p.total}단계 모두 끝.`;
+}
+
+// ── the gate ─────────────────────────────────────────────────────────────────────────────────────
+/** outside the work: Aide's memory and work folders, and temporary files that are in no project repository */
+function outside(h, agentType, f) {
+  const abs = resolve(tilde(f)), under = (d) => abs === d || abs.startsWith(d + "/");
+  return under(h) || (/^(\/private)?\/(tmp|var\/folders)\//.test(abs) && !reposOf(h, agentType).some(under));
+}
+
+/** Why a role's call waits for its steps, or null. Called by the stop guard (Bash) and the board hook (Edit, Write). */
+export function gate(input, o = {}) {
+  try {
+    if (!input?.agent_id) return null;
+    const tool = String(input.tool_name ?? ""), ti = input.tool_input ?? {};
+    if (!/^(Bash|Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) return null;
+    if (!changing({ name: tool, input: ti })) return null;
+    const h = o.home ?? aideHome();
+    const file = String(ti.file_path ?? ti.notebook_path ?? "");
+    if (file && outside(h, input.agent_type, file)) return null;
+    if (!asksSteps(h, input.agent_type)) return null;
+    const id = String(input.agent_id);
+    if (progress(h, id)) return null;
+    return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason:
+      `에이드 단계 기록: 무언가를 바꾸기 전에 이 일을 ${MIN_STEPS}~${MAX_STEPS}단계로 나눠 적어 줘 (한 단계는 끝나면 남는 것이 있는 크기). Bash 한 번: `
+      + `node "${SCRIPT}" set --task ${id} --role ${input.agent_type} --step "첫 단계" --step "둘째" --step "셋째". `
+      + `단계 하나를 끝낼 때마다: node "${SCRIPT}" done --task ${id} --n <끝낸 번호> (다음 명령 앞에 && 로 붙여도 돼). 적은 뒤 같은 호출을 다시 보내.` } };
+  } catch { return null; }
+}
+
+// ── command line ─────────────────────────────────────────────────────────────────────────────────
+if (startedDirectly(import.meta.url)) {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const a = { step: [] };
+  for (let i = 0; i < rest.length; i++) {
+    if (!rest[i].startsWith("--")) continue;
+    const k = rest[i].slice(2), v = rest[++i] ?? "";
+    if (k === "step") a.step.push(v); else a[k] = v;
+  }
+  const h = aideHome();
+  const fail = (m) => { console.error(m); process.exit(1); };
+  if (!a.task) fail("필요한 것: --task ID");
+  if (cmd === "set") {
+    if (a.step.length < MIN_STEPS || a.step.length > MAX_STEPS) fail(`단계는 ${MIN_STEPS}~${MAX_STEPS}개: --step "…"를 그만큼 적어.`);
+    setSteps(h, a.task, a.role ?? "", a.step);
+    const est = stepEstimate(h, a.role ?? "", a.step.length);
+    console.log(`${a.step.length}단계를 적었어. 지금 1번째: ${a.step[0]}${est ? ` (기록 기준 한 단계 보통 ${mins(est)})` : ""}`);
+  } else if (cmd === "done") {
+    const m = doneStep(h, a.task, Number(a.n), a.out ?? "");
+    console.log(m);
+  } else if (cmd === "show") {
+    console.log([progressLine(h, a.task), ...stepBrief(h, a.task)].filter(Boolean).join("\n") || "적힌 단계가 없어.");
+  } else fail("set | done | show");
+}

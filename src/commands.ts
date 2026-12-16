@@ -1,0 +1,97 @@
+// 브라우저를 쓰는 명령들을 함수로 모았다. 동료(brain)와 CLI 스크립트가 같은 함수를 쓴다.
+// 한 Chrome에는 Stagehand 연결을 하나만 둘 수 있어서, 이미 연결된 브라우저(b)를 받아서 쓴다.
+import { readFile } from "node:fs/promises";
+import { step } from "./action-cache.js";
+
+type B = { browser: any; stagehand: any; page: any };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function focusTab(b: B, url: string, match: (u: string) => boolean) {
+  const ctx = b.browser.context;
+  let tab;
+  for (const p of await ctx.pages()) if (match(String(await p.url()))) tab = p;
+  if (!tab) tab = await ctx.newPage(url);
+  else await tab.goto(url);
+  await ctx.setActivePage(tab);
+  return tab;
+}
+
+// ---------- S2: 오늘 뭐부터 ----------
+const CC_URL = process.env.VS_COMMAND_CENTER ?? "http://127.0.0.1:8800";
+type Task = { title: string; next?: string; priority: string; area: string; due?: string; score: number };
+
+export async function today(b: B): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`${CC_URL}/api/overview`);
+  } catch {
+    throw new Error("command-center가 꺼져 있어요. 실행: cd <your command-center folder> && python3 -m cc.server --port 8800");
+  }
+  const { tasks } = (await res.json()) as { tasks: Task[] };
+  const top = tasks.filter((t) => t.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
+  await focusTab(b, CC_URL, (u) => u.startsWith(CC_URL));
+  if (!top.length) return "지금 급한 할 일은 없어요.";
+  const [first, ...rest] = top;
+  let s = `${first.title}부터 하는 게 좋아요 (${first.priority}, ${first.area}${first.due ? `, 마감 ${first.due}` : ""}).`;
+  if (first.next) s += ` 다음 행동: ${first.next}.`;
+  if (rest.length) s += ` 그다음은 ${rest.map((t) => t.title).join(", ")} 순서예요.`;
+  return s;
+}
+
+// ---------- S3: GA 열기 ----------
+type Prop = { name: string; account: string; property: string; aliases: string[] };
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
+
+export async function findProperty(query: string): Promise<Prop | undefined> {
+  if (!query.trim()) return undefined;
+  // config/ga-properties.json은 각자 만든다: 없으면 맞는 속성이 없는 것으로 본다
+  const raw = await readFile("config/ga-properties.json", "utf8").catch(() => "");
+  const properties: Prop[] = raw ? (JSON.parse(raw).properties ?? []) : [];
+  const q = norm(query);
+  const names = (p: Prop) => [p.name, ...p.aliases].map(norm);
+  return (
+    properties.find((p) => names(p).some((n) => n === q)) ??
+    properties.find((p) => names(p).some((n) => n.includes(q) || q.includes(n)))
+  );
+}
+
+export async function ga(b: B, query = ""): Promise<string> {
+  if (!query.trim()) throw new Error("어느 GA 속성을 열지 이름을 말해 주세요 (config/ga-properties.json).");
+  const prop = await findProperty(query);
+  if (!prop) throw new Error(`"${query}"에 맞는 GA 속성을 찾지 못했어요. config/ga-properties.json을 확인하세요.`);
+  const url = `https://analytics.google.com/analytics/web/#/a${prop.account}p${prop.property}/reports/intelligenthome`;
+  const ctx = b.browser.context;
+  const tab = await ctx.newPage(url);
+  await ctx.setActivePage(tab);
+  for (let i = 0; i < 15; i++) {
+    await sleep(1000);
+    const href = String(await tab.evaluate("location.href"));
+    if (href.includes("accounts.google.com")) throw new Error("Google 로그인이 풀렸어요. 자동화 Chrome에서 다시 로그인하세요.");
+    if (href.includes(`p${prop.property}`)) return `GA를 열었어요: ${prop.name} (속성 ${prop.property})`;
+  }
+  throw new Error(`GA 화면 도착을 확인하지 못했어요: ${url}`);
+}
+
+// ---------- S1: 유튜브 재생 ----------
+const PLAYLIST_FILTER = "EgIQAw=="; // 유튜브 검색 필터: 재생목록만
+
+export async function youtube(b: B, query = "music playlist"): Promise<string> {
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query || "music playlist")}&sp=${PLAYLIST_FILTER}`;
+  const page = await focusTab(b, url, (u) => u.includes("youtube.com"));
+  await sleep(2000); // 검색 결과가 그려질 때까지
+  const onWatchPage = async () => {
+    for (let i = 0; i < 8; i++) {
+      if (String(await page.evaluate("location.href")).includes("/watch")) return true;
+      await sleep(1000);
+    }
+    return false;
+  };
+  const r = await step(b.stagehand, page, "click the title of the first playlist result that is not an ad or sponsored", onWatchPage);
+  let playing = false;
+  for (let i = 0; i < 15 && !playing; i++) {
+    await sleep(1000);
+    playing = await page.evaluate("(() => { const v = document.querySelector('video'); return !!v && !v.paused && v.currentTime > 0; })()");
+  }
+  if (!playing) throw new Error(`재생을 확인하지 못했어요: ${await page.url()}`);
+  return `재생 중이에요 [${r.source}, 클릭 ${r.ms}ms]: ${await page.url()}`;
+}

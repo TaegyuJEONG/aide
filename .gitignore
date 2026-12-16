@@ -1,0 +1,20 @@
+# installed packages and tools (install/install.sh puts them here)
+node_modules
+.runtime/
+tts/.venv/
+tts/player
+helper/.build/
+helper/build/
+# your data lives in ~/.aide: these are links into it, made by the installer
+/data
+/browser-data
+config/settings.json
+command-center/data/
+# the service file the installer writes for Aide's restart check
+scripts/*.plist
+# caches and local files
+__pycache__/
+*.pyc
+.env
+.DS_Store
+dist/

@@ -1,0 +1,192 @@
+// browse: every role's own browser hand (2026-12-09, the user asked for this). The ladder's browser rungs for any role, not only the JobSearch Writer (03장 '사다리'):
+//   reading (WebFetch, curl) → Aide's own Chrome: the page's text, fields and buttons as the accessibility tree, pressed and
+//   filled by ref → a picture of that tab (screenshot, then Read) → Opus. Never the user's Chrome (2026-12-10): a sign-in is
+//   asked of the user in Aide's Chrome, brought in front by do "show" once they say yes.
+// One page hand per call chain: the first call opens a background tab and answers "HAND: <name>"; later calls pass it.
+// The hand is the same as an application's (src/v2/ab.ts openHand, bin/ab, cdpmux.mjs): the send and pay guards hold. On top,
+// here: no typing into a password field, one request per site at a time with a 3-7 s gap, and a sign-in or security check
+// is reported as the user's step ([사용자 몫]) instead of being worked around.
+import { execFile } from "node:child_process";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import * as hand from "../v2/ab.js";
+import { AIDE_HOME } from "../aide-memory.js";
+import * as restartTabs from "../restart-tabs.js";
+
+const SNAP_MAX = 12_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** "click @e3", 'fill @e2 "two words"' → the command's words (quotes group words; no shell runs) */
+export function words(s: string): string[] {
+  const out: string[] = [];
+  for (const m of String(s ?? "").matchAll(/"((?:\\.|[^"\\])*)"|'([^']*)'|(\S+)/g)) out.push(m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[2] ?? m[3]);
+  return out;
+}
+
+/** commands a page hand does not run (bin/ab refuses sends and payments itself) */
+export function refused(args: string[]): string {
+  const c = (args[0] ?? "").toLowerCase();
+  if (["close", "connect", "quit", "install", "cookies", "storage", "set", "state", "auth"].includes(c)) return `'${c}'는 조사 손에서 쓰지 않아.`;
+  if (c === "tab" && /^(close|new)$/.test(args[1] ?? "")) return "탭은 에이드가 열고 닫아. 새 주소는 url로 줘.";
+  if (/^(open|goto|navigate)$/.test(c) && !/^https?:\/\//i.test(args[1] ?? "")) return "http(s) 주소만 열어.";
+  return "";
+}
+
+/** one request per site at a time, 3-7 s apart (the user's rule for scraping, 2026-11-23) */
+const lastAt = new Map<string, number>();
+export async function polite(host: string, now = Date.now, wait = sleep) {
+  if (!host) return;
+  const gap = 3000 + Math.floor(Math.random() * 4000), last = lastAt.get(host) ?? 0;
+  if (now() - last < gap) await wait(gap - (now() - last));
+  lastAt.set(host, now());
+}
+const hostOf = (u: string) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
+
+/** What a person would have to do on the page (the same signs as main.ts USER_STEP_JS, read-only) */
+const STEP_JS = `/*aide:read*/(() => { const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; };
+  const q = (s) => [...document.querySelectorAll(s)].filter(vis);
+  const head = (document.title + ' ' + q('h1, h2').map((e) => e.innerText).join(' ')).slice(0, 400);
+  const check = /security check|verify you are human|are you a robot|checking your browser|just a moment|attention required/i.test(head)
+    || q('iframe').some((f) => /recaptcha\\/(api2|enterprise)\\/anchor|hcaptcha\\.com|challenges\\.cloudflare\\.com/i.test(f.src || ''));
+  const login = q('input[type=password]').length > 0 || /\\/(log-?in|sign-?in|signin|auth|session\\/new)(\\/|\\?|$)/i.test(location.pathname);
+  return JSON.stringify({ need: check ? 'check' : login ? 'login' : '', url: location.href.slice(0, 300), title: document.title.slice(0, 160) }); })()`;
+
+function run(wrapper: string, args: string[], ms = 60_000): Promise<{ code: number; out: string }> {
+  return new Promise((res) => execFile(wrapper, args, { timeout: ms, maxBuffer: 8 << 20, env: { ...process.env, AIDE_HOME: AIDE_HOME() } },
+    (e: any, so, se) => res({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, out: `${so ?? ""}${se ?? ""}` })));
+}
+
+/** tests: stand-ins for the Chrome side */
+export type BrowseDeps = { raise?: (target: string, port?: number) => Promise<{ ok: boolean; why?: string }>; open?: typeof hand.openHand;ab?: (wrapper: string, args: string[]) => Promise<{ code: number; out: string }>; find?: (name: string) => hand.Hand | undefined };
+
+/** Cookie banners (measured: several news, job and funding sites hid their filters behind one): Aide presses only the
+ *  refusing button (refuse all, only necessary, continue without accepting), never accept. A banner with no way to refuse is the
+ *  user's choice ([사용자 몫: 쿠키 동의]). Read from the accessibility tree, so a banner in its own frame is found too. */
+export const REFUSE = /^(tout refuser|refuser( tout| tous les cookies)?|continuer sans accepter|reject( all)?( cookies)?|decline( all)?|deny( all)?|only (necessary|essential)( cookies)?|use necessary cookies only|necessary cookies only|allow (only )?necessary( cookies)?|continue without accepting|alle ablehnen|ablehnen|nur notwendige|rechazar( todo)?|rifiuta( tutto)?|모두 거부|거부|필수만 허용|필수 쿠키만|すべて拒否|拒否する|拒否)\s*[.!→›>]?\s*$/i;
+const ACCEPT = /^(tout accepter|accepter( et (fermer|continuer)| tout)?|accept( all)?( cookies)?|agree|i agree|allow all|alle akzeptieren|akzeptieren|aceptar|accetta|모두 동의|동의|すべて同意|同意する)\s*[.!→›>]?\s*$/i;
+export function cookieButtons(tree: string): { refuse?: string; accept?: string } {
+  const out: { refuse?: string; accept?: string } = {};
+  for (const l of tree.split("\n")) {
+    const m = /^\s*- (?:button|link) "([^"]+)" \[ref=(e\d+)\]/.exec(l); if (!m) continue;
+    if (!out.refuse && REFUSE.test(m[1].trim())) out.refuse = `@${m[2]}`;
+    if (!out.accept && ACCEPT.test(m[1].trim())) out.accept = `@${m[2]}`;
+  }
+  return out;
+}
+async function refuseCookies(h: hand.Hand, ab: NonNullable<BrowseDeps["ab"]>): Promise<string> {
+  const t = (await ab(h.wrapper, ["snapshot", "-i"])).out, b = cookieButtons(t);
+  if (b.refuse) { const r = await ab(h.wrapper, ["click", b.refuse]); return r.code === 0 ? "쿠키 창: 거부를 눌러 닫았어 (동의는 누르지 않아)." : ""; }
+  if (b.accept) return "[사용자 몫: 쿠키 동의] 이 쿠키 창에는 거부가 없어. 동의하지 말고, 가려진 것은 screenshot과 clickxy로 해 보고, 그래도 막히면 사용자에게 한 문장으로 말해.";
+  return "";
+}
+/** right after a page opens: a bot check that clears by itself (Cloudflare "just a moment", measured on Product Hunt) is waited out once */
+async function afterOpen(h: hand.Hand, ab: NonNullable<BrowseDeps["ab"]>): Promise<string[]> {
+  const notes: string[] = [];
+  if (parseStep((await ab(h.wrapper, ["eval", STEP_JS])).out).need === "check") { await sleep(8000); notes.push("보안 확인 화면이라 8초 기다렸어."); }
+  const c = await refuseCookies(h, ab); if (c) notes.push(c);
+  return notes;
+}
+
+/** clickxy: picture pixels per page pixel, from the hand's last screenshot */
+const scaleOf = new Map<string, number>();
+/** a PNG's width from its header (0 when it is not a PNG) */
+export function pngWidth(file: string): number {
+  try { const b = readFileSync(file); return b.toString("ascii", 1, 4) === "PNG" ? b.readUInt32BE(16) : 0; } catch { return 0; }
+}
+
+const parseStep = (raw: string): any => { const t = raw.trim(); try { const v = JSON.parse(t); return typeof v === "string" ? JSON.parse(v) : v; } catch { return {}; } };
+
+/** The browse tool. a: { url, do, where, hand, close } */
+export async function browse(a: any, d: BrowseDeps = {}): Promise<string> {
+  const ab = d.ab ?? ((w, x) => run(w, x));
+  const find = d.find ?? ((n: string) => hand.hands().find((x) => x.name === n && (x.kind === "browse" || x.from === "browse"))); // also one a Writer's application took over
+  const url = String(a?.url ?? "").trim(), cmd = words(String(a?.do ?? ""));
+  let h = a?.hand ? find(String(a.hand).trim()) : undefined;
+  if (a?.hand && !h) return `오류: 손 ${a.hand}을 모르겠어 (닫혔거나 다른 일의 손). url을 주면 새로 열어.`;
+  if (/^(yes|true|1|네)$/i.test(String(a?.close ?? ""))) {
+    if (!h) return "닫을 손이 없어.";
+    await hand.closeBrowse(h.name);
+    return `손 ${h.name}과 그 탭을 닫았어.`;
+  }
+  if (!h && !url) return "오류: 처음에는 url을 줘 (그 주소를 뒤 탭에 열어). 이어서 할 때는 hand를 줘.";
+  const bad = refused(cmd); if (bad) return `거절: ${bad}`;
+  // password fields are the user's (a sign-in is asked of the user, never typed)
+  if (h && /^(fill|type)$/i.test(cmd[0] ?? "") && cmd[1]) {
+    const t = await ab(h.wrapper, ["get", "attr", cmd[1], "type"]);
+    if (/password/i.test(t.out)) return "거절: 비밀번호 칸은 사용자가 직접 넣어. 로그인이 필요하다고 한 문장으로 끝 보고에 적어.";
+  }
+  const notes: string[] = [];
+  if (!h) {
+    await polite(hostOf(url));
+    const o = await (d.open ?? hand.openHand)(url, "", { where: "dedicated", kind: "browse" });
+    if (!o.ok) return `오류: 에이드 크롬에 탭을 열지 못했어 (${o.why}). 다음 칸으로 가.`;
+    h = o.hand;
+    notes.push("에이드 크롬의 뒤 탭에 열었어.");
+  } else if (url) {
+    await polite(hostOf(url));
+    const r = await ab(h.wrapper, ["open", url]);
+    if (r.code !== 0) notes.push(`열기: ${r.out.trim().slice(0, 300)}`);
+  }
+  if (!h.name) return "오류: 손이 없어.";
+  if (url) notes.push(...await afterOpen(h, ab));
+  let shot = "";
+  if (/^show$/i.test(cmd[0] ?? "")) { // the user said yes to seeing it (a sign-in): that tab in front
+    const r = await (d.raise ?? hand.raise)(h.target, h.mux);
+    notes.push(r.ok ? "show → 에이드 크롬의 그 탭을 사용자 앞에 띄웠어. 거기서 로그인해 달라고 한 문장으로 부탁해." : `show → 안 됨: ${r.why ?? "?"}`);
+  } else if (cmd.length) {
+    if (/^(click|clickxy|dblclick|check|uncheck|press|select|pick|find|mouse|back|forward|reload|open|goto|navigate)$/i.test(cmd[0])) await polite(hostOf(h.url));
+    if (/^screenshot$/i.test(cmd[0])) {
+      const dir = join(AIDE_HOME(), "work", "shots"); mkdirSync(dir, { recursive: true });
+      shot = join(dir, `${h.name}-${Date.now()}.png`);
+      const r = await ab(h.wrapper, ["screenshot", ...(cmd.includes("--full") ? ["--full"] : []), shot]);
+      if (r.code !== 0) { notes.push(`화면 사진: ${r.out.trim().slice(0, 300)}`); shot = ""; }
+      else { // the picture's pixels against the page's: clickxy takes the picture's own pixels (rung ③, computer use)
+        const px = pngWidth(shot), vw = Number((await ab(h.wrapper, ["eval", "innerWidth"])).out.trim().replace(/"/g, "")) || 0;
+        if (px && vw) scaleOf.set(h.name, px / vw);
+        notes.push(`사진 가로 ${px || "?"}px. 보이는 것을 누르려면 do "clickxy X Y"(사진 속 픽셀 좌표 그대로), 글을 넣으려면 그 칸을 clickxy로 누른 뒤 do "keyboard type \"글\"".`);
+      }
+    } else if (/^clickxy$/i.test(cmd[0])) { // a click at a point of the picture, as a person's mouse (the send guard holds it like any press)
+      const x = Number(cmd[1]), y = Number(cmd[2]), k = scaleOf.get(h.name) ?? 1;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return "거절: clickxy X Y (사진 속 픽셀 좌표, 숫자 둘).";
+      const px = Math.round(x / k), py = Math.round(y / k);
+      const m = await ab(h.wrapper, ["mouse", "move", String(px), String(py)]);
+      const dn = m.code === 0 ? await ab(h.wrapper, ["mouse", "down"]) : m;
+      const up = dn.code === 0 ? await ab(h.wrapper, ["mouse", "up"]) : dn;
+      notes.push(`clickxy ${x} ${y} (페이지 ${px},${py}) → ${up.code === 0 ? "됨" : `안 됨: ${up.out.trim().slice(0, 300)}`}`);
+    } else {
+      let r = await ab(h.wrapper, cmd);
+      // measured 2026-12-09 (scripts/measure-ladder.mts): a ref below the fold, or under a cookie banner, was not pressed
+      if (/^(click|dblclick|check|uncheck)$/i.test(cmd[0]) && cmd[1] && r.code !== 0 && /outside the viewport|is covered by/i.test(r.out)) {
+        const fix = /is covered by/i.test(r.out) ? await refuseCookies(h, ab) : "";
+        if (fix) notes.push(fix);
+        await ab(h.wrapper, ["scrollintoview", cmd[1]]);
+        const again = await ab(h.wrapper, cmd);
+        if (again.code === 0) r = { code: 0, out: `${again.out.trim()} (${fix ? "쿠키 창을 닫고" : "보이는 자리로 옮겨"}다시 누름)` };
+        else r = { code: again.code, out: `${again.out.trim()}\n↳ 트리로는 안 눌려: screenshot을 보고 clickxy로 눌러 봐.` };
+      }
+      const max = /^snapshot$/i.test(cmd[0]) ? SNAP_MAX : 1500, o = r.out.trim();
+      notes.push(`${cmd.join(" ")} → ${r.code === 0 ? "됨" : "안 됨"}${o ? `: ${o.slice(0, max)}${o.length > max ? "\n… (잘림: -s <CSS>로 부분만, 또는 scroll)" : ""}` : ""}`);
+    }
+  }
+  // the page as it is now: whether a person must step in, then its text and controls as the accessibility tree
+  const step = parseStep((await ab(h.wrapper, ["eval", STEP_JS])).out);
+  const head = [`HAND: ${h.name} (${hand.handWhere(h) === "user" ? "사용자 크롬" : "에이드 크롬"} 뒤 탭)`, `Bash로 이어 할 때: AB=${h.wrapper}; $AB snapshot -c`,
+    step.url ? `주소: ${step.url}` : "", step.title ? `제목: ${step.title}` : "", ...notes].filter(Boolean);
+  if (step.need === "check") head.push("[사용자 몫: 보안 확인·캡차] 이 사이트에서 멈춰. 풀려고 하지 말고, 사용자가 이 탭에서 풀어야 한다고 끝 보고에 한 문장으로 적어.");
+  if (step.need === "login") head.push(`[사용자 몫: 로그인] 비밀번호를 넣거나 가입하지 마. 못 봤다고 끝내지 말고 이 손(${h.name})을 닫지 마. 사용자에게 한 문장으로 부탁해: "<사이트>에 로그인이 필요해요. 에이드 크롬의 로그인 화면을 앞에 띄울까요?" (역할이면 그 물음으로 끝 보고, "§답 화면 열기 | 나중에", §맥락에 손 이름). 좋다고 하면 browse에 hand "${h.name}", do "show"로 띄우고, 로그인했다고 하면 같은 손으로 이어 해.`);
+  if (shot) return `${head.join("\n")}\n[화면 사진: ${shot}] Read로 열어 봐.`;
+  if (/^snapshot$/i.test(cmd[0] ?? "")) return head.join("\n"); // its tree is already in the note
+  const tree = (await ab(h.wrapper, ["snapshot", "-c"])).out.trim();
+  return `${head.join("\n")}\n[페이지 (접근성 트리: 글, 칸과 버튼의 @ref. 이어서 do에 "click @e3", "fill @e2 \\"글\\"", "scroll down 800", "screenshot"을 줘. 트리에 없거나 눌러도 안 되면 screenshot을 보고 "clickxy X Y")]\n${tree.length > SNAP_MAX ? `${tree.slice(0, SNAP_MAX)}\n… (잘림: do "snapshot -c -s <CSS>"로 부분만, 또는 scroll)` : tree || "(빈 페이지: 잠깐 뒤 do \"wait 2000\"으로 다시 보거나 screenshot)"}`;
+}
+
+/** Page hands left from before a restart are closed (nobody continues them), except an application a Writer filled with
+ *  browse: a tab with filled fields is kept and becomes the application's hand (src/restart-tabs.ts, 2026-12-09, Initech). */
+export async function closeStale(probe?: restartTabs.Probe): Promise<void> {
+  for (const h of hand.hands()) {
+    if (h.kind !== "browse") continue;
+    const a = hand.handAlive(h.name) ? await restartTabs.isApplication(h, probe).catch(() => null) : null;
+    if (a?.app) { hand.claimBrowse(h.name); continue; }
+    await hand.closeBrowse(h.name).catch(() => {});
+  }
+}

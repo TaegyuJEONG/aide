@@ -1,0 +1,72 @@
+// First run, "Let Aide see what you see" (first-version spec 8.5; Command Center cc/firstrun.py and cc/welcome.html).
+// Only this app can tell what macOS allowed it, and only this app can ask: the permissions belong to Aide.app, not to
+// Command Center. So every 2 seconds it writes what it has to <Aide home>/me/permissions.json (only when it changed),
+// and when the welcome page's "Show me the switch" writes me/permissions-ask.json, it asks macOS once, which puts Aide
+// in that System Settings list (Accessibility or Screen Recording) with its switch.
+import AppKit
+import ApplicationServices
+import AVFoundation
+import CoreGraphics
+import Foundation
+import Speech
+
+enum Perms {
+    static let me: URL = {
+        let env = ProcessInfo.processInfo.environment["AIDE_HOME"].flatMap { $0.isEmpty ? nil : $0 }
+        let home = env.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aide")
+        return home.appendingPathComponent("me")
+    }()
+    static var lastWritten = ""
+    static var lastAsk = ""
+    static let iso = ISO8601DateFormatter()
+
+    static func mic() -> String {
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized: return "authorized"
+        case .denied: return "denied"
+        case .restricted: return "restricted"
+        default: return "notDetermined"
+        }
+    }
+
+    static func speech() -> String {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: return "authorized"
+        case .denied: return "denied"
+        case .restricted: return "restricted"
+        default: return "notDetermined"
+        }
+    }
+
+    static func tick() {
+        // Screen Recording reads true only after Aide restarts once ("Quit & Reopen"): that is how macOS works
+        let now: [String: Any] = ["accessibility": AXIsProcessTrusted(), "screen": CGPreflightScreenCaptureAccess(),
+                                  "microphone": mic(), "speech": speech()]
+        if let d = try? JSONSerialization.data(withJSONObject: now, options: [.sortedKeys]),
+           let key = String(data: d, encoding: .utf8), key != lastWritten || !FileManager.default.fileExists(atPath: me.appendingPathComponent("permissions.json").path) {
+            var out = now
+            out["at"] = iso.string(from: Date())
+            if let data = try? JSONSerialization.data(withJSONObject: out, options: [.sortedKeys, .prettyPrinted]) {
+                try? FileManager.default.createDirectory(at: me, withIntermediateDirectories: true)
+                if (try? data.write(to: me.appendingPathComponent("permissions.json"), options: .atomic)) != nil { lastWritten = key }
+            }
+        }
+        // An ask from the welcome page: once per ask, and only a fresh one (an old file does not ask again after a restart)
+        guard let d = try? Data(contentsOf: me.appendingPathComponent("permissions-ask.json")),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let what = o["ask"] as? String, let at = o["at"] as? String, at != lastAsk else { return }
+        lastAsk = at
+        guard let when = iso.date(from: at), Date().timeIntervalSince(when) < 60 else { return }
+        if what == "accessibility" {
+            _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        } else if what == "screen" {
+            _ = CGRequestScreenCaptureAccess()
+        }
+    }
+
+    static func start() {
+        tick()
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in tick() }
+    }
+}

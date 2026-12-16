@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""Aide worker hands: agent-browser pinned to the user's tab (session "aide", --auto-connect --pin-tab).
+
+  ./ab <any agent-browser command>   e.g. snapshot -i | fill @e3 "x" | click @e9 | check @e4 | upload "input[type=file]" <file> | eval "<js>"
+  ./ab fields                        every form field as "label = value" (what the page really holds, incl. custom dropdowns, attachments)
+  ./ab pick @ref "Option text"       open a dropdown / combobox, find the option in the popup, real-click it (types to search if needed)
+
+Refused in code: payments (any pay/checkout/buy button), close/connect of the session, pressing the button that sends the
+application once the form holds values (Aide stops there and tells the user), and filling a salary field with anything but
+the number the salary step wrote for this posting (AIDE_SALARY_OK; cc/salary.ts). Tabs: `./ab tab list`, `./ab tab tN` to follow a tab the site opened. Every call is logged (AIDE_AB_LOG).
+"""
+import json, os, re, subprocess, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+BIN = str(HERE.parents[2] / "node_modules/.bin/agent-browser")
+# AIDE_AB_LAUNCH=1: agent-browser launches its own headless Chrome for this session (bench / map making), not the user's
+# AIDE_AB_CDP=9444: Aide's own Chrome (the dedicated profile) instead of the user's (2026-11-26: applying happens there).
+#   Each piece of work gets its own AIDE_AB_SESSION, pinned to its own tab. Measured 2026-11-26: a tab's own ws:// address
+#   does not pick the tab (the hand lands on the window's visible tab), and "tab <id>" brings the window forward, so the
+#   caller binds once and puts the user's window back (src/prefill.ts bindQuiet). Plain commands never raise it.
+CDP = os.environ.get("AIDE_AB_CDP")
+SESSION = os.environ.get("AIDE_AB_SESSION", "aide")
+# The user's Chrome (2026-12-02): Chrome asks "Allow remote debugging?" for EVERY new connection and --auto-connect gives up
+# after about 2 s. So the session connects once, straight to the address in DevToolsActivePort, with no idle shutdown, and
+# later commands use that one connection with no connection flag (src/v2/ab.ts ensureUserChrome does the same).
+USER = not os.environ.get("AIDE_AB_LAUNCH") and not CDP
+AB = [BIN, "--session", SESSION] + ([] if os.environ.get("AIDE_AB_LAUNCH") else ["--cdp", CDP, "--pin-tab"] if CDP else ["--pin-tab"])
+LOG = os.environ.get("AIDE_AB_LOG")
+# Hands (2026-12-03, src/v2/ab.ts openHand): one session per application, connected through Aide's one connection
+# (cdpmux.mjs). A hand's own command (~/.aide/work/hands/<name>/ab) sets AIDE_AB_SESSION. A bare call finds the hand when
+# there is exactly one; with several it refuses, so one Writer never acts on another's form.
+HANDS_FILE = Path(os.environ.get("AIDE_HOME") or Path.home() / ".aide") / "work" / "hands.json"
+try: HANDS = [h for h in json.loads(HANDS_FILE.read_text()) if h.get("name")]
+except Exception: HANDS = []
+HAND = SESSION if any(h["name"] == SESSION for h in HANDS) else None
+if not HAND and SESSION == "aide" and not os.environ.get("AIDE_AB_LAUNCH") and HANDS:
+    if len(HANDS) == 1: HAND = SESSION = HANDS[0]["name"]
+    else:
+        sys.stdout.write("REFUSED: several applications are being filled. Use your own hand command from ats_map: "
+                         + ", ".join(h.get("wrapper", h["name"]) for h in HANDS) + "\n"); sys.exit(1)
+if HAND: AB = [BIN, "--session", SESSION, "--pin-tab"]
+
+
+def _alive():
+    try:
+        os.kill(int((Path.home() / ".agent-browser" / f"{SESSION}.pid").read_text().strip()), 0)
+        return True
+    except Exception:
+        return False
+
+
+def ensure_user_chrome():
+    """None when the session holds a connection to the user's Chrome, else why not. A command never runs unconnected:
+    agent-browser would launch a browser of its own."""
+    if HAND:  # a hand is connected by Aide (openHand); on its own it would launch a browser
+        return None if _alive() else f"REFUSED: hand {SESSION} is not connected. Stop and say the browser hand was lost."
+    if not USER or _alive():
+        return None
+    # no second connection to the user's Chrome (each one asks "Allow"): the user's Chrome is reached through hands only
+    if not os.environ.get("AIDE_AB_DIRECT"):
+        return "REFUSED: no browser hand yet. Call the ats_map tool first; it gives you your hand command."
+    try:
+        port, path = (Path.home() / "Library/Application Support/Google/Chrome/DevToolsActivePort").read_text().split("\n")[:2]
+    except Exception:
+        return "Chrome remote debugging is off (chrome://inspect/#remote-debugging). Tell the user."
+    p = subprocess.run([BIN, "--session", SESSION, "--idle-timeout", "0", "connect", f"ws://127.0.0.1:{port.strip()}{path.strip()}"],
+                       capture_output=True, text=True, timeout=120)
+    return None if p.returncode == 0 and _alive() else "Could not connect to the user's Chrome: " + (p.stdout + p.stderr).strip()[:160]
+SEND = re.compile(r"^\s*(apply|submit|send|confirm|finish|envoyer|postuler|absenden|bewerben)\b|submit application|send application|confirm\s*(&|and)\s*apply", re.I)
+PAY = re.compile(r"\b(pay|pay now|checkout|check out|buy|buy now|purchase|place (your )?order|complete (purchase|order)|subscribe|upgrade|add payment|confirm payment)\b|결제|구매|주문하기|구독|payer|acheter|commander|bezahlen|kaufen|jetzt kaufen", re.I)
+SALARY = re.compile(r"salary|compensation|remuneration|rémunération|salaire|gehalt|vergütung|pay expectation|expected pay|desired pay|wage|\bctc\b|\bote\b|stipendio|salario", re.I)
+
+
+def ab(args, timeout=60):
+    p = subprocess.run(AB + args, capture_output=True, text=True, timeout=timeout)
+    return p.returncode, re.sub(r"⚠ Chrome [^\n]*\n", "", p.stdout + p.stderr)
+
+
+def label_of(ref):
+    code, out = ab(["get", "attr", ref, "aria-label"])
+    lab = out.strip()
+    if not lab or "✗" in lab:
+        code, out = ab(["get", "text", ref]); lab = out.strip()
+    return lab
+
+
+def field_name(ref):
+    """The words a field is named by on the page: <label>, aria-labelledby, placeholder, name. label_of() alone gives ""
+    for a plain <input> with a <label>, so the salary guard missed it (found by scripts/test-salary.mts, 2026-12-07)."""
+    def attr(n):
+        code, out = ab(["get", "attr", ref, n])
+        v = out.strip()
+        return "" if code != 0 or "✗" in v or v == "null" else v
+    parts, i = [], attr("id")
+    if i:
+        js = ("(() => { const e = document.getElementById(%s); if (!e) return ''; const by = (e.getAttribute('aria-labelledby') || '').split(' ')"
+              ".map((x) => document.getElementById(x)); return [...(e.labels || []), ...by].filter(Boolean).map((l) => l.innerText).join(' '); })()") % json.dumps(i)
+        _, out = ab(["eval", js])
+        try: parts.append(str(json.loads(out.strip())))
+        except Exception: parts.append(out.strip())
+    parts += [attr("placeholder"), attr("name")]
+    return " ".join(p.strip() for p in parts if p.strip())
+
+
+# The send guard in the page (src/v2/sendguard.mjs, put there by cdpmux.mjs) stops a press, an Enter or a script that would
+# send the application, whatever this file let through. What it stopped is asked of the mux after each acting command, so
+# the Writer reads a refusal instead of "Done".
+ACTING = ("click", "dblclick", "press", "key", "keydown", "keyup", "keyboard", "type", "fill", "eval", "check", "uncheck", "select", "pick", "mouse")
+
+
+def guard_stops():
+    if not HAND: return []
+    port = next((h.get("mux") for h in HANDS if h.get("name") == SESSION and h.get("mux")), None) or os.environ.get("AIDE_MUX_PORT") or (9561 if CDP else 9560)
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/mux/blocked?hand={SESSION}", timeout=2) as r: return json.loads(r.read() or b"[]")
+    except Exception:
+        return []
+
+
+def done(code, out, t0, args):
+    if args and args[0] in ACTING:
+        stops = guard_stops()
+        if stops:
+            what = "; ".join(f'{s.get("why")}: "{s.get("what", "")}"' for s in stops[-3:])
+            code, out = 1, out.rstrip("\n") + f"\nREFUSED by Aide's send guard ({what}). Only the user sends the application. Do not try another way; stop and report ready_to_submit.\n"
+    if LOG:
+        os.makedirs(os.path.dirname(LOG) or ".", exist_ok=True)  # a log folder that does not exist yet must not fail the command
+        with open(LOG, "a") as f: f.write(json.dumps({"args": args, "ms": int((time.time() - t0) * 1000), "out": out[:300]}, ensure_ascii=False) + "\n")
+    sys.stdout.write(out if out.endswith("\n") else out + "\n"); sys.exit(code)
+
+
+a = sys.argv[1:]; t0 = time.time()
+if not a: print(__doc__); sys.exit(1)
+cmd = a[0]
+_why = ensure_user_chrome()
+if _why: done(1, _why, t0, a)
+if cmd in ("close", "connect"): done(1, "refused", t0, a)
+# A field that wants a written answer (same test as src/cc/writing-material.ts WRITTEN), or any visible text area.
+WRITTEN = re.compile(r"\b(why|describe|tell us|explain|cover letter|motivation|lettre|pourquoi|warum|por qu[eé]|anything else|additional information|what (interests|excites|makes|would)|how (would|do|did|have) you)\b", re.I)
+TEXTAREA_JS = "[...document.querySelectorAll('textarea,[contenteditable=true]')].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })"
+
+
+def writing_once(out):
+    """The writing guide and the answers the user confirmed, put in by code (D51): ats_map leaves them in this hand's folder
+    when the page had no written answer yet; the first `fields` that shows one adds them, once."""
+    if not HAND: return out
+    w = next((h.get("wrapper") for h in HANDS if h.get("name") == SESSION and h.get("wrapper")), None)
+    d = Path(w).parent if w else HANDS_FILE.parent / "hands" / SESSION
+    f, shown = d / "writing.md", d / "writing.shown"
+    if not f.exists() or shown.exists(): return out
+    want = any(WRITTEN.search(l.split(" = ")[0]) for l in str(out).splitlines())
+    if not want:
+        _, t = ab(["eval", TEXTAREA_JS]); want = "true" in t
+    if not want: return out
+    try: shown.write_text("")
+    except Exception: return out
+    return str(out).rstrip("\n") + "\n\n(Written answer on this form: Aide's code adds this once, read it before writing.)\n" + f.read_text()
+
+
+if cmd == "fields":
+    code, out = ab(["eval", (HERE / "fields.js").read_text()])
+    try: out = json.loads(out.strip())
+    except Exception: pass
+    if code == 0: out = writing_once(out)
+    done(code, str(out), t0, a)
+if cmd in ("click", "dblclick") and len(a) > 1:
+    _, text = ab(["get", "text", a[1]])
+    if PAY.search(text.strip()):
+        done(1, f'REFUSED: "{text.strip()}" looks like a payment. Aide never pays; tell the user.', t0, a)
+    if SEND.search(text.strip()):
+        # Refuse the button that SENDS: a submit button, or one inside a form/dialog that already holds values. An "Apply"
+        # button outside such a form only OPENS the application (e.g. BambooHR, Oracle).
+        # Fails closed: if the element cannot be located, it is refused as before.
+        # The page holds the applicant's own data (email, name, phone typed anywhere, form or not) => we are in the
+        # application, and a send-like button sends it. HiBob's final "Apply" sits outside any <form> (2026-11-24), so the
+        # test is the page, not the form.
+        try: me = json.loads((Path(os.environ.get("AIDE_HOME") or Path.home() / ".aide") / "projects/jobsearch/shared/profile.json" if (Path(os.environ.get("AIDE_HOME") or Path.home() / ".aide") / "projects").is_dir() else Path(os.environ.get("AIDE_HOME") or Path.home() / ".aide") / "profile.json").read_text()).get("identity", {})
+        except Exception: me = {}
+        marks = [m for m in (me.get("email"), me.get("last_name"), re.sub(r"\D", "", str(me.get("phone", "")))[-8:]) if m and len(str(m)) >= 4]
+        sends = True
+        if marks:
+            js = ("(() => { const marks = %s; const vals = [...document.querySelectorAll('input:not([type=hidden]), textarea')].map((e) => String(e.value || ''));"
+                  " const hit = vals.some((v) => marks.some((m) => v.includes(m) || v.replace(/\\D/g, '').includes(m)));"
+                  " return hit ? 'sends' : 'opens'; })()") % json.dumps(marks)
+            _, verdict = ab(["eval", js])
+            sends = "opens" not in verdict
+        if sends:
+            done(1, f'REFUSED: "{text.strip()}" sends the application. Only the user presses it. Stop and report ready_to_submit.', t0, a)
+def salary_ok():
+    """The number that may be entered for the posting in this tab, or None. v2 passes it as AIDE_SALARY_OK (the user's yes);
+    the cc driver writes it into <AIDE_HOME>/pending-salary.json once its grounds are kept, or the user said the amount
+    (src/cc/salary.ts)."""
+    if os.environ.get("AIDE_SALARY_OK"): return os.environ["AIDE_SALARY_OK"]
+    try:
+        from urllib.parse import urlsplit
+        home = Path(os.environ.get("AIDE_HOME") or Path.home() / ".aide")
+        _, url = ab(["get", "url"])
+        u = urlsplit(url.strip().split("\n")[-1].strip())
+        key = u.netloc + "/".join(u.path.split("/")[:4])  # the same posting key as salary.ts postKey()
+        ok = json.loads((home / "pending-salary.json").read_text()).get(key, {}).get("ok")
+        return str(ok) if ok else None
+    except Exception:
+        return None
+
+
+# A prefill's Writer stays on its own tab (AIDE_AB_NO_TABS, src/prefill.ts): the user browses in the same Chrome, and a switch
+# would act on their tab (2026-11-26, a Writer moved from one posting's tab to another on its own).
+if os.environ.get("AIDE_AB_NO_TABS") and cmd == "tab" and len(a) > 1 and a[1] != "list":
+    done(1, "REFUSED: this hand stays on its own tab. If the application opened in another tab, stop and say so.", t0, a)
+if cmd in ("fill", "type", "pick", "select") and len(a) > 2:
+    lab = label_of(a[1])
+    if not SALARY.search(lab):
+        named = field_name(a[1])
+        if len(named) < 220 and SALARY.search(named): lab = named  # a long question that only mentions pay is not the field
+    if SALARY.search(lab):
+        ok = salary_ok()
+        if re.search(r"current|actuel|aktuell|present salary|현재", lab, re.I):  # not what the salary step researched
+            done(2, f'REFUSED: "{lab}" asks the current salary. Leave it empty.', t0, a)
+        if not ok:
+            done(2, f'REFUSED: "{lab}" is a salary question. Do not choose the number yourself: call the salary tool if you have it; otherwise finish and report "salary needed".', t0, a)
+        if cmd == "fill": a = [a[0], a[1], ok]  # the written number goes in, whatever was asked
+if cmd == "pick" and len(a) > 2:
+    ref, want = a[1], a[2]
+    js = (HERE / "pick.js.tmpl").read_text().replace("__WANT__", json.dumps(want.lower()))
+    ab(["click", ref]); ab(["wait", "300"])
+    _, r = ab(["eval", js])
+    if "none" in r: ab(["keyboard", "type", want]); ab(["wait", "500"]); _, r = ab(["eval", js])
+    if "ok:" in r:
+        code, out = ab(["click", "[data-aide-pick]"]); done(code, f"picked {r.strip()}", t0, a)
+    ab(["press", "Escape"]); done(1, f"✗ no option {want!r}: {r.strip()}", t0, a)
+# AIDE_AB_REPORT=1 (B, 2026-12-02): an action's result says what it changed, so the worker does not need a screenshot or a
+# fresh snapshot to find out. Measured on 38 ATS sites: every application popup was a DOM dialog (Workday "Start Your
+# Application", Teamtailor, Dayforce, Oracle, BambooHR), and `snapshot -i` showed it only as "generic" near the end.
+POPS = "[role=dialog],[role=alertdialog],[aria-modal=true],dialog[open],[role=listbox],[role=menu]"
+STATE_JS = """(() => { const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+  return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
+  const nav = (e) => /^(menu|listbox)$/.test(e.getAttribute('role') || '') && e.closest('nav, header, [role=navigation], [role=banner], [role=menubar]');
+  const pops = [...document.querySelectorAll(%s)].filter(vis).filter((e) => !nav(e)).slice(0, 6).map((e) => ({ role: e.getAttribute('role') || 'dialog',
+    txt: (e.getAttribute('aria-label') || e.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 90) }));
+  return JSON.stringify({ url: location.href, pops, muts: window.__abMuts ?? -1 }); })()""" % json.dumps(POPS)
+ARM_JS = """(() => { window.__abMuts = 0; if (!window.__abObs) { window.__abObs = new MutationObserver((m) => { window.__abMuts += m.length; });
+  window.__abObs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true }); } return 1; })()"""
+REPORT = bool(os.environ.get("AIDE_AB_REPORT")) and cmd in ("click", "dblclick", "press", "check", "uncheck", "select")
+
+
+def _state():
+    _, o = ab(["eval", STATE_JS], timeout=15)
+    try:
+        v = json.loads(o.strip())
+        return json.loads(v) if isinstance(v, str) else v
+    except Exception:
+        return None
+
+
+def _tabs():
+    _, o = ab(["tab", "list"], timeout=15)
+    return re.findall(r"\[(t\d+)\][^\n]*? - (\S+)\s*$", o, re.M)
+
+
+def _pop_refs(p):
+    """Refs inside one open popup: tag it, then a snapshot scoped to it."""
+    js = ("(() => { const want = %s; const e = [...document.querySelectorAll(%s)].find((x) => (x.getAttribute('aria-label') || x.innerText || '')"
+          ".replace(/\\s+/g, ' ').trim().slice(0, 90) === want); if (!e) return 0; e.setAttribute('data-ab-pop', '1'); return 1; })()") % (json.dumps(p["txt"]), json.dumps(POPS))
+    ab(["eval", "document.querySelectorAll('[data-ab-pop]').forEach((e) => e.removeAttribute('data-ab-pop'))"], timeout=15)
+    _, ok = ab(["eval", js], timeout=15)
+    if "1" not in ok: return ""
+    _, s = ab(["snapshot", "-i", "-s", "[data-ab-pop]"], timeout=20)
+    lines = [l for l in s.splitlines() if "[ref=" in l]
+    return "\n".join("  " + l.strip() for l in lines[:25]) + (f"\n  … {len(lines) - 25} more" if len(lines) > 25 else "")
+
+
+def _after(pre_s, pre_t):
+    """One short report of what the action changed: URL, new tab, popups opened/closed, or nothing."""
+    post_s, post_t, waited = None, None, 0
+    # Settle, short: popups opened within ~100 ms on the measured sites (Workday 76 ms). A new tab or popup ends the wait.
+    # Nothing at all changed: one more look, then stop. A page move waits up to ~1.5 s: a consent popup often opens on the
+    # new page (Dayforce Privacy Policy). A checkbox costs ~0.5 s this way instead of ~1.9 s with a fixed wait.
+    for w in (150, 250, 350, 750):
+        time.sleep(w / 1000); waited += w
+        post_s, post_t = _state(), _tabs()
+        if not (pre_s and post_s): break
+        if len(post_t) > len(pre_t) or [p for p in post_s["pops"] if p not in pre_s["pops"]]: break
+        if post_s["url"] == pre_s["url"] and waited >= (400 if post_s.get("muts", -1) == 0 else 750): break
+    rep = []
+    moved_to_tab = False
+    if len(post_t or []) > len(pre_t or []):
+        for tid, url in post_t:
+            if (tid, url) not in pre_t:
+                here = bool(post_s and post_s["url"] == url); moved_to_tab = moved_to_tab or here
+                rep.append(f"↳ new tab {tid}: {url[:120]}" + (" (the hand is on it now)" if here else f" (follow it: tab {tid})"))
+    if pre_s and post_s:
+        if post_s["url"] != pre_s["url"] and not moved_to_tab: rep.append(f"↳ page moved: {post_s['url'][:140]}")
+        new = [p for p in post_s["pops"] if p not in pre_s["pops"]]
+        gone = [p for p in pre_s["pops"] if p not in post_s["pops"]]
+        for p in new[:2]:
+            rep.append(f'↳ popup opened: {p["role"]} "{p["txt"]}"')
+            refs = _pop_refs(p)
+            if refs: rep.append(refs)
+        for p in gone[:2]: rep.append(f'↳ popup closed: {p["role"]} "{p["txt"][:60]}"')
+        if not rep:
+            m = post_s.get("muts", -1)
+            rep.append("↳ no visible change on the page (no navigation, popup or DOM change)" if m == 0 else
+                       f"↳ same page, no popup; {m} DOM changes (content updated in place)")
+    elif not post_s:
+        rep.append("↳ page is loading or moved (could not read it yet)")
+    return "\n".join(rep)
+
+
+def _covered_fix(out):
+    """B: a click refused because something covers the target. Say what covers it; when it is a sticky bar or the button's
+    own wrapper, fix it (scroll to centre / real mouse click) and retry once. A dialog or banner on top stays refused."""
+    ab(["scrollintoview", a[1]])
+    _, b = ab(["get", "box", a[1]])
+    box = {k: float(v) for k, v in re.findall(r"(x|y|width|height):\s*(-?[\d.]+)", b)}
+    if len(box) != 4 or box["width"] <= 0: return 1, out
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    js = ("(() => { const b = %s; const c = document.elementFromPoint(%f, %f); if (!c) return '{}';"
+          " let fixed = null, dlg = c.closest(%s); for (let p = c; p; p = p.parentElement) { const s = getComputedStyle(p).position; if (s === 'fixed' || s === 'sticky') { fixed = p; break; } }"
+          " const r = c.getBoundingClientRect(); const wraps = r.left <= b.x + 1 && r.top <= b.y + 1 && r.right >= b.x + b.width - 1 && r.bottom >= b.y + b.height - 1 && r.width * r.height < b.width * b.height * 4;"
+          " return JSON.stringify({ tag: c.tagName.toLowerCase(), role: c.getAttribute('role'), txt: (c.innerText || c.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 70),"
+          " dialog: dlg ? (dlg.getAttribute('aria-label') || dlg.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 70) : null, fixed: !!fixed, wraps }); })()") % (json.dumps(box), x, y, json.dumps(POPS))
+    _, v = ab(["eval", js])
+    try:
+        c = json.loads(v.strip()); c = json.loads(c) if isinstance(c, str) else c
+    except Exception:
+        return 1, out
+    who = f'<{c.get("tag")}{" role=" + c["role"] if c.get("role") else ""}> "{c.get("txt", "")}"'
+    if c.get("dialog"):
+        return 1, out + f'↳ covered by a popup: "{c["dialog"]}" — answer or close it first.\n'
+    if c.get("wraps"):  # the button's own wrapper (UltiPro <ukg-button>): the user's click there lands on the button
+        ab(["mouse", "move", str(round(x)), str(round(y))]); c1, _ = ab(["mouse", "down"]); c2, _ = ab(["mouse", "up"])
+        if c1 == 0 and c2 == 0: return 0, f"✓ Done (real mouse click; {who} wraps the target)\n"
+    if c.get("fixed"):  # a sticky header/footer over the target: bring the target to the middle and click again
+        ab(["eval", f"window.scrollBy(0, {round(y)} - innerHeight / 2)"])
+        c2, o2 = ab(["click", a[1]])
+        if c2 == 0: return 0, f"✓ Done (was under a sticky bar {who}; scrolled it to the middle)\n"
+        return 1, o2 + f"↳ still covered by {who}\n"
+    return 1, out + f"↳ covered by {who}\n"
+
+
+if REPORT:
+    _pre_t = _tabs(); ab(["eval", ARM_JS], timeout=15); _pre_s = _state()
+# The Writer follows a tab the site opened: the tab it leaves rests, the new one keeps running behind the user's tab
+# (Chrome gives a hidden tab no animation frames; src/v2/ab.ts live(), measured 2026-12-03).
+FOLLOW = cmd == "tab" and len(a) == 2 and a[1] not in ("list", "new", "close", "keep")
+if FOLLOW:
+    ab(["tab", "keep", "throttled"], timeout=15)
+code, out = ab(a)
+if FOLLOW:
+    ab(["tab", "keep", "live"], timeout=15)
+if REPORT and cmd == "click" and len(a) == 2 and code != 0 and "is covered by <" in out and "is covered by <::" not in out:
+    code, out = _covered_fix(out)
+if cmd == "click" and len(a) == 2 and code != 0 and "is covered by <::" in out:
+    # agent-browser 0.44 refuses an @ref click when a pseudo-element INSIDE the target lies on top of it (LinkedIn's
+    # "Apply on company website" is a > span::after{inset:0}; 2026-11-25, two runs lost 10-15 s each working around it;
+    # reproduced on a local page, where the same node clicked by CSS selector passes). The user's own click at that point
+    # lands in the target, so make that click with the real mouse - only when the element under the point lies inside
+    # something that has the target's box. A banner or dialog on top does not, and stays refused. (The guards above ran.)
+    ab(["scrollintoview", a[1]])
+    _, b = ab(["get", "box", a[1]])
+    box = {k: float(v) for k, v in re.findall(r"(x|y|width|height):\s*(-?[\d.]+)", b)}
+    if len(box) == 4 and box["width"] > 0 and box["height"] > 0:
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        js = ("(() => { const b = %s; const near = (p, q) => Math.abs(p - q) < 2;"
+              " for (let p = document.elementFromPoint(%f, %f); p; p = p.parentElement) { const r = p.getBoundingClientRect();"
+              " if (near(r.left, b.x) && near(r.top, b.y) && near(r.width, b.width) && near(r.height, b.height)) return 'inside'; }"
+              " return 'covered'; })()") % (json.dumps(box), x, y)
+        _, verdict = ab(["eval", js])
+        if "inside" in verdict:
+            ab(["mouse", "move", str(round(x)), str(round(y))])
+            c1, o1 = ab(["mouse", "down"]); c2, o2 = ab(["mouse", "up"])
+            if c1 == 0 and c2 == 0: code, out = 0, "✓ Done (real mouse click at the element's centre)\n"
+            else: out += o1 + o2
+if REPORT and code == 0:
+    out = out.rstrip("\n") + "\n" + _after(_pre_s, _pre_t) + "\n"
+done(code, out, t0, a)

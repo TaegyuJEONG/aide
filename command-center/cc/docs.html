@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>문서 · 커맨드 센터</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/wanted-sans@1.0.3/fonts/webfonts/static/split/WantedSans.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* 문서 (2026-12-07): a plain text page, like a dev team's docs. Every chapter is a file in the aide repo's
+   docs/spec, read as it is through /api/docs; nothing here is written twice. Korean first. */
+:root {
+  --ink:#191f28; --ink-2:#333d4b; --ink-3:#4e5968; --ink-4:#6b7684; --ink-5:#8b95a1;
+  --line:rgba(15,42,74,.14); --line-2:rgba(15,42,74,.07); --bg:#fbfbfa; --accent:#2f7f96; --orange:#b8763e;
+  --mono:"Geist Mono",ui-monospace,monospace;
+  --sans:"Wanted Sans","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+}
+* { box-sizing:border-box; }
+html { -webkit-font-smoothing:antialiased; scroll-padding-top:76px; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.75 var(--sans); letter-spacing:-.01em; word-break:keep-all; }
+a { color:var(--accent); text-decoration:none; }
+a:hover { text-decoration:underline; }
+button { font:inherit; color:inherit; cursor:pointer; }
+:focus-visible { outline:2px solid var(--orange); outline-offset:2px; border-radius:6px; }
+
+header.bar { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:18px; height:60px; padding:0 28px; background:rgba(251,251,250,.92); backdrop-filter:blur(12px); border-bottom:1px solid var(--line-2); }
+header.bar .back { font-size:14px; color:var(--ink-3); }
+header.bar .back:hover { color:var(--ink); text-decoration:none; }
+header.bar b { font-size:16px; font-weight:700; }
+header.bar .src { margin-left:auto; font:12px var(--mono); color:var(--ink-5); }
+
+.wrap { display:grid; grid-template-columns:250px minmax(0,760px) 220px; gap:48px; max-width:1360px; margin:0 auto; padding:28px 28px 120px; }
+nav.toc { position:sticky; top:84px; align-self:start; max-height:calc(100vh - 100px); overflow:auto; font-size:14px; }
+nav.toc .g { font:12px var(--mono); color:var(--ink-5); margin:18px 8px 6px; }
+nav.toc .g:first-child { margin-top:0; }
+nav.toc a { display:flex; gap:10px; padding:6px 8px; border-radius:8px; color:var(--ink-3); line-height:1.4; }
+nav.toc a:hover { background:rgba(15,42,74,.05); color:var(--ink); text-decoration:none; }
+nav.toc a.on { background:rgba(47,127,150,.1); color:var(--ink); font-weight:600; }
+nav.toc a span.n { font:12px/1.6 var(--mono); color:var(--ink-5); min-width:20px; }
+
+aside.here { position:sticky; top:84px; align-self:start; max-height:calc(100vh - 100px); overflow:auto; font-size:13px; }
+aside.here .g { font:12px var(--mono); color:var(--ink-5); margin:0 0 8px; }
+aside.here a { display:block; padding:3px 0 3px 10px; border-left:2px solid var(--line-2); color:var(--ink-4); line-height:1.45; }
+aside.here a.h3 { padding-left:22px; }
+aside.here a:hover { color:var(--ink); border-left-color:var(--accent); text-decoration:none; }
+
+article { min-width:0; }
+article .meta { font:12px var(--mono); color:var(--ink-5); margin:0 0 6px; }
+article h1 { font-size:32px; line-height:1.3; letter-spacing:-.03em; margin:0 0 6px; }
+article h2 { font-size:22px; line-height:1.4; margin:44px 0 10px; padding-top:18px; border-top:1px solid var(--line-2); }
+article h3 { font-size:17px; margin:30px 0 6px; }
+article h4 { font-size:15px; margin:22px 0 4px; color:var(--ink-2); }
+article p { margin:8px 0; }
+article ul, article ol { margin:6px 0 10px; padding-left:22px; }
+article li { margin:3px 0; }
+article li > ul, article li > ol { margin:2px 0 4px; }
+article code { font:13px var(--mono); background:rgba(15,42,74,.06); padding:1px 5px; border-radius:5px; word-break:break-all; }
+article pre { font:12.5px/1.6 var(--mono); background:#f1f3f5; border-radius:10px; padding:14px 16px; overflow:auto; white-space:pre; }
+article pre code { background:none; padding:0; word-break:normal; }
+article .tbl { overflow-x:auto; margin:10px 0 14px; }
+article table { border-collapse:collapse; font-size:14px; line-height:1.55; min-width:100%; }
+article th, article td { text-align:left; vertical-align:top; padding:7px 10px; border-bottom:1px solid var(--line-2); }
+article th { font-weight:600; color:var(--ink-3); border-bottom:1px solid var(--line); white-space:nowrap; }
+article td:first-child code { white-space:nowrap; word-break:normal; }
+article .auto { margin:12px 0; padding:4px 16px 8px; border-left:3px solid var(--line); background:rgba(15,42,74,.025); border-radius:0 10px 10px 0; }
+article .auto .auto-h { font:11px var(--mono); color:var(--ink-5); margin:6px 0 2px; }
+article .file { font:13px var(--mono); color:var(--ink-3); }
+article .lede { color:var(--ink-3); }
+article figure.fig { margin:16px 0 20px; }
+article figure.fig img { display:block; width:100%; height:auto; border:1px solid var(--line-2); border-radius:12px; background:#fff; }
+article figure.fig figcaption { font-size:13px; color:var(--ink-5); margin-top:6px; }
+.pending { color:var(--ink-5); }
+.foot-nav { display:flex; justify-content:space-between; gap:16px; margin-top:56px; padding-top:18px; border-top:1px solid var(--line-2); font-size:14px; }
+
+@media (max-width:1180px) { .wrap { grid-template-columns:220px minmax(0,1fr); } aside.here { display:none; } }
+@media (max-width:760px) { .wrap { grid-template-columns:1fr; } nav.toc { position:static; max-height:none; } }
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="back" href="/" id="back">← 커맨드 센터</a>
+  <b>문서</b>
+  <span class="src" id="src"></span>
+</header>
+<div class="wrap">
+  <nav class="toc" id="toc" aria-label="장 목록"><p class="pending">불러오는 중…</p></nav>
+  <article id="doc"><p class="pending">불러오는 중…</p></article>
+  <aside class="here" id="here" aria-label="이 장에서"></aside>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Chapters are grouped by what they are about. A chapter with a new number lands in "그 밖" until it is placed here.
+const GROUPS = [
+  ["처음 읽기", ["00"]],
+  ["에이드가 일하는 법", ["01", "02", "03", "04", "05", "14", "07"]],
+  ["커맨드 센터", ["06", "10", "11", "12", "13"]],
+  ["기록과 쓰는 법", ["08", "09", "README"]],
+];
+const DOC = { list: [], cur: null, dir: "" };
+const keyOf = c => c.num || c.file.replace(/\.md$/, "");
+const idOf = file => file.replace(/\.md$/, "");
+
+// ---- markdown, the subset the spec uses: headings, lists (nested by two spaces), tables, code fences, inline code,
+// bold, links. A link to another chapter opens it here; other repo files are shown as their path.
+const DOC_LINK = /^(\d\d-[a-z0-9-]+|README)\.md(#.*)?$/;
+function inline(text) {
+  const parts = String(text).split(/(`[^`]+`)/g);
+  return parts.map(p => {
+    if (/^`[^`]+`$/.test(p)) return `<code>${esc(p.slice(1, -1))}</code>`;
+    let s = esc(p);
+    s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => {
+      const h = href.replace(/&amp;/g, "&");
+      const d = h.match(DOC_LINK);
+      if (d) return `<a href="#${esc(d[1])}" data-doc="${esc(d[1])}.md">${label}</a>`;
+      if (/^https?:\/\//.test(h)) return `<a href="${esc(h)}" target="_blank" rel="noopener">${label}</a>`;
+      return `${label} <span class="file">(${esc(h.replace(/^\.\.\//, "docs/"))})</span>`;
+    });
+    return s;
+  }).join("");
+}
+function cells(line) {
+  return line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
+}
+function render(md) {
+  const out = [], heads = [];
+  let para = [], table = null, code = null, lists = [];
+  const flushPara = () => { if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; } };
+  const flushTable = () => { if (table) { out.push(`<div class="tbl"><table>${table.join("")}</table></div>`); table = null; } };
+  const closeLists = (to = -1) => { while (lists.length && lists[lists.length - 1].indent > to) out.push(`</li></${lists.pop().tag}>`); };
+  const flush = () => { flushPara(); flushTable(); closeLists(); };
+  let hn = 0;
+  for (const raw of String(md).split("\n")) {
+    if (code) { if (/^\s*```/.test(raw)) { out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`); code = null; } else code.push(raw); continue; }
+    if (/^\s*```/.test(raw)) { flush(); code = []; continue; }
+    const auto = raw.match(/^<!-- 자동 (시작|끝): ([a-z-]+)/);
+    if (auto) { flush(); out.push(auto[1] === "시작" ? `<div class="auto"><div class="auto-h">코드에서 자동으로 적은 칸 · ${esc(auto[2])}</div>` : `</div>`); continue; }
+    if (/^\s*<!--.*-->\s*$/.test(raw)) continue;
+    // a figure: `![설명](figures/name.svg)` on its own line, an SVG in docs/spec/figures shown as an image (nothing in it runs)
+    const fig = raw.match(/^\s*!\[([^\]]*)\]\(figures\/([a-z0-9-]+\.svg)\)\s*$/);
+    if (fig) {
+      flush();
+      const src = `/api/docs/figures/${fig[2]}`;
+      out.push(`<figure class="fig"><a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${esc(fig[1])}" loading="lazy"></a><figcaption>${esc(fig[1])} · <a href="${src}" target="_blank" rel="noopener">크게 보기</a></figcaption></figure>`);
+      continue;
+    }
+    if (/^\s*\|/.test(raw)) {
+      flushPara(); closeLists();
+      if (/^\s*\|[\s|:-]+\|\s*$/.test(raw)) continue;
+      const c = cells(raw);
+      if (!table) table = [`<tr>${c.map(x => `<th>${inline(x)}</th>`).join("")}</tr>`];
+      else table.push(`<tr>${c.map(x => `<td>${inline(x)}</td>`).join("")}</tr>`);
+      continue;
+    }
+    flushTable();
+    const h = raw.match(/^(#{1,4})\s+(.*)$/);
+    if (h) {
+      flush();
+      const lv = h[1].length, id = `h${++hn}`;
+      if (lv >= 2 && lv <= 3) heads.push({ lv, id, text: h[2].replace(/`/g, "") });
+      out.push(`<h${lv} id="${id}">${inline(h[2])}</h${lv}>`);
+      continue;
+    }
+    const li = raw.match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+    if (li) {
+      flushPara();
+      const indent = li[1].length, tag = /\d/.test(li[2]) ? "ol" : "ul";
+      const top = lists[lists.length - 1];
+      if (!top || indent > top.indent) { out.push(`<${tag}><li>`); lists.push({ indent, tag }); }
+      else { closeLists(indent); const t = lists[lists.length - 1]; if (t && t.indent === indent) out.push(`</li><li>`); else { out.push(`<${tag}><li>`); lists.push({ indent, tag }); } }
+      out.push(inline(li[3]));
+      continue;
+    }
+    if (!raw.trim()) { flushPara(); continue; }
+    if (lists.length && /^\s{2,}\S/.test(raw)) { out.push(" " + inline(raw.trim())); continue; }
+    closeLists();
+    para.push(raw.trim());
+  }
+  if (code) out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);
+  flush();
+  return { html: out.join(""), heads };
+}
+
+function drawToc() {
+  const placed = new Set(GROUPS.flatMap(g => g[1]));
+  const groups = [...GROUPS, ["그 밖", DOC.list.map(keyOf).filter(k => !placed.has(k))]];
+  $("#toc").innerHTML = groups.map(([name, keys]) => {
+    const items = keys.map(k => DOC.list.find(c => keyOf(c) === k)).filter(Boolean);
+    if (!items.length) return "";
+    return `<div class="g">${esc(name)}</div>` + items.map(c => {
+      const title = c.file === "README.md" ? "스펙 쓰는 법" : c.title.replace(/^\d\d\s+/, "");
+      return `<a href="#${esc(idOf(c.file))}" data-doc="${esc(c.file)}" class="${DOC.cur === c.file ? "on" : ""}"><span class="n">${esc(c.num)}</span><span>${esc(title)}</span></a>`;
+    }).join("");
+  }).join("");
+}
+
+async function openDoc(file, at) {
+  const c = DOC.list.find(x => x.file === file) || DOC.list[0];
+  if (!c) return;
+  DOC.cur = c.file;
+  drawToc();
+  $("#doc").innerHTML = `<p class="pending">불러오는 중…</p>`;
+  let md = "";
+  try { const r = await fetch(`/api/docs/${encodeURIComponent(c.file)}`); if (!r.ok) throw new Error(await r.text()); md = await r.text(); }
+  catch (e) { $("#doc").innerHTML = `<p class="pending">이 장을 읽지 못했어요. ${esc(String(e.message || e).slice(0, 160))}</p>`; return; }
+  if (DOC.cur !== c.file) return;
+  const { html, heads } = render(md);
+  const i = DOC.list.indexOf(c), prev = DOC.list[i - 1], next = DOC.list[i + 1];
+  const nav = x => x ? `<a href="#${esc(idOf(x.file))}" data-doc="${esc(x.file)}">${x.file === "README.md" ? "스펙 쓰는 법" : esc(x.title)}</a>` : "<span></span>";
+  $("#doc").innerHTML = `<p class="meta">${esc(DOC.dir)}/${esc(c.file)}</p>${html}<div class="foot-nav">${prev ? "← " + nav(prev) : "<span></span>"}${next ? `<span>${nav(next)} →</span>` : "<span></span>"}</div>`;
+  $("#here").innerHTML = heads.length ? `<p class="g">이 장에서</p>` + heads.map(h => `<a href="#${esc(idOf(c.file))}" data-at="${h.id}" class="h${h.lv}">${esc(h.text)}</a>`).join("") : "";
+  document.title = `${c.file === "README.md" ? "스펙 쓰는 법" : c.title} · 문서`;
+  if (at && document.getElementById(at)) document.getElementById(at).scrollIntoView();
+  else window.scrollTo(0, 0);
+}
+
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[data-doc], a[data-at]");
+  if (!a) return;
+  e.preventDefault();
+  if (a.dataset.at) { document.getElementById(a.dataset.at)?.scrollIntoView({ behavior: "smooth" }); return; }
+  history.pushState(null, "", `#${idOf(a.dataset.doc)}`);
+  openDoc(a.dataset.doc);
+});
+// The address names the chapter (#05-memory), so a reload or a shared link opens the same one.
+const fromHash = () => { const h = decodeURIComponent(location.hash.slice(1)); return h ? `${h}.md` : ""; };
+addEventListener("popstate", () => openDoc(fromHash() || DOC.list[0]?.file));
+
+(async () => {
+  try { const d = await fetch("/api/docs").then(r => r.json()); DOC.list = d.chapters || []; DOC.dir = d.dir || ""; }
+  catch (_) { $("#toc").innerHTML = ""; $("#doc").innerHTML = `<p class="pending">문서 목록을 읽지 못했어요. 커맨드 센터 서버를 다시 시작해 주세요.</p>`; return; }
+  $("#src").textContent = `원본: ${DOC.dir}`;
+  if (!DOC.list.length) { $("#doc").innerHTML = `<p class="pending">문서가 없어요: ${esc(DOC.dir)}</p>`; return; }
+  const want = fromHash();
+  openDoc(DOC.list.some(c => c.file === want) ? want : DOC.list[0].file);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+{
+ "px": 106,
+ "py": 115,
+ "fps": 12,
+ "cols": 12,
+ "box": [
+  -70,
+  -56,
+  140,
+  152
+ ],
+ "pm-rest": 1,
+ "pm-think": 108,
+ "pm-speak": 144,
+ "coder-rest": 1,
+ "coder-think": 108,
+ "coder-speak": 144,
+ "designer-rest": 1,
+ "designer-think": 108,
+ "designer-speak": 144,
+ "bd-rest": 1,
+ "bd-think": 108,
+ "bd-speak": 144,
+ "career-coach-rest": 1,
+ "career-coach-think": 108,
+ "career-coach-speak": 144,
+ "applier-rest": 1,
+ "applier-think": 108,
+ "applier-speak": 144,
+ "other-rest": 1,
+ "other-think": 108,
+ "other-speak": 144
+}

@@ -1,0 +1,42 @@
+{
+  "id": "aide",
+  "order": 90,
+  "name_ko": "설정",
+  "name_en": "Settings",
+  "summary_ko": "지금 하는 일, 세션, 기억, 설정",
+  "summary_en": "Live work, sessions, memory, settings",
+  "views": [
+    {
+      "id": "now",
+      "kind": "builtin",
+      "section": "aide",
+      "pane": "now",
+      "title_ko": "지금",
+      "title_en": "Now"
+    },
+    {
+      "id": "tasks",
+      "kind": "builtin",
+      "section": "aide",
+      "pane": "tasks",
+      "title_ko": "세션",
+      "title_en": "Sessions"
+    },
+    {
+      "id": "memory",
+      "kind": "builtin",
+      "section": "aide",
+      "pane": "memory",
+      "title_ko": "기억",
+      "title_en": "Memory"
+    },
+    {
+      "id": "settings",
+      "kind": "builtin",
+      "section": "aide",
+      "pane": "settings",
+      "title_ko": "일반",
+      "title_en": "General"
+    }
+  ]
+}

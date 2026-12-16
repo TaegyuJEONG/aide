@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Info.plist of the downloadable Aide.app (scripts/release/build.mjs). The builder's own app keeps helper/Sources/fnhelper/Info.plist.
+     The permission texts are what macOS shows in its dialogs: plain English, and the talk key is right Command (no fn). -->
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>tech.talktoaide.aide</string>
+  <key>CFBundleName</key><string>Aide</string>
+  <key>CFBundleDisplayName</key><string>Aide</string>
+  <key>CFBundleShortVersionString</key><string>0.1</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSMicrophoneUsageDescription</key><string>Aide records your voice only while you hold the right Command key.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Aide turns what you say into text on this Mac.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Aide looks at your screen when you ask, so it sees what you see.</string>
+</dict></plist>

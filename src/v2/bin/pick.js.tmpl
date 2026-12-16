@@ -1,0 +1,12 @@
+(() => { const w = __WANT__; const c = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  document.querySelectorAll('[data-aide-pick]').forEach((e) => e.removeAttribute('data-aide-pick'));
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  // where a just-opened list lives: aria-controls of an expanded trigger, overlay/popup containers, listbox/tree/menu
+  const roots = [...document.querySelectorAll('[aria-expanded=true]')].map((t) => document.getElementById(t.getAttribute('aria-controls') || '')).filter(Boolean)
+    .concat([...document.querySelectorAll('.cdk-overlay-pane, [role=listbox], [role=tree], [role=menu], [role=dialog], [class*=popover], [class*=dropdown-menu], [class*=menu-list], [class*=options]')]).filter(vis);
+  const scope = roots.length ? roots : [document.body];
+  const leaves = scope.flatMap((r) => [...r.querySelectorAll('*')]).filter((e) => vis(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+  const hit = leaves.find((e) => c(e.textContent) === w) || leaves.find((e) => c(e.textContent).startsWith(w));
+  if (!hit) return 'none:' + leaves.length + ':' + leaves.slice(0, 5).map((e) => e.textContent.trim()).join('/');
+  const target = hit.closest('[role=option], [role=treeitem], [role=menuitem], [role=menuitemradio], li, button, a, [tabindex]') || hit;
+  target.setAttribute('data-aide-pick', '1'); return 'ok:' + hit.textContent.trim(); })()

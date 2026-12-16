@@ -1,0 +1,112 @@
+/* 에이드 › 기억: 저장 · 쓰임 (cc/memuse.js) */
+.mu-seg{display:flex;width:max-content;gap:2px;padding:3px;margin:0 0 14px;border-radius:999px;background:rgba(23,24,26,.06)}
+.mu-seg button{border:0;background:none;border-radius:999px;padding:7px 22px;font:600 13.5px var(--sans);color:var(--ink-3);cursor:pointer}
+.mu-seg button[aria-selected="true"]{background:var(--ink-black);color:#fff}
+.apane.mu-on-use > .lede,.apane.mu-on-use > #a-memory{display:none}
+.apane[data-a="memory"] .vm-legend{display:none}
+
+.mu-where{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px}
+.mu-where small{font:11px var(--sans);color:var(--ink-4);margin-right:2px}
+.mu-where button{border:0;border-radius:999px;padding:2px 8px;background:#fff;box-shadow:inset 0 0 0 1px #9fb2c9;font:600 11px var(--sans);color:#0f2a4a;cursor:pointer}
+.mu-where button:hover{background:#0f2a4a;color:#fff}
+.mu-top{padding:0 0 10px}
+#vm-panel .vm-meta .mu-where{margin-right:8px}
+
+.mu-legend{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 10px;font:12.5px var(--sans);color:var(--ink-3)}
+.mu-legend span{display:inline-flex;align-items:center;gap:6px}
+.mu-mark{display:inline-block;flex:none;width:11px;height:11px;border-radius:50%}
+.mu-mark.on{background:#0f2a4a}
+.mu-mark.pull{box-shadow:inset 0 0 0 2px #3c5d86}
+.mu-mark.write{background:#b8763e}
+.mu-hint{color:var(--ink-4);margin-left:auto}
+.mu-no{display:inline-block;width:11px;height:2px;border-radius:2px;background:rgba(139,149,161,.35)}
+.mu-table{background:rgba(255,255,255,.82);border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 12px 28px -22px rgba(15,42,74,.4);padding:4px 14px 6px;margin:0 0 14px}
+.mu-line{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(4,minmax(0,1fr));align-items:stretch;border-top:1px solid var(--line-2)}
+.mu-head{border-top:0;border-bottom:1.5px solid rgba(15,42,74,.22)}
+.mu-head span{text-align:center;padding:8px 2px 7px;min-width:0}
+.mu-head b{display:block;font:700 14px var(--sans);color:var(--ink-black)}
+.mu-head small{display:block;font:11px var(--sans);color:var(--ink-4);white-space:nowrap}
+.mu-name{border:0;background:none;text-align:left;padding:7px 4px;font:600 13px/1.35 var(--sans);color:#0f2a4a;cursor:pointer;word-break:keep-all}
+button.mu-name:hover{text-decoration:underline}
+.mu-name.off{color:var(--ink-4);cursor:default}
+.mu-cell{display:flex;align-items:center;justify-content:center;gap:5px;min-height:32px;border:0;background:none;padding:0}
+button.mu-cell{cursor:pointer}
+button.mu-cell:hover,.mu-cell[aria-expanded="true"]{background:rgba(60,93,134,.12)}
+.mu-head + .mu-sec > .mu-line:first-child{border-top:0}
+.mu-sec + .mu-sec > .mu-line:first-child{border-top:1.5px solid rgba(15,42,74,.22)}
+.mu-fold{display:flex;align-items:center;width:100%;border:0;border-top:1.5px solid rgba(15,42,74,.22);background:none;padding:10px 4px;font:600 13px var(--sans);color:var(--ink-3);cursor:pointer}
+.mu-fold small{margin-left:auto;font:12px var(--sans);color:#3c5d86}
+.mu-detail{margin:0 0 4px;padding:8px 12px;border-radius:10px;background:#0f2a4a;color:#fff}
+.mu-detail b{display:block;font:650 12px var(--sans);opacity:.75;margin:0 0 2px}
+.mu-detail p{display:flex;align-items:baseline;gap:7px;margin:2px 0;font:13px/1.5 var(--sans)}
+.mu-detail .mu-mark{width:9px;height:9px;flex:none}
+.mu-peek{margin:6px 0 2px;display:grid;gap:6px}
+.mu-peek:empty::before{content:"…";opacity:.6}
+.mu-group-now{background:#fff;color:var(--ink);border-radius:8px;padding:8px 10px}
+.mu-group-now small{display:block;font:650 11.5px var(--sans);color:var(--ink-4)}
+.mu-group-now ul{margin:3px 0 0;padding:0 0 0 16px;list-style:disc;font:12.5px/1.5 var(--sans);color:var(--ink-2,#333d4b);overflow-wrap:anywhere}
+.mu-group-now em{display:block;font:normal 11.5px var(--sans);color:var(--ink-4);margin-top:2px}
+.mu-go{display:block;margin:5px 0 0 auto;border:0;background:none;padding:2px 0;font:650 12.5px var(--sans);color:#0f2a4a;cursor:pointer}
+.mu-go:hover{text-decoration:underline}
+.mu-detail .mu-none{opacity:.75}
+.mu-found{outline:2px solid #b8763e;outline-offset:-2px;border-radius:12px}
+body.mu-masked .mu-group-now ul,body.mu-masked #vm-body .mtext,body.mu-masked #vm-body pre,body.mu-masked #vm-body .vm-tbl td,body.mu-masked #vm-body .vm-md,body.mu-masked #vm-body .vm-row b{filter:blur(5px);user-select:none}
+.mu-detail .mu-mark.on{background:#fff}
+.mu-detail .mu-mark.pull{box-shadow:inset 0 0 0 2px #fff}
+.mu-line.mu-hit .mu-name{background:rgba(184,118,62,.16)}
+#mu-use .mu-line.mu-hit{background:rgba(184,118,62,.07)}
+#mu-use .mu-cell.hit-col{background:rgba(184,118,62,.26)}
+.mu-box{background:rgba(255,255,255,.82);border-radius:16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 12px 28px -22px rgba(15,42,74,.4);padding:16px 18px}
+.mu-box header{display:flex;align-items:baseline;gap:10px;padding:0 0 8px}
+.mu-box header b{font:700 17px var(--sans);color:var(--ink-black)}
+.mu-box header small{font:12.5px var(--sans);color:var(--ink-4)}
+.mu-box ol{list-style:none;margin:0;padding:0}
+.mu-chip{border:0;border-radius:8px;padding:3px 9px;background:rgba(60,93,134,.12);font:600 12.5px var(--sans);color:#0f2a4a;cursor:pointer;white-space:nowrap}
+button.mu-chip:hover{background:#0f2a4a;color:#fff}
+.mu-chip.off{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink-4);cursor:default}
+#mu-use li.mu-hit{background:rgba(184,118,62,.16)}
+.mu-sc{border-top:1px solid var(--line-2)}
+.mu-sc summary{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:10px 4px;cursor:pointer;list-style:none}
+.mu-sc summary::-webkit-details-marker{display:none}
+.mu-sc summary::before{content:"›";width:8px;font:600 15px var(--sans);color:var(--ink-4);transition:transform .15s}
+.mu-sc[open] summary::before{transform:rotate(90deg)}
+.mu-sc summary b{font:650 14px var(--sans);color:var(--ink-black)}
+.mu-sc summary span{font:12.5px var(--sans);color:var(--ink-3)}
+.mu-sc summary em{margin-left:auto;font:normal 12px var(--sans);color:var(--ink-4)}
+.mu-sc ol{counter-reset:mu;padding:0 0 6px 18px}
+.mu-sc ol li{counter-increment:mu;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px;border-radius:6px;font:13px var(--sans);color:var(--ink)}
+.mu-sc ol li::before{content:counter(mu);flex:none;width:18px;height:18px;border-radius:50%;background:rgba(23,24,26,.07);font:600 11px/18px var(--sans);text-align:center;color:var(--ink-3)}
+.mu-sc p{margin:0 0 10px 22px;font:12.5px var(--sans);color:var(--orange-dk)}
+
+.mu-warn{font:12.5px var(--sans);color:var(--orange-dk)}
+.mu-add summary::-webkit-details-marker{display:none}
+.mu-add .mini{border:0;border-radius:999px;padding:5px 12px;cursor:pointer}
+
+/* 옮기기의 긴 목록은 ⋯ 메뉴 뒤에 */
+.mmore{display:inline-block;position:relative}
+.mmore > summary{list-style:none;cursor:pointer;padding:3px 9px;border-radius:8px;font:700 14px var(--sans);color:var(--ink-3)}
+.mmore > summary::-webkit-details-marker{display:none}
+.mmore > summary:hover,.mmore[open] > summary{background:var(--line-2);color:var(--ink)}
+.mmore > .mmove{position:absolute;right:0;top:100%;z-index:3;background:#fff;box-shadow:0 8px 24px -10px rgba(15,42,74,.45),inset 0 0 0 1px var(--line-2);white-space:nowrap}
+
+/* '나' 패널과 음악 목록의 한 줄 (2026-12-10): 문장만, 나머지는 ⋯ 안에 */
+.mcard.mline{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;padding:8px 44px 8px 14px}
+.mline > .mtext{flex:1 1 100%;min-width:0;padding:2px 0}
+.mline > .mtext small{display:block;font:12px/1.5 var(--sans);color:var(--ink-4)}
+.mline > .medit{flex:1 1 100%;min-width:0}
+.mline-more > summary{position:absolute;top:7px;right:8px;list-style:none;cursor:pointer;border-radius:8px;padding:2px 9px;font:700 14px var(--sans);color:var(--ink-4)}
+.mline-more > summary::-webkit-details-marker{display:none}
+.mline-more > summary:hover{background:var(--line-2);color:var(--ink)}
+.mline-more[open]{flex-basis:100%}
+.mline-in p{margin:4px 0 0;font:12px/1.5 var(--sans);color:var(--ink-4);overflow-wrap:anywhere}
+.mline-in .mact{margin:6px 0 0;justify-content:flex-end}
+.mu-arrow{color:var(--ink-4);margin:0 4px}
+.mline-where{margin:16px 0 0}
+.mline-where summary{cursor:pointer;list-style:none;font:12px var(--sans);color:var(--ink-4)}
+.mline-where p{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 0;font:12px var(--sans);color:var(--ink-3);overflow-wrap:anywhere}
+.mu-add{margin:4px 0 0}
+.mu-add summary{cursor:pointer;list-style:none;padding:6px 4px;font:600 13px var(--sans);color:#0f2a4a}
+.mu-add form{display:grid;gap:6px;padding:4px 0}
+.mu-add input{border:0;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);padding:8px 10px;font:13px var(--sans);min-width:0}
+.mu-add .mini{justify-self:start}
+body.mu-masked #a-music .mu-taste b{filter:blur(5px)}

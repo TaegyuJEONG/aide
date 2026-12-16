@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>갓 그림 굽기</title>
+<!-- 헤드리스 크롬으로 연다 (bake-gat.mjs). 역할 색마다 · 상태마다 미리 그린 그림을 한 장의 판(가로 12칸)에 모아 PNG 글로 내놓는다. -->
+<script src="gat.js"></script>
+<body><pre id="out">working</pre>
+<script>
+const BOX = [-70, -56, 140, 152];   // 꼬리 끝까지 담는 영역 (시안 viewBox -58 -50 116 110보다 넓게)
+const PX = 106, PY = Math.round(PX * BOX[3] / BOX[2]); // 한 칸: 44pt 역할 상자의 2배 화소 (116 단위 = 88px)
+const FPS = 12, COLS = 12;
+const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+(async () => {
+  const out = { meta: { px: PX, py: PY, fps: FPS, cols: COLS, box: BOX }, sheets: {} };
+  for (const [role, color] of Object.entries(GAT.SOUL)) {
+    for (const [state, S] of Object.entries(GAT.STATE)) {
+      const n = S.loop ? Math.round(S.loop * FPS) : 1, rows = Math.ceil(n / COLS);
+      const c = document.createElement("canvas"); c.width = PX * Math.min(n, COLS); c.height = PY * rows;
+      const x = c.getContext("2d");
+      for (let i = 0; i < n; i++) {
+        const svg = GAT.svg(color, PX, S.f(i / FPS), "g" + i, BOX);
+        const img = await load("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
+        x.drawImage(img, (i % COLS) * PX, Math.floor(i / COLS) * PY, PX, PY);
+      }
+      out.sheets[`${role.replace(" ", "-")}-${state}`] = { n, png: c.toDataURL("image/png") };
+    }
+  }
+  document.getElementById("out").textContent = JSON.stringify(out);
+  document.title = "done";
+})().catch(e => { document.getElementById("out").textContent = "ERROR " + e; });
+</script>
+</body>

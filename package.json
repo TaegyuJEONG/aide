@@ -1,0 +1,25 @@
+{
+  "name": "aide",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aide: a voice partner for your Mac that works through Claude Code",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "scan": "node scripts/release/scan.mjs ."
+  },
+  "license": "SEE LICENSE IN LICENSE.md",
+  "type": "module",
+  "dependencies": {
+    "@browserbasehq/stagehand": "^4.3.0",
+    "@types/ws": "^8.18.2",
+    "agent-browser": "^0.44.0",
+    "dotenv": "^18.0.9",
+    "ws": "^8.22.1",
+    "zod": "~4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
