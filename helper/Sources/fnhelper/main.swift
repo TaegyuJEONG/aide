@@ -190,7 +190,12 @@ if CommandLine.arguments.contains("--check") {
           "screen": CGPreflightScreenCaptureAccess() ? "granted" : "not granted"])
     exit(found ? 0 : 2)
 }
-let vocabPath = projectDir + "/config/vocabulary.json"
+// 기본 낱말은 코드 폴더에, 내 낱말은 ~/.aide/config에 있다 (코드 폴더에는 쓰지 않는다)
+let vocabPaths: [String] = {
+    let env = ProcessInfo.processInfo.environment
+    let data = env["AIDE_HOME"] ?? (env["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path) + "/.aide"
+    return [projectDir + "/config/vocabulary.json", data + "/config/vocabulary.json"]
+}()
 let locale = Locale(identifier: ProcessInfo.processInfo.environment["VS_LOCALE"] ?? "ko-KR")
 
 func transcribe(_ url: URL, done: @escaping (String?, String?) -> Void) {
@@ -202,9 +207,12 @@ func transcribe(_ url: URL, done: @escaping (String?, String?) -> Void) {
     if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
     req.addsPunctuation = true
     // 자주 쓰는 단어를 힌트로 준다 (프로젝트 이름, 서비스 이름 등)
-    if let path = ProcessInfo.processInfo.environment["VS_VOCAB"] ?? Optional(vocabPath),
-       let data = FileManager.default.contents(atPath: path),
-       let words = try? JSONSerialization.jsonObject(with: data) as? [String] { req.contextualStrings = words }
+    var words: [String] = []
+    for path in ProcessInfo.processInfo.environment["VS_VOCAB"].map({ [$0] }) ?? vocabPaths {
+        if let data = FileManager.default.contents(atPath: path),
+           let list = try? JSONSerialization.jsonObject(with: data) as? [String] { words += list }
+    }
+    if !words.isEmpty { req.contextualStrings = words }
     var finished = false
     rec.recognitionTask(with: req) { result, error in
         if finished { return }

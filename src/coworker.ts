@@ -1169,6 +1169,7 @@ function launchHelper() {
   const envArgs = locale ? ["--env", `VS_LOCALE=${locale}`] : [];
   envArgs.push("--env", `VS_SCREEN=${stageScreen()}`); // 상자를 띄울 무대 화면 (config/settings.json의 screen)
   envArgs.push("--env", `VS_PROJECT=${process.cwd()}`); // 앱이 이 에이드 폴더(config/vocabulary.json)를 찾게: 설치본의 앱은 ~/Applications에 있어 제 위치로 못 찾는다 (16장)
+  envArgs.push("--env", `AIDE_HOME=${memory.AIDE_HOME()}`); // 내 낱말 (~/.aide/config/vocabulary.json)
   // the helper writes what macOS allowed into the same Aide home (helper Perms.swift, the welcome page reads it)
   envArgs.push("--env", `AIDE_HOME=${memory.AIDE_HOME()}`);
   const h = spawn("open", ["-n", "-W", ...envArgs, APP, "--stdout", EVENTS, "--stderr", resolve("data/fn-helper.log")], { stdio: "ignore" });

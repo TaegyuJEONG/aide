@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
 import { pronounce } from "./pronounce.js";
+import { mine, shipped, writeMine } from "./my-config.js";
 import { baseSynthMs } from "./speech-plan.js";
 import { VoiceLine } from "./voice-line.js";
 
@@ -50,22 +51,23 @@ export function startVoice(onLog: (s: string) => void = () => {}) {
   process.on("exit", () => server?.kill());
 }
 
-// 말 속도 (유튜브처럼 배속). 에이드 상자의 배속 버튼으로 바꾸고 config/voice.json에 남긴다. 다음 문장부터 적용.
-const SPEED_FILE = resolve("config/voice.json");
+// 말 속도 (유튜브처럼 배속). 에이드 상자의 배속 버튼으로 바꾸고 ~/.aide/config/voice.json에 남긴다 (기본값: config/voice.json). 다음 문장부터 적용.
 export const SPEEDS = [1.0, 1.2, 1.4, 1.6, 1.8, 2.0];
 let speed = (() => {
-  try {
-    return Number(JSON.parse(readFileSync(SPEED_FILE, "utf8")).speed) || 1.4;
-  } catch {
-    return Number(process.env.VS_VOICE_SPEED) || 1.4;
+  for (const file of [mine("voice.json"), shipped("voice.json")]) {
+    try {
+      const v = Number(JSON.parse(readFileSync(file, "utf8")).speed);
+      if (v) return v;
+    } catch {}
   }
+  return Number(process.env.VS_VOICE_SPEED) || 1.4;
 })();
 export const getSpeed = () => speed;
 // 배속은 tts/server.py가 만든 파일에 이미 들어 있다 (모델은 1.05배까지만, 그 위는 ffmpeg atempo).
 // 2026-12-02: 모델 1.3배는 짧은 문장을 깨뜨렸고("지원할까요?" → "지원할"), afplay -r은 잴 수 없어서 쓰지 않는다.
 export function setSpeed(v: number) {
   speed = Math.min(2.5, Math.max(0.8, Math.round(v * 10) / 10));
-  try { writeFileSync(SPEED_FILE, JSON.stringify({ speed })); } catch {}
+  try { writeMine("voice.json", { speed }); } catch {}
   return speed;
 }
 

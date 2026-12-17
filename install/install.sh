@@ -139,6 +139,11 @@ step "Setting up your data folder (~/.aide)"
 mkdir -p "$DATA_HOME/run" "$DATA_HOME/logs" "$DATA_HOME/command-center"
 [ -f "$DATA_HOME/VERSION" ] || printf '%s\n' "$DATA_VERSION" > "$DATA_HOME/VERSION"
 [ -f "$DATA_HOME/settings.json" ] || printf '{ "locale": "en-US", "qaPushGate": false }\n' > "$DATA_HOME/settings.json"
+# your own words (dictation fixes, vocabulary, pronunciation, voice speed) live here; the code folder has only defaults
+mkdir -p "$DATA_HOME/config"
+[ -f "$DATA_HOME/config/replacements.json" ] || printf '{\n  "rules": []\n}\n' > "$DATA_HOME/config/replacements.json"
+# for the repo's owner only: with a list of private words, block pushes that contain them (does nothing otherwise)
+AIDE_HOME="$DATA_HOME" bash "$ROOT/scripts/setup-prepush.sh" || true
 # Aide's code writes its run data to data/ and reads config/settings.json: both point into ~/.aide (git ignores them)
 if [ -d "$ROOT/data" ] && [ ! -L "$ROOT/data" ]; then cp -Rn "$ROOT/data/" "$DATA_HOME/run/" 2>/dev/null || true; rm -rf "$ROOT/data"; fi
 ln -sfn "$DATA_HOME/run" "$ROOT/data"

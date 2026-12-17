@@ -1,5 +1,6 @@
 // 받아쓰기: 로컬 Whisper(large-v3-turbo, mlx). tts/stt_server.py를 한 번 띄워두고 요청마다 쓴다.
 // 서버가 없거나 실패하면 null을 돌려준다 (그러면 macOS 받아쓰기 결과를 대신 쓴다).
+import { AIDE_HOME } from "./aide-paths.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -19,7 +20,7 @@ export function startWhisper(onLog: (s: string) => void = () => {}) {
     onLog("받아쓰기: macOS (Whisper 없음)");
     return;
   }
-  server = spawn(PY, [resolve("tts/stt_server.py")], { stdio: ["pipe", "pipe", "ignore"] });
+  server = spawn(PY, [resolve("tts/stt_server.py")], { env: { ...process.env, AIDE_HOME: AIDE_HOME() }, stdio: ["pipe", "pipe", "ignore"] });
   createInterface({ input: server.stdout! }).on("line", (line) => {
     let msg: any;
     try {

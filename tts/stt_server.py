@@ -3,7 +3,7 @@
 모델을 한 번만 읽어두고, 한 줄에 하나씩 요청을 받는다. 언어는 요청에 language가 있으면 그 언어로 고정, 없으면 자동 감지(한국어/영어 섞여도 됨).
   요청: {"audio": "/path/to.caf", "language": "en"}
   응답: {"ok": true, "text": "...", "lang": "ko", "ms": 812}  또는  {"ok": false, "error": "..."}
-고유명사 힌트는 config/vocabulary.json에서 읽어 initial_prompt로 준다.
+고유명사 힌트는 config/vocabulary.json(기본)과 ~/.aide/config/vocabulary.json(내 것)에서 읽어 initial_prompt로 준다.
 """
 import json
 import os
@@ -13,20 +13,28 @@ import time
 import mlx_whisper
 
 MODEL = os.environ.get("VS_STT_MODEL", "mlx-community/whisper-large-v3-turbo")
-VOCAB = os.path.join(os.path.dirname(__file__), "..", "config", "vocabulary.json")
-VOCAB_EN = os.path.join(os.path.dirname(__file__), "..", "config", "vocabulary.en.json")  # 영어로 고정할 때 쓰는 고유명사
+SHIPPED = os.path.join(os.path.dirname(__file__), "..", "config")  # 기본 낱말
+MINE = os.path.join(os.path.expanduser(os.environ.get("AIDE_HOME") or "~/.aide"), "config")  # 내 낱말
+
+
+def vocab(name) -> list:
+    out = []
+    for folder in (SHIPPED, MINE):
+        try:
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                out += [w for w in json.load(f) if isinstance(w, str) and w not in out]
+        except Exception:
+            pass
+    return out
 
 
 def hint(language=None) -> str:
     # 매 요청마다 읽어서, 단어를 추가하면 다시 시작하지 않아도 반영된다
     # 영어로 고정할 땐 한국어 낱말(커맨더)을 빼야 짧은 말이 한국어로 적히지 않는다
     head = "Aide, Command Center, " if language == "en" else "Aide, 커맨더, "
-    try:
-        path = VOCAB_EN if language == "en" and os.path.exists(VOCAB_EN) else VOCAB
-        words = json.load(open(path, encoding="utf-8"))
-        return head + ", ".join(words) + "."
-    except Exception:
-        return head + "Command Center."
+    # 영어로 고정할 때는 영어 고유명사 목록 (vocabulary.en.json)
+    words = (vocab("vocabulary.en.json") if language == "en" else []) or vocab("vocabulary.json")
+    return head + ", ".join(words) + "." if words else head + "Command Center."
 
 
 # 모델 미리 읽기 (첫 요청이 느리지 않게): 짧은 무음으로 한 번 돌린다

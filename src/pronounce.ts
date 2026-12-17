@@ -1,17 +1,17 @@
 // 읽는 발음 사전 (2026-12-09, 이유: 영어는 발음대로 한글로 적어 읽는다). 한국어 목소리는 'Claude Code'를
-// "클로드 코디"로 읽었다. 목소리에 넘기는 글만 바꾸고 상자와 자막의 글은 그대로다. 목록은 config/pronounce.json: 부를 때마다 읽는다.
+// "클로드 코디"로 읽었다. 목소리에 넘기는 글만 바꾸고 상자와 자막의 글은 그대로다. 목록은 config/pronounce.json(기본)과 ~/.aide/config/pronounce.json(내 것): 부를 때마다 읽는다.
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mine, shipped } from "./my-config.js";
 
-const FILE = resolve("config/pronounce.json");
-let last: Record<string, string> = {};
-function words(): Record<string, string> {
+const last: Record<string, Record<string, string>> = {};
+function read(file: string): Record<string, string> {
   try {
-    const list = Object.entries(JSON.parse(readFileSync(FILE, "utf8")).words ?? {});
-    last = Object.fromEntries(list.filter(([k, v]) => k && typeof v === "string" && v).map(([k, v]) => [k.toLowerCase(), v as string]));
+    const list = Object.entries(JSON.parse(readFileSync(file, "utf8")).words ?? {});
+    last[file] = Object.fromEntries(list.filter(([k, v]) => k && typeof v === "string" && v).map(([k, v]) => [k.toLowerCase(), v as string]));
   } catch {} // 고치다 깨진 파일: 마지막으로 읽은 목록을 쓴다
-  return last;
+  return last[file] ?? {};
 }
+const words = (): Record<string, string> => ({ ...read(shipped("pronounce.json")), ...read(mine("pronounce.json")) });
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

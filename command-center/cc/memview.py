@@ -291,9 +291,9 @@ def _settings(a, b):
 # when it lives outside the drawer, with the original text and its path a step further. cc/memcheck.py fails when a file in a drawer is
 # on no list, or a listed file is missing.
 
-# '나': files Aide keeps about the user outside ~/.aide (the core's list, not a project's)
+# '나': files Aide keeps about the user, apart from the memory lines (the core's list, not a project's)
 ME_FILES = [
-    {"id": "vocab", "base": "aide_repo", "path": "config/replacements.json", "where": "me", "view": "json",
+    {"id": "vocab", "base": "aide_home", "path": "config/replacements.json", "where": "me", "view": "json",
      "name_ko": "받아쓰기 단어장", "name_en": "Dictation fixes", "outside_ko": "에이드 설정", "outside_en": "Aide settings",
      "who_ko": "받아쓰기", "when_ko": "받아 적을 때마다 (고치면 바로 적용)", "who_en": "Dictation", "when_en": "Every time words are written down"},
 ]

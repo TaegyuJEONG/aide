@@ -1,18 +1,23 @@
 // 바꿔 적기 단어장 (2026-12-07, 이유: 위스퍼 플로우처럼). 주 받아쓰기인 Claude Code 음성 입력은 단어 힌트를 받지 않아서,
-// 받아 적은 글을 쓰기 전에 여기서 고친다. 목록은 config/replacements.json: 부를 때마다 읽으므로 고치면 바로 적용된다.
+// 받아 적은 글을 쓰기 전에 여기서 고친다. 목록은 config/replacements.json(기본)과 ~/.aide/config/replacements.json(내 것): 부를 때마다 읽으므로 고치면 바로 적용된다.
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mine, shipped } from "./my-config.js";
 
 type Rule = { from: string; to: string; git?: boolean; not?: string[] };
 
-const FILE = resolve("config/replacements.json");
-let last: Rule[] = [];
-function rules(): Rule[] {
+const last: Record<string, Rule[]> = {};
+function read(file: string): Rule[] {
   try {
-    const list = JSON.parse(readFileSync(FILE, "utf8")).rules;
-    last = list.filter((r: any) => r && typeof r.from === "string" && r.from && typeof r.to === "string");
+    const list = JSON.parse(readFileSync(file, "utf8")).rules;
+    last[file] = list.filter((r: any) => r && typeof r.from === "string" && r.from && typeof r.to === "string");
   } catch {} // 고치다 깨진 파일: 마지막으로 읽은 목록을 쓴다
-  return last;
+  return last[file] ?? [];
+}
+/** the repo's defaults, then yours; your rule wins for the same "from" */
+function rules(): Rule[] {
+  const own = read(mine("replacements.json"));
+  const taken = new Set(own.map((r) => r.from.toLowerCase()));
+  return [...read(shipped("replacements.json")).filter((r) => !taken.has(r.from.toLowerCase())), ...own];
 }
 
 // 낱말 뒤에 붙어도 되는 조사·어미 (두 개까지 겹침: "에서는", "한테도"). 이 밖의 글자가 붙으면 다른 낱말이다 ("헤드폰").

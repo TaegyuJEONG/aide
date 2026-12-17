@@ -340,7 +340,12 @@ def skills():
     recipes = _name_packs(sorted(_read_json(home / "recipes.json", []), key=lambda r: r.get("lastUsed", ""), reverse=True), home)
     sites = [{"host": h, **w} for h, w in _read_json(home / "apply-sites.json", {}).items() if isinstance(w, dict)]
     sites.sort(key=lambda w: w.get("at", ""), reverse=True)
-    return {"fast": fast_words(), "actions": actions, "plans": plans, "recipes": recipes, "sites": sites, "vocabulary": _read_json(VOCAB, [])}
+    return {"fast": fast_words(), "actions": actions, "plans": plans, "recipes": recipes, "sites": sites, "vocabulary": vocabulary()}
+
+
+def vocabulary():
+    """The repo's default words, then yours (~/.aide/config/vocabulary.json)."""
+    return list(dict.fromkeys([*_read_json(VOCAB, []), *_read_json(aide_home()[0] / "config/vocabulary.json", [])]))
 
 
 # ---------- 기억 서랍 (v0.6): 두 겹 ----------

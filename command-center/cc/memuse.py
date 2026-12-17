@@ -131,12 +131,12 @@ def taste(body: dict, home=None) -> None:
     os.replace(tmp, f)
 
 
-# ---------------------------------------------------------------- 받아쓰기 교정 (aide config/replacements.json)
+# ---------------------------------------------------------------- 받아쓰기 교정 (~/.aide/config/replacements.json)
 # 에이드가 받아 적은 글을 쓰기 전에 from을 to로 바꾼다 (aide src/replacements.ts, 말마다 다시 읽어 바로 적용).
 # 파일의 꼴(설명 한 줄, 규칙 한 줄씩)을 그대로 지켜 다시 쓴다.
 
 def words_file() -> Path:
-    return aide.AIDE_DIR / "config" / "replacements.json"
+    return aide.aide_home()[0] / "config" / "replacements.json"  # yours; the repo's file holds only defaults
 
 
 def words(path=None) -> list:
@@ -172,6 +172,7 @@ def replacement(body: dict, path=None) -> None:
     rule = lambda r: "{ " + ", ".join(f"{one(k)}: {one(v)}" for k, v in r.items()) + " }"
     head = [f"  {one(k)}: {one(v)}," for k, v in data.items() if k != "rules"]
     text = "\n".join(["{", *head, '  "rules": [', ",\n".join(f"    {rule(r)}" for r in rules), "  ]", "}"]) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(text)
     os.replace(tmp, path)

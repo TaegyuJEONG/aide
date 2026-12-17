@@ -1,5 +1,6 @@
 // 브라우저를 쓰는 명령들을 함수로 모았다. 동료(brain)와 CLI 스크립트가 같은 함수를 쓴다.
 // 한 Chrome에는 Stagehand 연결을 하나만 둘 수 있어서, 이미 연결된 브라우저(b)를 받아서 쓴다.
+import { mine, shipped } from "./my-config.js";
 import { readFile } from "node:fs/promises";
 import { step } from "./action-cache.js";
 
@@ -44,8 +45,8 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
 
 export async function findProperty(query: string): Promise<Prop | undefined> {
   if (!query.trim()) return undefined;
-  // config/ga-properties.json은 각자 만든다: 없으면 맞는 속성이 없는 것으로 본다
-  const raw = await readFile("config/ga-properties.json", "utf8").catch(() => "");
+  // ga-properties.json은 각자 만든다 (~/.aide/config): 없으면 맞는 속성이 없는 것으로 본다
+  const raw = await readFile(mine("ga-properties.json"), "utf8").catch(() => readFile(shipped("ga-properties.json"), "utf8")).catch(() => "");
   const properties: Prop[] = raw ? (JSON.parse(raw).properties ?? []) : [];
   const q = norm(query);
   const names = (p: Prop) => [p.name, ...p.aliases].map(norm);
@@ -56,9 +57,9 @@ export async function findProperty(query: string): Promise<Prop | undefined> {
 }
 
 export async function ga(b: B, query = ""): Promise<string> {
-  if (!query.trim()) throw new Error("어느 GA 속성을 열지 이름을 말해 주세요 (config/ga-properties.json).");
+  if (!query.trim()) throw new Error("어느 GA 속성을 열지 이름을 말해 주세요 (~/.aide/config/ga-properties.json).");
   const prop = await findProperty(query);
-  if (!prop) throw new Error(`"${query}"에 맞는 GA 속성을 찾지 못했어요. config/ga-properties.json을 확인하세요.`);
+  if (!prop) throw new Error(`"${query}"에 맞는 GA 속성을 찾지 못했어요. ~/.aide/config/ga-properties.json을 확인하세요.`);
   const url = `https://analytics.google.com/analytics/web/#/a${prop.account}p${prop.property}/reports/intelligenthome`;
   const ctx = b.browser.context;
   const tab = await ctx.newPage(url);

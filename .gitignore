@@ -9,6 +9,7 @@ helper/build/
 /data
 /browser-data
 config/settings.json
+config/ga-properties.json
 command-center/data/
 # the service file the installer writes for Aide's restart check
 scripts/*.plist
