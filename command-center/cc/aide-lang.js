@@ -88,9 +88,20 @@
       texts.forEach((t, i) => { if (out[i] && out[i] !== t) known.set(t, out[i]); });
     } catch {}
     busy = false;
-    texts.forEach((t) => { if (!known.has(t)) known.set(t, t); }); // no English came back: show it as it is, do not keep it hidden
+    // no English came back: English mode never paints Korean (2026-12-18, aide src/en-guard.mjs), so what is left without its
+    // Korean parts is shown (an empty text when nothing is left), never the original
+    texts.forEach((t) => { if (!known.has(t)) known.set(t, stripKo(t)); });
     apply();
     schedule();
+  }
+  // the same taking-out as aide src/en-guard.mjs stripHangul: a bracket or quote with Hangul goes whole, then words with Hangul
+  function stripKo(t) {
+    const H = "[\\u1100-\\u11FF\\u3130-\\u318F\\uA960-\\uA97F\\uAC00-\\uD7AF\\uD7B0-\\uD7FF]", h = new RegExp(H);
+    const s = t.replace(/\([^()]*\)|\[[^\[\]]*\]|'[^'\n]*'|"[^"\n]*"|‘[^’\n]*’|“[^”\n]*”/g, (m) => (h.test(m) ? "" : m))
+      .replace(new RegExp(`[^\\s()\\[\\]]*${H}[^\\s()\\[\\]]*`, "g"), "").replace(new RegExp(H, "g"), "")
+      .replace(/\s*([·•|/→])(?:\s*[·•|/→])+/g, " $1").replace(/(?:\s*[·•|,:/→-])+\s*$/g, "").replace(/^\s*(?:[·•|,:/→]\s*)+/g, "")
+      .replace(/\(\s*\)|\[\s*\]/g, "").replace(/\s+([.,!?;:)])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+    return /[A-Za-z0-9]/.test(s) ? s : "";
   }
   function schedule() { if (!queued) { queued = true; setTimeout(pass, 50); } }
   addEventListener("DOMContentLoaded", () => {

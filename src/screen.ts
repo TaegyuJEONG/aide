@@ -3,15 +3,27 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { NO_SCREEN } from "./cant-see.js";
+import { meDir } from "./aide-paths.js";
+import { step as firstRunStep } from "./first-run-card.js";
 
 const APP = resolve(process.env.HOME ?? "", "Applications/Aide.app");
 const DIR = resolve(process.env.HOME ?? "", "Library/Caches/aide/capture");
 
 export type ScreenShot = { pngBase64: string; display: string; width: number; height: number; originX: number; originY: number; scale: number };
 
+/** First run: no picture is taken until the helper app has reported Screen Recording on (me/permissions.json, written by
+ *  helper Perms.swift). Without this, the first picture would make macOS ask "Aide would like to record this computer's
+ *  screen" in the middle of the welcome, before the user got to the switch. After the first run the helper's own check
+ *  (CGPreflightScreenCaptureAccess, which never asks) is the guard. */
+export function firstRunScreenClosed(): boolean {
+  if (!firstRunStep()) return false;
+  try { return JSON.parse(readFileSync(resolve(meDir(), "permissions.json"), "utf8"))?.screen !== true; } catch { return true; }
+}
+
 /** 사용자가 보고 있는 화면(마우스가 있는 화면)을 찍는다. 실패하면 이유와 함께 throw */
 /** mark: 클릭할 위치(전역 화면 좌표)에 빨간 표시를 그린다 */
 export function captureScreen(maxWidth = 1600, mark?: { x: number; y: number }): Promise<ScreenShot> {
+  if (firstRunScreenClosed()) return Promise.reject(new Error(NO_SCREEN()));
   mkdirSync(DIR, { recursive: true });
   const id = Date.now();
   const out = resolve(DIR, `screen-${id}.png`);

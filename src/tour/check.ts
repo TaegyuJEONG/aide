@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readScript } from "../show.js";
+import { tourKorean } from "../en-guard.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CHROME = process.env.AIDE_CHECK_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -35,6 +36,11 @@ export async function checkTour(scripts: string[], o: { timeoutMs?: number; log?
   const first = readScript(scripts[0]);
   const url = first?.url;
   if (!first) return { ok: false, url, failed: [], why: "대본 파일을 읽지 못했어요" };
+  // English mode: a script with Korean in what it shows or says fails, and the role is sent back to write it in English (en-guard.mjs)
+  for (const s of scripts) {
+    let ko: string[] = []; try { ko = tourKorean(JSON.parse(readFileSync(s, "utf8"))); } catch {}
+    if (ko.length) return { ok: false, url, failed: ko.map((k) => `${scripts.length > 1 ? `${s.split("/").pop()} ` : ""}${k}: Korean letters in English mode. Write the tour text in English`) };
+  }
   if (!existsSync(CHROME)) return { ok: false, url, failed: [], why: "점검용 크롬이 없어요" };
   const dir = mkdtempSync(join(tmpdir(), "aide-tourcheck-"));
   const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--window-size=1440,900", "about:blank"], { stdio: "ignore" });

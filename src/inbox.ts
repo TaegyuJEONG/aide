@@ -35,6 +35,7 @@ import * as floor from "./floor.js";
 import { holdForAnswer, type Verdict } from "./ask-end.js";
 import { choiceQuestion, reportKind, viewMode, type Show, type Way } from "./show.js";
 import { chains } from "./settled.js";
+import { enOnly } from "./en-guard.mjs";
 
 export type InboxItem = { text: string; who: string[]; at: number; title?: string; answer?: boolean; /** something to see (src/show.ts): never read out or put on screen before the user says yes */ show?: Show; /** the user already asked to see this one */ consented?: boolean; /** the role's task id: which box's question this report reads out (src/asks.ts) */ task?: string; /** its row in the box */ key?: string; /** already asked about aloud, or seen and left in the list: never asked about again */ asked?: boolean; /** the task this one was asked from (a 되물음 started from that role's box or report): code wrote it when it handed the work over (cc/main.ts) */ follows?: string; /** how many waiting reports of the same work this one replaced (said as one line before it) */ replaces?: number };
 /** How long a waiting report is kept across Aide's restarts (2026-12-06; rule: after a restart the finished work
@@ -314,7 +315,8 @@ export class Inbox {
   question(i: InboxItem, n: number): string {
     const who = i.who.join(", ");
     if (!this.ko()) {
-      const name = `${who || "A role"}${i.title ? ` (${i.title})` : ""}`;
+      const title = enOnly(i.title ?? "", ""); // a title stored in Korean is left out, never said (src/en-guard.mjs)
+      const name = `${who || "A role"}${title ? ` (${title})` : ""}`;
       const see = isReady(i) ? "see" : "hear";
       if (i.task && this.heardTasks.has(i.task)) return this.followUp ? `Next, more from ${name}. Want to ${see} it too?` : `More from ${name}${n > 1 ? ` (${n} reports waiting)` : ""}. Want to ${see} it now?`;
       return this.followUp ? `Next, ${name}. Want to ${see} it too?` : `${name} finished${n > 1 ? ` (${n} reports waiting)` : ""}. Want to ${see} it now?`;

@@ -74,7 +74,8 @@ const flag = (k) => argv.includes(k);
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
 const file = argv.find((a, i) => !a.startsWith("--") && !(i > 0 && /^--(tab|start|cdp|shots|dwell)$/.test(argv[i - 1])));
 if (!file) { console.error("usage: node src/tour/tour.mjs <script.json> [--front] [--tab <url prefix>] [--manual] [--mute] [--check]"); process.exit(2); }
-const script = JSON.parse(readFileSync(file, "utf8"));
+// English mode: the tour never shows or says Korean (src/en-guard.mjs; the code's check already sent such a script back)
+const script = (await import("../en-guard.mjs")).tourEnglish(JSON.parse(readFileSync(file, "utf8")));
 if (!Array.isArray(script.steps) || !script.steps.length) { console.error("script: steps must be a non-empty list"); process.exit(2); }
 const CHECK = flag("--check"), MUTE = flag("--mute") || CHECK, AUTO = !flag("--manual"), FRONT = flag("--front"), OPEN = flag("--open");
 const CDP_PORT = opt("--cdp"), SHOTS = opt("--shots"), DWELL = Number(opt("--dwell") ?? 700);

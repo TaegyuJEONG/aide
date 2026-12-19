@@ -1,0 +1,12 @@
+{
+  "title": "What changed",
+  "url": "http://127.0.0.1:8800/demo/apply?step=tour&tour=0",
+  "steps": [
+    { "title": "The count", "target": "#q4 .ebar .bt.new", "say": "Three AI signals in this answer." },
+    { "title": "The long dash", "target": "#sig0", "say": "My long dash. Each one is underlined." },
+    { "title": "Fix or Ignore", "target": "#q4 .zone", "go": [{ "click": "#sig0" }], "say": "Press Fix or Ignore." },
+    { "title": "Fix all", "target": "#q4 .ebar", "say": "Or fix them all at once. It only cuts or rewords." },
+    { "title": "The Idea answer", "target": "#q8 .in", "say": "I checked the Idea answer too." }
+  ],
+  "bye": "That was the tour. Every change is yours to press."
+}

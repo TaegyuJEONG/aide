@@ -2716,7 +2716,7 @@ function wbSetTab(id) {
 const wbTabName = p => (lang === "ko" ? p.name_ko : p.name_en) || p.name;
 // '확인 필요' 칸의 수: 칸 이름 옆과 탭 이름 옆에 같은 셈
 const wbNeeds = cards => cards.filter(c => c.hear || (c.lane === "mine")).length;
-const WB_STEPS = [["계획", "Plan"], ["만들기", "Build"], ["확인", "Check"], ["commit", "Commit"], ["push", "Push"], ["켜짐", "Live"]];
+const WB_STEPS = [["계획", "Plan"], ["만들기", "Build"], ["확인", "Check"], ["commit", "Save"], ["push", "Push"], ["켜짐", "Live"]];
 async function wbLoad() {
   try {
     const [txt, ex] = await Promise.all([fetch("/api/work-board").then(r => r.text()), fetch("/api/work-board/extra").then(r => r.text()).catch(() => "")]);
@@ -2733,6 +2733,8 @@ function wbOpen() {
   WB.timer = setInterval(() => { if ($("#v-work").classList.contains("on") && document.visibilityState === "visible") wbLoad(); }, 5000);
 }
 const wbWho = c => c.kind === "outside" ? tr("다른 Claude 창", "Other Claude window") : roleName(c.role ? c.role[0].toUpperCase() + c.role.slice(1) : "Aide");
+// the onboarding demo's example cards (cc/demo.py, project demo-command-center): one Tour button, no Checked
+const wbDemo = c => c.project === "demo-command-center" || /^demo-/.test(String(c.id || ""));
 const wbSaid = c => c.words && c.words.length ? c.words.map(w => `“${esc(w)}”`).join(" ") : esc(c.title || c.goal || "");
 const wbFirst = c => String(c.summary || c.chip || "").split("§")[0].split("\n")[0].trim();
 // 카드의 버튼: 확인 필요는 답(네·아니요, 역할이 준 이름) 또는 보기·넘기기/확인했어요, 멈춘 것은 이어 하기·그만두기
@@ -2743,6 +2745,7 @@ function wbBtnSet(c, noLook) {
     const a = c.ask || {};
     return a.yes ? b("yes", a.yes, a.yes === "네" ? "Yes" : a.yes, true) + b("no", a.no || "아니요", a.no && a.no !== "아니요" ? a.no : "No") + look : look + b("seen", "넘기기", "Skip");
   }
+  if (c.lane === "mine" && wbDemo(c)) return b("demo-tour", "Tour", "Tour", true);
   if (c.lane === "mine") return look + b("seen", "확인했어요", "Checked", true);
   if (c.lane === "stuck") return (c.need === "stall" ? look : b("resume", "이어 하기", "Resume", true)) + b("drop", "그만두기", "Drop");
   return "";
@@ -2765,9 +2768,9 @@ function wbState(c) {
   if ((c.lane === "mine" && c.need === "check") || c.status === "done") {
     const sh = c.ship || {}, mark = v => v === true || v === "na" ? "done" : v === false ? "todo" : "unk";
     s[0] = s[1] = "done"; s[2] = checked ? "done" : "unk"; s[3] = dirty ? "now" : kept || sh.merged === true ? "done" : "unk"; s[4] = mark(sh.pushed); s[5] = mark(sh.on);
-    const text = dirty ? (checked ? tr("확인했어요 · commit만 남았어요", "Checked · only the commit is left") : tr("만들었어요 · commit이 남았어요", "Built · not committed yet"))
-      : kept ? tr("commit까지 했어요 · 확인해 주세요", "Committed · please check") : tr("끝났어요 · 확인해 주세요", "Finished · please check");
-    return { steps: s, text: (c.ship || {}).on === false && c.ship.merged ? tr("commit했어요. 켜면 쓸 수 있어요", "Committed. Restart to use it") : text };
+    const text = dirty ? (checked ? tr("확인했어요 · commit만 남았어요", "Checked · only the save is left") : tr("만들었어요 · commit이 남았어요", "Built · not saved yet"))
+      : kept ? tr("commit까지 했어요 · 확인해 주세요", "Saved · please check") : tr("끝났어요 · 확인해 주세요", "Finished · please check");
+    return { steps: s, text: (c.ship || {}).on === false && c.ship.merged ? tr("commit했어요. 켜면 쓸 수 있어요", "Saved. Restart to use it") : text };
   }
   const at = checked ? 2 : c.plan || (c.steps || 0) > 2 ? 1 : 0;
   for (let i = 0; i < at; i++) s[i] = "done";
@@ -2807,6 +2810,7 @@ const wbBtn = (attr, ko, en, main) => `<button class="wb-b${main ? " main" : ""}
 function wbOne(c) {
   if (WB.busy[c.id]) return `<span class="wc-sent">${esc(WB.busy[c.id])}</span>`;
   const act = (what, ko, en) => wbBtn(`data-wbact="${what}" data-wid="${esc(c.id)}"`, ko, en, true);
+  if (c.lane === "mine" && wbDemo(c)) return act("demo-tour", "Tour", "Tour");
   if (c.lane === "mine") return c.need === "answer" ? act("look", "답하기", "Answer") : act("seen", "확인했어요", "Checked");
   if (c.lane === "stuck") return c.need === "stall" ? act("look", "보기", "View") : act("resume", "이어 하기", "Resume");
   if (c.status !== "doing" && c.kind === "task") return wbBtn(`data-bd="defer" data-wid="${esc(c.id)}"`, "나중에", "Later");
@@ -2970,6 +2974,7 @@ function wbToday(keep) {
 // 버튼: 보기는 옆 칸, 나머지는 에이드에게 (답, 넘기기·확인했어요는 보드 기록에도)
 async function wbAct(id, what) {
   if (what === "look") return wbSide(id);
+  if (what === "demo-tour") return void window.dispatchEvent(new CustomEvent("demo-tour", { detail: { id } }));  // Coder B's runner plays the tour
   const said = { yes: tr("에이드에게 보냈어요", "Sent to Aide"), no: tr("아니요로 닫았어요", "Closed"), seen: tr("넘겼어요", "Done"), resume: tr("이어 하라고 보냈어요", "Sent to resume"), drop: tr("그만두기로 했어요", "Dropped") }[what];
   WB.busy[id] = tr("보내는 중…", "Sending…"); wbRender();
   const r = await fetch("/api/work-board/act", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ task: id, what }) }).then(r => r.json()).catch(() => ({ ok: false, error: tr("커맨드 센터에 닿지 못했어요", "Couldn't reach Command Center") }));
@@ -3122,12 +3127,12 @@ function svcRenderNav() {
     const c = SVC.counts[`${s.id}/${v.id}`];
     return `<button role="tab" aria-selected="${v === cur}" data-view="${esc(v.id)}" class="${v === cur ? "on" : ""}">${esc(tr(v.title_ko, v.title_en))}${c ? `<span class="count">${esc(c)}</span>` : ""}</button>`;
   }).join("");
-  $("#viewtabs").hidden = s.views.length < 2 && !s.show_tabs;
+  $("#viewtabs").hidden = !!s.side_nav || (s.views.length < 2 && !s.show_tabs);  // side_nav: the service draws its own side panel (Fundraising)
   // Settings (the Aide service) has a side panel instead of the pill row, and no date or big title above it (2026-12-15)
   document.body.classList.toggle("set-side", s.id === "aide");
   $("#viewtabs").dataset.h = s.id === "aide" ? tr("설정", "Settings") : "";
   const home = s.id === "cc" && (cur.id === "today" || cur.id === "work");  // 커맨드 센터 탭 이름이 곧 제목
-  $("#pagetitle").hidden = home;
+  $("#pagetitle").hidden = home || !!s.side_nav;
   $("#pagetitle").textContent = home ? "" : s.id === "cc" ? tr(cur.title_ko, cur.title_en) : svcName(s);
   $(".top .actions").hidden = s.id !== "cc" || cur.id === "work";  // Radar and New task belong to the old board
 }
@@ -3165,6 +3170,7 @@ function svcHash() {
   if (v.kind === "pipeline" && mark in PIPE.stage) h += `&stage=${encodeURIComponent(PIPE.stage[mark] || "all")}${PIPE.tag[mark] ? `&tag=${encodeURIComponent(PIPE.tag[mark])}` : ""}${PIPE.open ? `&open=${encodeURIComponent(PIPE.open)}` : ""}`;
   if (mark === "cc/work" && WB.open) h += `&card=${encodeURIComponent(WB.open)}`;
   if (mark === "aide/memory" && typeof muHash === "function") h += muHash(); // the view, what is open (cc/memuse.js)
+  if (mark === "fundraising/material" && typeof frHash === "function") h += frHash(); // the tab: /profile or /answers (cc/fundraising.js)
   if (location.hash === h) return;
   const moved = Date.now() - NAV.hand < 500 && location.hash.startsWith("#svc=");
   NAV.hand = 0;
@@ -3175,6 +3181,8 @@ function navRead() {
   const h = location.hash.match(/svc=([a-z0-9-]+)(?:\/([a-z0-9-]+))?/);
   const one = k => { const m = location.hash.match(new RegExp(`[&#]${k}=([^&]+)`)); try { return m ? decodeURIComponent(m[1]) : null; } catch (_) { return null; } };
   if (h && svcOf(h[1])) { SVC.cur = h[1]; if (h[2]) SVC.view[h[1]] = h[2]; }
+  const frTab = location.hash.match(/svc=fundraising\/material\/(profile|answers)/);  // #svc=fundraising/material/answers
+  if (frTab && typeof frSetTab === "function") frSetTab(frTab[1]);
   // &stage=<tab>[&tag=<tag>]: the pipeline's stage tab and tag the user was on (svcHash); pipeRender checks they exist
   if (h && h[2] && one("stage") != null) { const m = `${h[1]}/${h[2]}`; PIPE.stage[m] = one("stage"); PIPE.tag[m] = one("tag") || ""; }
   PIPE.open = one("open"); PIPE.joining = null;
@@ -6273,5 +6281,6 @@ loadCosts();
 setInterval(loadCosts, 10 * 60 * 1000);
 </script>
 <script src="/memuse.js"></script>
+<script src="/fundraising.js"></script>
 </body>
 </html>

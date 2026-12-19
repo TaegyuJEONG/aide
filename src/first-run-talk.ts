@@ -22,7 +22,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { AIDE_HOME, journal, meDir } from "./aide-paths.js";
 import { onFolders } from "./claude-projects.js";
-import { stateFile, step as pageStep } from "./first-run-card.js";
+import { advance, lineOf, resumeAfterRestart, stateFile, step as pageStep } from "./first-run-card.js";
 
 export const talkFile = () => join(meDir(), "first-run-talk.json");
 export type Task = { at: string; path: Path; asked: string; project: string; cwd: string; session?: string; did: string; ok?: boolean; preview?: string; asks?: boolean };
@@ -46,6 +46,11 @@ export function stage(): string | null {
   if (s) return s.step;
   return existsSync(stateFile()) && existsSync(talkFile()) ? "done" : null;
 }
+
+/** The view the page follows inside a step (Programs, Shortlist, Answers on the Fundraising step), or "". */
+export const viewNow = () => String(pageStep()?.view ?? "");
+/** The steps where the user's words start the first real task (the 13-step flow's last step; "ask" is the flow before it). */
+const talkStage = (s: string | null) => s === "ask" || s === "yours";
 
 /** Which path the user chose with the switches. The page decides it when it moves to "ask"; before that, the switches do. */
 export function pathNow(): Path {
@@ -105,7 +110,8 @@ export const LINES = {
   yesFailed: "That step didn't go through. Nothing else was changed, and it's in my journal.",
   noDone: "Okay, I won't. Nothing left this Mac.",
   stopped: "Okay, I stopped it. It's in my journal as not finished.",
-  next: "That's in my journal now. One more step: let me see what you see. Press Next on the welcome page, and it shows the two switches to turn on.",
+  next: "That's in my journal now. You can open Command Center from the welcome page, and your journal is there.",
+  back: "I'm back.",
   fresh: "Now I'll start a fresh session, like a new Claude Code chat. Ask me: where were we?",
   freshCard: "New session. I only have my journal now.",
   end: "That's the point: tell me what you want, anywhere, and I'll remember it next time. Your journal is in Command Center, and only on this Mac.",
@@ -122,6 +128,8 @@ export async function lineFor(s: string | null, t = talk()): Promise<string | nu
     return `Hi, I'm Aide. Here's what happened lately in your ${p.name} project. ${await lately(p.cwd, p.name)} ${LINES.continueAsk}`;
   }
   if (s === "done" && t.tasks.length && !t.proved) return LINES.fresh;
+  // the 13 steps: each says its own line (cc/firstrun-steps.json), once; inside a step, the line of the view the page follows
+  if (s && s !== "done") return (s === "tour" && pageStep()?.say) || lineOf(s, viewNow());
   return null;
 }
 
@@ -135,7 +143,14 @@ export function watch(speak: (line: string) => void, everyMs = 2000): () => void
     if (!s) return clearInterval(timer);
     const t = talk();
     if (s === "done" && (t.proved || !t.tasks.length)) return clearInterval(timer);
-    const key = s === "ask" ? `ask/${pathNow()}` : s;
+    // after "Restart Aide" on the see step: the page has moved on by itself (src/first-run-card.ts); say so first
+    resumeAfterRestart();
+    const back = pageState() as { back_at?: string };
+    if (back.back_at && !(t.told ?? []).includes(`back/${back.back_at}`)) {
+      save({ ...t, told: [...(t.told ?? []), `back/${back.back_at}` ] });
+      return speak(LINES.back);
+    }
+    const key = s === "ask" ? `ask/${pathNow()}` : `${s}/${s === "ask" ? "" : viewNow()}`;
     if ((t.told ?? []).includes(key)) return;
     busy = true;
     save({ ...t, told: [...(t.told ?? []), key] });
@@ -182,9 +197,11 @@ export function cancel(): boolean {
 }
 
 /** What the first run does with these words, or null when the normal Aide takes them. */
-export function route(text: string): { kind: "recall" } | { kind: "task"; path: Path } | { kind: "yes" } | { kind: "no" } | null {
+export function route(text: string): { kind: "recall" } | { kind: "task"; path: Path } | { kind: "yes" } | { kind: "no" } | { kind: "advance" } | null {
   const s = stage();
   if (!s) return null;
+  // the "Let's apply" step of the example run: saying it is the same as pressing Next (nothing is sent anywhere)
+  if (s === "apply" && /\bapply\b/i.test(text) && text.trim().length <= 60) return { kind: "advance" };
   let t = talk();
   if (t.proved) return null;
   if (t.pending) {
@@ -198,7 +215,7 @@ export function route(text: string): { kind: "recall" } | { kind: "task"; path: 
   if (running()) return null;
   if (isRecall(text) && t.tasks.length) return { kind: "recall" };
   // the first run's own task is the first one only: after one that finished, Aide is the normal Aide
-  if (s === "ask" && !t.tasks.some((x) => x.ok)) return { kind: "task", path: pathNow() };
+  if (talkStage(s) && !t.tasks.some((x) => x.ok)) return { kind: "task", path: pathNow() };
   return null;
 }
 
@@ -567,6 +584,7 @@ export async function recall(question: string, d: Deps): Promise<string> {
 export function heard(text: string, d: Deps): Promise<unknown> | null {
   const r = route(text);
   if (!r) return null;
+  if (r.kind === "advance") { advance("apply", "fill"); return Promise.resolve(); }
   if (r.kind === "recall") return recall(text, d);
   if (r.kind === "yes") return runYes(d);
   if (r.kind === "no") return Promise.resolve(sayNo(d));

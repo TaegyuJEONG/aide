@@ -2,9 +2,11 @@
 
 Everything is kept in the Aide home (~/.aide or AIDE_HOME), so it shows only once:
 
-  me/first-run.json       {"started_at", "step", "path", "done_at"}: where the welcome is. step is one of STEPS.
-                          The installer may write {"step": "welcome"} to start it; a home with no journal, no project
-                          and no first-run file is treated as a first run too.
+  me/first-run.json       {"started_at", "step", "view", "path", "done_at", "restart_asked_at", "back_at", "key_held"}:
+                          where the welcome is. step is one of STEPS (13 steps, then "done"; firstrun-steps.json holds
+                          Aide's line for each). The installer may write {"step": "voice"} to start it; a home with no
+                          journal, no project and no first-run file is treated as a first run too. Old ids (welcome,
+                          projects, ask) are moved to the step that took their place.
   me/claude-projects.json {"projects": [{"slug", "slugs", "cwd", "name", "on"}]}: the user's switch per Claude Code
                           folder. A folder that is not listed is on (spec 8.5: every folder Claude Code worked in is on
                           by default). Off means Aide never reads it and never links memory to it (aide
@@ -24,7 +26,11 @@ from pathlib import Path
 
 from aide import aidepaths as ap
 
-STEPS = ("welcome", "projects", "ask", "see", "done")
+STEPS = ("voice", "see", "key", "fundraising", "answers", "apply", "fill", "coach", "dash", "roles", "review", "tour", "yours", "done")
+# the first run before the 13 steps: its ids still found in a home's first-run.json mean the step that took their place
+EXAMPLES = ("fundraising", "demo-command-center")
+OLD_STEPS = {"welcome": "voice", "projects": "voice", "ask": "key"}
+STEP_FILE = Path(__file__).with_name("firstrun-steps.json")
 # Folders macOS guards with its own "access your … folder" dialog (spec 8.5): named before Aide reads them
 GUARDED = ("Documents", "Desktop", "Downloads", "Library/Mobile Documents")
 STT_MODEL = os.environ.get("VS_STT_MODEL", "mlx-community/whisper-large-v3-turbo")
@@ -47,20 +53,28 @@ def perms_file(h: Path) -> Path: return ap.me_dir(h) / "permissions.json"
 def voice_file(h: Path) -> Path: return h / "voice-status.json"
 
 
+def step_table() -> list:
+    """The 13 steps with Aide's lines (cc/firstrun-steps.json): the one place the words live."""
+    d = _read(STEP_FILE, {})
+    return d.get("steps") or [] if isinstance(d, dict) else []
+
+
 def _fresh(h: Path) -> bool:
     """A home Aide has never worked in: no journal line, no project."""
     j = ap.journal(h)
     if j.is_file() and j.stat().st_size > 0:
         return False
-    return not ap.pack_ids(h)
+    # the built-in Fundraising example and the demo project are Aide's own, not the user's work
+    return not [i for i in ap.pack_ids(h) if i not in EXAMPLES]
 
 
 def state(h: Path) -> dict:
     s = _read(state_file(h), None)
     if not isinstance(s, dict):
-        s = {"step": "welcome"} if _fresh(h) else {"step": "done"}
+        s = {"step": "voice"} if _fresh(h) else {"step": "done"}
+    s["step"] = OLD_STEPS.get(s.get("step"), s.get("step"))
     if s.get("step") not in STEPS:
-        s["step"] = "welcome"
+        s["step"] = "voice"
     return s
 
 
@@ -261,8 +275,9 @@ def ask_file(h: Path) -> Path: return ap.me_dir(h) / "permissions-ask.json"
 
 def ask_mac(h: Path, what: str):
     """"Show me the switch": Aide's helper reads this file and asks macOS once (Accessibility or Screen Recording), which
-    puts Aide in that Settings list. Only the helper can ask: the permission belongs to Aide.app, not to this server."""
-    if what not in ("accessibility", "screen"):
+    puts Aide in that Settings list. "microphone" (the voice step): the Mac's own Allow box for the microphone, then the one
+    for turning speech into words. Only the helper can ask: the permission belongs to Aide.app, not to this server."""
+    if what not in ("accessibility", "screen", "microphone"):
         raise KeyError("unknown permission")
     ap._write(ask_file(h), {"ask": what, "at": _now()})
 
@@ -276,11 +291,33 @@ def view(h: Path) -> dict:
         save_state(h, s)
     rows = projects(h)
     return {
-        "active": s["step"] != "done", "step": s["step"], "path": s.get("path"),
+        "active": s["step"] != "done", "step": s["step"], "path": s.get("path"), "view": s.get("view") or "", "say": s.get("say") or "",
+        "steps": step_table(), "back": bool(s.get("back_at")), "restarting": bool(s.get("restart_asked_at")) and not s.get("back_at"),
+        "listening": key_held(h),
         "projects": [{k: r[k] for k in ("cwd", "name", "detail", "guarded", "on")} for r in rows],
         "voice": voice(h), "perms": perms(h),
         "journal": journal(h, s.get("started_at", "")),
     }
+
+
+def key_file(h: Path) -> Path: return ap.me_dir(h) / "first-run-key.json"
+
+
+def key_held(h: Path) -> bool:
+    """Is the right Command key down right now? Aide (src/first-run-card.ts keyHeld) writes this file at the press and at the
+    release, only while the key step is on; a mark older than a minute is a press that never ended."""
+    k = _read(key_file(h), None)
+    if not isinstance(k, dict) or not k.get("held"):
+        return False
+    try:
+        return time.time() - datetime.fromisoformat(str(k.get("at")).replace("Z", "+00:00")).timestamp() < 60
+    except ValueError:
+        return False
+
+
+def _next_step(step: str) -> str:
+    i = STEPS.index(step)
+    return STEPS[min(i + 1, len(STEPS) - 1)]
 
 
 def change(h: Path, body: dict) -> dict:
@@ -288,14 +325,36 @@ def change(h: Path, body: dict) -> dict:
     Leaving the project list fixes the path: any project on = "continue" (path B), all off = "scratch" (path A)."""
     if "project" in body:
         set_project(h, str(body["project"]), bool(body.get("on")))
+    if body.get("next"):  # the one Next button: the step after the one the page is on ("next" names it: Aide may have moved on)
+        cur = state(h)["step"]
+        if body["next"] is not True and body["next"] != cur:
+            return view(h)
+        body = {**body, "step": _next_step(cur)}
+    if body.get("restart"):  # "Restart Aide": noted here, so Aide says "I'm back." when it is up again and the page moves on
+        s = state(h)
+        s["restart_asked_at"] = _now()
+        s.pop("back_at", None)
+        s.setdefault("started_at", _now())
+        save_state(h, s)
+    if "say" in body and "step" not in body:  # inside the tour step: the stop Aide is on (card shows and says it)
+        s = state(h)
+        s["say"] = str(body["say"])[:300]
+        s["view"] = str(body.get("key") or "tour")[:40]
+        save_state(h, s)
+    elif "view" in body and "step" not in body:  # the page followed the user inside a step (Programs, Shortlist, Answers)
+        s = state(h)
+        s["view"] = str(body["view"])[:40]
+        save_state(h, s)
     if "step" in body:
         step = str(body["step"])
         if step not in STEPS:
             raise KeyError("no such step")
         s = state(h)
         s["step"] = step
+        s.pop("view", None)
+        s.pop("say", None)
         s.setdefault("started_at", _now())
-        if step == "ask" or (step in ("see", "done") and not s.get("path")):
+        if step in ("yours", "done") and not s.get("path"):
             s["path"] = "continue" if any(r["on"] for r in projects(h)) else "scratch"
         if step == "done":
             s["done_at"] = _now()

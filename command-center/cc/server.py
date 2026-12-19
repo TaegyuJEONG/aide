@@ -27,6 +27,8 @@ from cc.later import LaterStore
 from cc.backlog import BacklogStore
 from cc import instr, memuse, memview, running
 from cc import firstrun
+from cc import fundraising
+from cc import demo  # first-run example: the demo form and the example board cards (cc/demo.py)
 from cc import packs as aide_packs
 from cc.ideas import STAGES as IDEA_STAGES, IdeaStore, task_from
 from cc.projects import PROJECTS
@@ -242,6 +244,7 @@ SETTINGS_PANES = {
     "folders": "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
     "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
     "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+    "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
 }
 
 
@@ -317,9 +320,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, app_page(), "text/html")
         if url.path in ("/welcome", "/welcome/"):
             return self._send(200, WELCOME_HTML.read_bytes(), "text/html")
+        if url.path == "/api/fundraising/state":  # Fundraising: the example project's profile, answers, programs, shortlist, backlog (cc/fundraising.py)
+            return self._send(200, fundraising.state(aide.aide_home()[0], backlog.list()))
+        if url.path.startswith("/demo/"):  # the example application form (cc/demo/) for first-run steps 6-12
+            name = url.path[len("/demo/"):]
+            hit = demo.page(name)
+            return self._send(200, hit[0], hit[1]) if hit else self._send(404, {"error": "not found"})
         if url.path == "/api/firstrun":
             return self._send(200, firstrun.view(aide.aide_home()[0]))
-        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js"):  # 에이드 › 기억의 저장·쓰임 (cc/memuse.js)
+        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js"):  # 에이드 › 기억의 저장·쓰임 (cc/memuse.js)
             return self._send(200, (ROOT / "cc" / url.path[1:]).read_bytes(), "text/css" if url.path.endswith(".css") else "text/javascript")
         if url.path in ("/docs", "/docs/"):
             return self._send(200, DOCS_HTML.read_bytes(), "text/html")
@@ -582,6 +591,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, store.check(task_id, body.get("done", True)))
             if url.path.startswith("/api/tasks/"):
                 return self._send(200, store.update(url.path.split("/")[3], body))
+            if url.path == "/api/fundraising/status":  # Fundraising > Programs: the row's status dropdown, one more line
+                origin = self.headers.get("Origin") or ""
+                if origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1"):
+                    return self._send(403, {"error": "forbidden"})
+                r = fundraising.set_status(aide.aide_home()[0], body.get("id"), body.get("status"))
+                return self._send(200 if r["ok"] else 400, r)
             if url.path == "/api/open-settings":
                 # Only fixed Privacy panes; the user still flips the switch themself.
                 pane = SETTINGS_PANES.get(body.get("pane", "files"))
@@ -687,6 +702,12 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/aide/tour-report":  # 화면이 바뀐 일 보고 (aide 12.26a)
                     return self._send(200, aide.set_tour_report(body))
                 return self._send(200, aide.set_work_mode(body))
+            if url.path == "/api/demo/board":  # first-run example: two example cards on the board (cc/demo.py)
+                origin = self.headers.get("Origin") or ""
+                if not self.headers.get("Content-Type", "").startswith("application/json") or \
+                        (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
+                    return self._send(403, {"error": "forbidden"})
+                return self._send(200, demo.board(aide.aide_home()[0], body))
             if url.path == "/api/work-board/later":  # Later 칸: 더하기, Now(하나), 다 돌리기, 도는 일을 Later로
                 origin = self.headers.get("Origin") or ""
                 if not self.headers.get("Content-Type", "").startswith("application/json") or \

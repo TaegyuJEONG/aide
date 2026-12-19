@@ -62,6 +62,12 @@ enum Perms {
             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         } else if what == "screen" {
             _ = CGRequestScreenCaptureAccess()
+        } else if what == "microphone" {
+            // the voice step: the Mac's Allow box for the microphone, then the one for turning speech into words (a "no" to
+            // the second one does not stop talking, see main.swift talkAllowed)
+            AVCaptureDevice.requestAccess(for: .audio) { _ in
+                if SFSpeechRecognizer.authorizationStatus() == .notDetermined { SFSpeechRecognizer.requestAuthorization { _ in } }
+            }
         }
     }
 

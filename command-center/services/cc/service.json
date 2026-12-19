@@ -1,0 +1,17 @@
+{
+  "id": "cc",
+  "order": 10,
+  "name_ko": "커맨드 센터",
+  "name_en": "Command Center",
+  "summary_ko": "말로 맡긴 일이 카드가 되고, 내 차례·도는 중·나중에로 보이는 곳",
+  "summary_en": "Work you hand off by voice, as cards: My turn, Running, Later",
+  "views": [
+    {
+      "id": "work",
+      "kind": "builtin",
+      "section": "work",
+      "title_ko": "커맨드 센터",
+      "title_en": "Command Center"
+    }
+  ]
+}

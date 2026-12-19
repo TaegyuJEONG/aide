@@ -156,7 +156,7 @@ ln -sfn "$DATA_HOME/settings.json" "$ROOT/config/settings.json"
 # a home Aide has never worked in starts at the welcome page
 if [ ! -f "$DATA_HOME/me/first-run.json" ] && [ ! -s "$DATA_HOME/me/journal.jsonl" ] && [ -z "$(ls -A "$DATA_HOME/projects" 2>/dev/null)" ]; then
   mkdir -p "$DATA_HOME/me"
-  printf '{"step":"welcome"}\n' > "$DATA_HOME/me/first-run.json"
+  printf '{"step":"voice"}\n' > "$DATA_HOME/me/first-run.json"
 fi
 
 L_AIDE="$PREFIX.coworker"; L_CC="$PREFIX.command-center"; L_KEY="$PREFIX.rightcmd-f18"
@@ -213,6 +213,12 @@ else
   PY="$VENV/bin/python"
 fi
 "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || fail "The Python that came with Aide does not run on this Mac."
+
+# the built-in example project (Fundraising, made-up founder), only for a home that has no Fundraising data yet.
+# It never overwrites anything: a second run does nothing (command-center/cc/fundraising.py).
+if [ ! -e "$DATA_HOME/projects/fundraising" ]; then
+  (cd "$ROOT/command-center" && "$PY" -m cc.fundraising seed --home "$DATA_HOME" --data "$DATA_HOME/command-center") || say_line "Could not add the Fundraising example. Aide still works."
+fi
 
 if [ "${AIDE_SKIP_SPEECH:-}" != "1" ]; then
   step "Getting the speech tools (about 2 minutes)"

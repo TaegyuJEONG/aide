@@ -93,6 +93,7 @@ import { NO_AX } from "../cant-see.js";
 import { MAIN, MODE, SPEC, MAIN_TOOLS, ROLE_TOOLS, PERMIT_TOOL, HANDED, PASSED, THINK } from "./prompts.js";
 import { requestRestart, setSource, cutByRestart, DRAIN_SEEN, type Now as RestartNow } from "../restart.js";
 import { AIDE_ROOT } from "../install-root.js";
+import { enTitle } from "../en-guard.mjs";
 
 const MAIN_MODEL = process.env.VS_MAIN_MODEL ?? "sonnet";
 // When the main's model is busy (529 overloaded), Claude Code answers with this one instead (--fallback-model). 2026-12-07 the
@@ -1147,7 +1148,9 @@ export class Cc {
       const info = w.roles[String(e.subagent_type)];
       let t = w.tasks.get(e.task_id);
       // a helper that is not a pack's role (Claude Code's own "claude", "general-purpose" …) is Aide itself at work: no hat but Aide's
-      const title = `${info?.role ?? "Aide"} · ${String(e.description ?? "").slice(0, 40)}`;
+      // English mode: a Korean description never becomes a title (en-guard.mjs; the role-start hook turns most down first)
+      const desc = enTitle(e.description, info?.role ?? "Aide");
+      const title = `${info?.role ?? "Aide"} · ${desc.slice(0, 40)}`;
       // gather: the main waits for this role (a foreground Agent call) and answers once with every role's result.
       // separate: the role runs in the background and its own words are read when it ends. SendMessage continues in the background.
       const gather = w.bg.get(e.tool_use_id) === false;
@@ -1179,7 +1182,7 @@ export class Cc {
       if (e.subagent_type === THINK) t.think = true;
       { const hn = w.handByCall.get(e.tool_use_id); if (hn) { w.handByCall.delete(e.tool_use_id); this.bindTask(t, hn); } }
       // Command Center's "handed-off work" list reads ~/.aide/tasks.jsonl (one line per start and end)
-      const goal = String(e.description ?? "").slice(0, 120);
+      const goal = desc.slice(0, 120);
       t.log = { id: e.task_id, session: w.id, at: new Date().toISOString(), status: "running", pack: info?.pack, role: info?.role ?? "Aide",
         model, goal, cwd: w.cwd, call: firstCall(t.log, prev, e.tool_use_id),
         session_file: join(taskLog.sessionFile(w.cwd, w.id).replace(/\.jsonl$/, ""), "subagents", `agent-${e.task_id}.jsonl`),
@@ -1201,7 +1204,7 @@ export class Cc {
       }
       if (!gather && isNew) w.handed.push(info?.role ?? (e.subagent_type === THINK ? Cc.modelLabel(model) : t.who)); // the main handed work in this turn (said in one line, see result)
       emit({ type: "role", text: info ? `${info.pack} · ${info.role}` : "Aide", pack: info?.pack, role: info?.role, model,
-        task: e.task_id, title: String(e.description ?? "").slice(0, 60), gather } as any);
+        task: e.task_id, title: desc.slice(0, 60), gather } as any);
       // what this role was started with, as one tool row in its box (D44): its card and what Claude Code attached
       if (isNew) this.showLoaded(w, loaded.cardParts(w.cards?.[String(e.subagent_type)] ?? ""), t.log!.session_file!, { role: info?.role ?? "Aide", task: t.id });
       return;

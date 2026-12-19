@@ -1,0 +1,98 @@
+{
+ "_note": "The first run's 13 steps, one place for the words (read by cc/firstrun.py, cc/welcome.html and src/first-run-card.ts). say = Aide's line (card and voice). under = the one line under it. views = lines that follow the Command Center page in a step. Plain short English only.",
+ "steps": [
+  {
+   "id": "voice",
+   "name": "Voice",
+   "say": "Hi, I'm Aide. You talk, I do the work. Press Allow."
+  },
+  {
+   "id": "see",
+   "name": "See your screen",
+   "say": "Turn on both, so I can see what you see. Then restart me.",
+   "under": "Accessibility lets me click and type for you. Screen Recording lets me see the screen."
+  },
+  {
+   "id": "key",
+   "name": "The key",
+   "say": "Hold the right Command key and talk. Let go to send."
+  },
+  {
+   "id": "fundraising",
+   "name": "Fundraising",
+   "url": "/?all#svc=fundraising/material/profile",
+   "say": "This is Command Center, where your projects live. I opened Fundraising, a built-in example, because applying for funding shows everything I do.",
+   "note": "Lena and her startup are made up.",
+   "views": {
+    "programs": "These are the programs Lena could apply to. Each has a deadline.",
+    "shortlist": "These are investors who might back her startup. I keep the list, you choose who to write to.",
+    "answers": "Answers you confirm stay here. I reuse them. Confirmed means you approved it."
+   }
+  },
+  {
+   "id": "answers",
+   "name": "Answers",
+   "url": "/?all#svc=fundraising/material/answers",
+   "say": "Answers you confirm stay here. I reuse them. Confirmed means you approved it."
+  },
+  {
+   "id": "apply",
+   "name": "Let's apply",
+   "example": true,
+   "url": "/demo/apply?step=apply",
+   "say": "On it. I'll fill it, then the Coach checks.",
+   "under": "Hold the right Command key and say: Let's apply this. Or press Next."
+  },
+  {
+   "id": "fill",
+   "name": "Filling",
+   "example": true,
+   "url": "/demo/apply?step=fill",
+   "say": "Filling from your profile."
+  },
+  {
+   "id": "coach",
+   "name": "Coach",
+   "example": true,
+   "url": "/demo/apply?step=coach",
+   "say": "This one is weak. Here is the Coach's version."
+  },
+  {
+   "id": "dash",
+   "name": "The long dash",
+   "example": true,
+   "url": "/demo/apply?step=dash",
+   "say": "I wrote this, and the long dash is a known sign of AI text. You already asked me to remove signals like that; it's in Fundraising's backlog. I'll build it now."
+  },
+  {
+   "id": "roles",
+   "name": "Two roles at once",
+   "example": true,
+   "board": "run",
+   "say": "This is the Command Center board. Coder and Designer are building it at the same time. Keep working, I'll call you.",
+   "url": "/?all#svc=cc/work"
+  },
+  {
+   "id": "review",
+   "name": "Needs review",
+   "example": true,
+   "board": "review",
+   "say": "Done. Tour: I'll show you what changed.",
+   "url": "/?all#svc=cc/work"
+  },
+  {
+   "id": "tour",
+   "name": "Tour and fix",
+   "example": true,
+   "url": "/demo/apply?step=tour&auto=0",
+   "say": "Three AI signals in this answer.",
+   "under": "Press Fix or Ignore."
+  },
+  {
+   "id": "yours",
+   "name": "Your turn",
+   "board": "clear",
+   "say": "Your turn. Open your own project, hold right Command, and say what you need. For example: 'Fix the bug in my sign-up page.'"
+  }
+ ]
+}

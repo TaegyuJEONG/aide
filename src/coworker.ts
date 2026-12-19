@@ -4,6 +4,7 @@
 //   VS_MUTE=1                    # 대답을 소리로 읽지 않음
 import "./lang-env.js"; // 맨 먼저: 설정의 언어를 VS_LOCALE로
 import { english, translate, isEn, needsEn, cached } from "./lang.mjs";
+import { enOnly, enOnlyDeep } from "./en-guard.mjs";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -55,7 +56,7 @@ import { boot as restartBoot } from "./restart-view.js";
 import { keepAsks, loadBoxes, saveBoxes } from "./box-store.js";
 import { Archive, due, gone } from "./box-tidy.js";
 import { followersOf, nowText, type Facts as SettleFacts } from "./settled.js";
-import { follow as followFirstRun } from "./first-run-card.js";
+import { follow as followFirstRun, keyHeld as firstRunKeyHeld } from "./first-run-card.js";
 import * as firstRunTalk from "./first-run-talk.js";
 import { waitForPort } from "./port-wait.js";
 import { asksToSend, revoke as revokeSendYes } from "./cc/sendgate.mjs";
@@ -126,6 +127,9 @@ function ui(mode: string, reply?: string) {
     const missing: string[] = [];
     json = JSON.stringify(english(JSON.parse(json), missing, koreanAsked ? ["reply"] : []));
     if (missing.length) void translate(missing).then(() => { if (missing.some((t) => cached(t) !== null)) ui(lastMode, lastReply); });
+    // the lock (src/en-guard.mjs): what has no English yet is taken out, never shown in Korean. Kept: ids and paths, the user's
+    // own words (heard, draft), and the reply of a turn where the user wrote in Korean
+    json = JSON.stringify(enOnlyDeep(JSON.parse(json), ["mode", "state", "id", "key", "task", "hearKey", "url", "icon", "file", "shot", "image", "heard", "draft", ...(koreanAsked ? ["reply"] : [])]));
   }
   try { writeFileSync(UI, json); } catch {}
 }
@@ -285,6 +289,9 @@ function say(text: string, spoken = false, by?: string, direct = false, task?: s
     uiPatch({ reading: task ?? null } as any);
   }
   if (toEn) text = cached(text) ?? text;
+  // the lock (src/en-guard.mjs): a failed translation is never said in Korean; only what is left in English is said
+  if (isEn() && !koreanAsked) text = enOnly(text, "");
+  if (!spoken && !text.trim()) return;
   // 설계: 역할 상자는 작게, 말은 Aide 상자에서. every word is shown in Aide's box. `by` (a role, or REPORT_BY
   // for the main retelling a role's report) still decides when it may be said (held above) and is kept per sentence, so an
   // interrupted report is said later (holdUnspoken).
@@ -326,6 +333,8 @@ let queuedBy: (string | undefined)[] = [];
 let spokenSoFar: string[] = [];
 const forVoice = (t: string) => t.replace(/[*_`#]/g, "").trim(); // voice.ts의 enqueue가 하는 손질과 같다
 function speakLine(text: string, by?: string) {
+  // the lock's last line before the voice (src/en-guard.mjs): every sentence, streamed or whole, passes here
+  if (isEn() && !koreanAsked) text = enOnly(text, "");
   const c = forVoice(text);
   if (!c) return;
   queued.push(c);
@@ -1016,7 +1025,7 @@ async function handle(text: string, o: { plain?: boolean; note?: string } = {}) 
     console.log(`  (다시 켜는 중이라 받아 둠: ${text})`);
     return;
   }
-  if (!text.startsWith("[")) koreanAsked = /[가-힣]|\bkorean\b|\bwhat\b.*\bmean|\bmeaning\b|\bunderstand\b/i.test(text); // "[답] …" 같은 버튼 말은 치지 않는다
+  if (!text.startsWith("[")) koreanAsked = /[가-힣]/.test(text); // the user wrote in Korean: only then may the reply be Korean (src/en-guard.mjs) // "[답] …" 같은 버튼 말은 치지 않는다
   held = held.filter((h) => !h.stale);
   // 고른 보고를 아직 말하기 전에 새 말이 왔다: 새 대답 뒤에 붙어 나오지 않게 줄 맨 앞으로 되돌린다
   for (const h of held.filter((h) => h.direct && h.by === REPORT_BY).reverse()) inbox.putBack(h.text);
@@ -1391,6 +1400,7 @@ setInterval(() => {
         if (skills.state.awaiting === "taste") skills.state.awaiting = undefined;
       }
       setMode("listening");
+      firstRunKeyHeld(true); // the welcome page's key step lights "Listening" (a no-op after the first run)
       talkDown = true;
       pressWatch.down(); // 뗌 신호가 끝내 안 오면 듣기를 끝낸다
       floor = "listening";
@@ -1423,6 +1433,7 @@ setInterval(() => {
       qfloor.reset(); inbox.restarted(); void login.boot(); // 상자가 (다시) 떴다: 아직 한 번도 안 물은 끝난 일 보고만 조용해지면 묻는다
       restarter.progress?.ready(); // 다시 켜기로 켜졌으면 "켜졌어요"를 체크하고 끊긴 일 이어 맡기기로 넘어간다 (D59)
     } else if (ev.event === "cancel") {
+      firstRunKeyHeld(false);
       setMode("idle"); // 너무 짧게 눌러서 취소됨 · 글을 쓰기 시작해서 말하기 모드가 꺼짐 · 마이크가 죽음
       talkDown = false;
       pressWatch.done();
@@ -1434,6 +1445,7 @@ setInterval(() => {
       if (ev.reason !== "sent") { heard = ""; ui("idle", ""); }
       if (ev.reason === "mic_dead") console.log(`(마이크에서 소리가 안 들어와서 듣기를 껐어요: ${ev.error ?? ""})`);
     } else if (ev.event === "up") {
+      firstRunKeyHeld(false);
       // 녹음이 끝나는 즉시 Whisper 받아쓰기를 시작한다 (macOS 받아쓰기는 예비)
       // 기다리는 시간은 녹음 길이에 맞춘다 (78초 녹음에 5초 걸렸다: 길이의 30% + 20초면 넉넉하다)
       uttMs.set(ev.audio, Number(ev.ms) || 0);

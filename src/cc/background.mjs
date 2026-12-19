@@ -105,6 +105,9 @@ export function withTalk(input, out, o = {}) {
 if (startedDirectly(import.meta.url)) {
   try {
     const input = JSON.parse(readFileSync(0, "utf8") || "{}");
+    // English mode: a role job titled in Korean is turned down before anything else (en-guard.mjs, 2026-12-18)
+    const no = (await import("../en-guard.mjs")).agentTitleCheck(input);
+    if (no) { process.stdout.write(JSON.stringify(no)); process.exit(0); }
     const out = withTalk(input, await withBoard(input, decide(input)));
     if (out) process.stdout.write(JSON.stringify(out));
   } catch {}

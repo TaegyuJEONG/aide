@@ -60,7 +60,7 @@ let speed = (() => {
       if (v) return v;
     } catch {}
   }
-  return Number(process.env.VS_VOICE_SPEED) || 1.4;
+  return Number(process.env.VS_VOICE_SPEED) || 1.0;
 })();
 export const getSpeed = () => speed;
 // 배속은 tts/server.py가 만든 파일에 이미 들어 있다 (모델은 1.05배까지만, 그 위는 ffmpeg atempo).

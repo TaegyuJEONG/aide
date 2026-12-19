@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Example: Founder Program application</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#f5f5ee;font-family:Verdana,Geneva,sans-serif;color:#222}
+#stage{position:fixed;inset:0;overflow:hidden}
+.cam{position:absolute;left:0;top:0;width:760px;transform-origin:0 0;transition:transform .8s cubic-bezier(.16,1,.3,1)}
+.cam.still{transition:none}
+.hd{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e4e4dc;border-radius:6px;padding:10px 14px;margin:0 20px;transition:opacity .4s}
+.logo{width:24px;height:24px;background:#f26522;color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;flex:none}
+.hd b{font-size:14px}
+.hd small{font-size:11px;color:#777}
+.mock{margin-left:auto;font-size:11px;font-weight:700;background:#fff4e5;color:#8a5300;border-radius:5px;padding:2px 8px;font-family:-apple-system,system-ui,sans-serif;white-space:nowrap}
+.wrap{margin:0 20px;padding:4px 0 24px}
+h6{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#777;margin:10px 0 4px;transition:opacity .4s}
+.q{background:#fff;border:1px solid #e4e4dc;border-radius:6px;padding:8px 11px 9px;margin-bottom:6px;position:relative;transition:border-color .25s,box-shadow .25s,opacity .4s}
+.q.now{border-color:#f26522;box-shadow:0 0 0 3px rgba(242,101,34,.16)}
+.q.weak{border-color:#e0a33c;box-shadow:0 0 0 3px rgba(224,163,60,.2)}
+.lb{font-size:12px;color:#333;display:flex;gap:8px;align-items:flex-start;line-height:1.35}
+.tg{margin-left:auto;flex:none;font-size:11.5px;font-family:-apple-system,system-ui,sans-serif;font-weight:700;border-radius:5px;padding:2px 8px;background:#e3f3e9;color:#1f5f3e;display:none;white-space:nowrap}
+.tg.show{display:inline-block}
+.tg.you{background:#e6e8ec;color:#33373d} .tg.coach{background:#e8eefc;color:#2a4a9c} .tg.empty{background:#fdecea;color:#a23a30}
+.in{border:1px solid #ccc;border-radius:4px;padding:4px 8px;margin-top:4px;font-size:12.5px;min-height:24px;background:#fff;color:#111;transition:background .3s;font-family:-apple-system,system-ui,sans-serif;line-height:1.5}
+.in.ta{min-height:54px}
+.in.fill{background:#fbf7ef}
+.in.focus{border-color:#598cff;box-shadow:0 0 0 2px rgba(89,140,255,.25);background:#fff}
+.row3{display:grid;grid-template-columns:1fr 1.45fr 1fr;gap:6px}
+.row3 .q{margin-bottom:0}
+.row3+h6,.row3+.q{margin-top:6px}
+.subrow{margin-top:8px;display:flex;align-items:center;gap:12px;transition:opacity .4s}
+.sub{display:inline-block;background:#f26522;color:#fff;border-radius:4px;padding:6px 16px;font-size:12px;font-weight:700;opacity:.4;border:0;font-family:inherit;cursor:default}
+.subrow small{font-size:11px;color:#777;font-family:-apple-system,system-ui,sans-serif}
+.yc.solo .q:not(.keep),.yc.solo h6,.yc.solo .subrow,.yc.solo .hd{opacity:0}
+.note{display:none;margin-top:5px;font:600 11.5px -apple-system,system-ui,sans-serif;color:#33373d;background:#eef0f3;border-radius:6px;padding:4px 8px}
+.note.show{display:block}
+.dash{position:relative;display:inline-block}
+.dash.ring:after{content:"";position:absolute;left:-6px;top:-5px;right:-6px;bottom:-5px;border:2px solid #d6453d;border-radius:50%;animation:ring 1.3s infinite}
+@keyframes ring{50%{transform:scale(1.25);opacity:.4}}
+/* the Coach (one box, beside the answer) */
+.coach{position:absolute;left:calc(100% + 22px);top:0;width:300px;background:#fff;border-radius:12px;padding:12px 14px;box-shadow:inset 0 0 0 1px rgba(17,18,20,.1),0 12px 30px -16px rgba(15,42,74,.4);font-family:-apple-system,system-ui,sans-serif;font-size:12.5px;line-height:1.5;color:#191f28;display:none}
+.coach.show{display:block}
+.coach .h{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
+.coach .hat{width:12px;height:12px;border-radius:3px 3px 6px 6px;background:#3a7bd5;display:inline-block}
+.coach .h span.s{margin-left:auto;font-weight:600;font-size:11px;color:#686c74}
+.coach .ex{background:#f6f7f9;border:1px solid #e1e4e8;border-radius:8px;padding:8px 10px;margin:8px 0 6px}
+.coach .src{font-size:11px;color:#686c74;margin-bottom:8px}
+.coach .src b{font-weight:600;color:#33373d}
+.coach .btns{display:flex;gap:8px}
+.cbtn{border:0;border-radius:8px;padding:6px 14px;font:600 12.5px -apple-system,system-ui,sans-serif;cursor:pointer;background:rgba(20,21,24,.07);color:#191f28}
+.cbtn.p{background:#191f28;color:#fff}
+.cbtn[disabled]{opacity:.35;cursor:default}
+.coach .done{font-weight:600;color:#1f5f3e;margin-top:2px}
+/* the answer bar: only the AI-signal count and Fix all (Shorter / Rewrite / Sources do nothing here, so they are not drawn) */
+.ebar{position:absolute;right:0;bottom:100%;margin-bottom:6px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;font-family:"Wanted Sans",-apple-system,sans-serif}
+.ebar .b{display:flex;align-items:center;gap:3px;padding:4px;border-radius:12px;background:rgba(249,250,251,.98);box-shadow:inset 0 0 0 .5px rgba(15,42,74,.12),0 10px 28px -12px rgba(15,42,74,.32);color:#191f28;font:500 12px/1 "Wanted Sans",-apple-system,sans-serif}
+.ebar .orb{width:16px;height:16px;border-radius:50%;flex:none;margin:0 4px 0 3px;background:radial-gradient(circle at 35% 30%,#9cc2ff,#598cff 55%,#7a68e6)}
+.ebar .bt{height:26px;padding:0 10px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:#8b95a1}
+.ebar .bt.new{background:rgba(255,196,0,.2);color:#7a5200;font-weight:700}
+.ebar .bt.new i{font-style:normal;background:#c98a00;color:#fff;border-radius:8px;padding:1px 7px;font-size:11px}
+.ebar .bt.new.zero{background:rgba(18,161,96,.12);color:#0e7a49} .ebar .bt.new.zero i{background:#12a160}
+.ebar .bt.fix{background:#191f28;color:#fff;cursor:pointer;font-weight:600}
+.pop{position:absolute;right:0;top:100%;margin-top:8px;width:310px;padding:10px 12px;font:12.5px/1.45 -apple-system,system-ui,sans-serif;color:#191f28;background:#fbfcfd;border-radius:12px;box-shadow:inset 0 0 0 .5px rgba(15,42,74,.12),0 10px 28px -12px rgba(15,42,74,.32);z-index:6;display:none}
+.pop.show{display:block}
+.pop b{display:block;font-size:13px;margin-bottom:2px}
+.pop .ch{margin:6px 0;padding:6px 8px;border-radius:7px;background:#fff;box-shadow:inset 0 0 0 .5px rgba(15,42,74,.12);font-size:12px}
+.pop .ch s{color:#b0463c} .pop .ch u{text-decoration:none;color:#0e7a49;font-weight:700}
+.pop .row{display:flex;gap:6px;margin-top:6px}
+.pop .row span{height:26px;padding:0 12px;border-radius:8px;display:inline-flex;align-items:center;cursor:pointer;font-weight:600;background:rgba(20,21,24,.07)}
+.pop .row span.d{background:#191f28;color:#fff}
+/* the AI signal marks */
+.sig{background:linear-gradient(transparent 62%,rgba(255,196,0,.6) 62%);border-radius:2px;cursor:pointer;transition:.2s}
+.sig.open{background:rgba(255,196,0,.45)}
+.sig.fixed{background:linear-gradient(transparent 62%,rgba(18,161,96,.3) 62%);cursor:default}
+/* the part the tour lights: the answer, its bar and the room for its pop-up (it never moves anything) */
+.zone{position:absolute;left:-8px;right:-8px;top:-42px;bottom:-150px;pointer-events:none;border-radius:12px}
+.tour .q.chk{margin-top:38px}
+
+/* the in-page tour (step 12 inside the welcome page's iframe): Aide's cursor and spot move only at each stop */
+#tspot{position:fixed;z-index:60;border-radius:12px;pointer-events:none;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 200vmax rgba(14,16,20,.62);transition:left .45s cubic-bezier(.16,1,.3,1),top .45s cubic-bezier(.16,1,.3,1),width .45s cubic-bezier(.16,1,.3,1),height .45s cubic-bezier(.16,1,.3,1),opacity .3s;opacity:0;left:0;top:0;width:0;height:0}
+#tspot.on{opacity:1}
+#tcur{position:fixed;z-index:61;left:0;top:0;pointer-events:none;opacity:0;transition:transform .7s cubic-bezier(.16,1,.3,1),opacity .3s;filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))}
+#tcur.on{opacity:1}
+#tcur .who{position:absolute;left:19px;top:21px;padding:2px 7px;border-radius:999px;background:#2c7487;color:#fff;font:600 10px/1.5 ui-monospace,monospace;letter-spacing:.06em;white-space:nowrap}
+#tbar{position:fixed;z-index:62;left:50%;bottom:16px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));background:rgba(255,255,255,.96);border-radius:16px;padding:10px 14px;box-shadow:0 0 0 1px rgba(23,24,26,.08),0 20px 40px -20px rgba(15,42,74,.5);font:15px/1.5 -apple-system,system-ui,sans-serif;color:#17181a;display:none;align-items:center;gap:12px}
+#tbar.on{display:flex}
+#tbar .say{flex:1}
+#tbar .n{font:600 12px ui-monospace,monospace;color:#6b7684}
+#tbar button{border:0;border-radius:999px;padding:7px 16px;background:#17181a;color:#fff;font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
+body.nobar #tbar{display:none}
+#pill{position:fixed;left:14px;bottom:12px;z-index:50;font:600 12px -apple-system,system-ui,sans-serif;color:#33373d;background:rgba(255,255,255,.95);border-radius:999px;padding:5px 12px;box-shadow:0 0 0 1px rgba(17,18,20,.1),0 6px 18px -10px rgba(15,42,74,.4)}
+#pill b{background:#fff4e5;color:#8a5300;border-radius:5px;padding:1px 6px;margin-right:8px}
+body.nopill #pill{display:none}
+</style></head>
+<body>
+<div id="stage"><div class="yc" id="yc"><div class="cam" id="cam">
+  <div class="hd" id="hd"><span class="logo">F</span><div><b>Founder Program (example)</b><br><small>Spring 2027 application</small></div><span class="mock">Example: made-up founder</span></div>
+  <div class="wrap" id="wrap"></div>
+</div></div></div>
+<div id="tspot"></div><div id="tcur"><svg width="22" height="26" viewBox="0 0 22 26"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14 22.5 L10.7 15.1 L18 14.6 Z" fill="#17181a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="who">AIDE</span></div>
+<div id="tbar"><span class="say" id="tsay"></span><span class="n" id="tn"></span><button id="tnext">Next</button></div>
+<div id="pill"><b>Example</b><span id="pilltext">Founder Program application</span></div>
+<script src="/demo/signals.js"></script>
+<script>
+(() => {
+  const S = window.DemoSignals;
+  const qs = new URLSearchParams(location.search);
+  const STEP = ["apply", "fill", "coach", "dash", "tour"].includes(qs.get("step")) ? qs.get("step") : "apply";
+  if (qs.get("pill") === "0") document.body.classList.add("nopill");
+  if (qs.get("auto") === "0") document.body.classList.add("nobar");   // the step runner drives Next from outside (postMessage tour-next)
+  if (qs.get("reset") === "1" || ["apply", "fill", "coach"].includes(qs.get("step") || "apply")) { try { localStorage.removeItem("aide-demo-coach"); } catch (_) {} }
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const coachChoice = () => { try { return localStorage.getItem("aide-demo-coach") || ""; } catch (_) { return ""; } };
+
+  // ---- how the outside (Aide's step runner, a test) hears what happens here
+  const D = window.__demo = { step: STEP, events: [], progress: "", done: false, go: (s) => { location.search = "?step=" + s; } };
+  function emit(type, data) {
+    const e = { source: "aide-demo", step: STEP, type, ...(data || {}) };
+    D.events.push(e);
+    try { parent !== window && parent.postMessage(e, "*"); } catch (_) {}
+    document.dispatchEvent(new CustomEvent("aide-demo", { detail: e }));
+  }
+  const say = (t) => { D.progress = t; $("#pilltext").textContent = t; };
+
+  let F = S.facts(null), ANS = {}, ST = { make: {}, idea: {} }, COACH = null, QS = [];
+  async function load() {
+    let state = null;
+    try { const r = await fetch("/api/fundraising/state", { cache: "no-store" }); if (r.ok) state = await r.json(); } catch (_) {}
+    F = S.facts(state);
+    D.fromApi = F.live > 0;
+    ANS.make = S.makeAnswer(F);
+    ANS.idea = S.ideaAnswer();
+    COACH = S.coachAnswer(F);
+    D.coachText = COACH.text;
+    D.profileText = F.text;
+  }
+
+  // ---- the ten questions (the wording follows a typical accelerator form)
+  function questions() {
+    return [
+      { id: "q1", sec: "Company", row: 1, l: "Company name", v: F.name },
+      { id: "q2", row: 1, l: "Describe what your company does in 50 characters or less", v: F.desc },
+      { id: "q3", row: 1, l: "Company URL", v: F.rows.url },
+      { id: "q4", l: "What is your company going to make?", ta: 1, ans: "make" },
+      { id: "q5", sec: "Progress", row: 2, l: "How far along are you?", v: F.rows.progress },
+      { id: "q6", row: 2, l: "How many active users or customers do you have?", v: F.users },
+      { id: "q7", row: 2, l: "Do you have revenue?", v: F.revenue },
+      { id: "q8", sec: "Idea", l: "Why did you pick this idea to work on?", ta: 1, ans: "idea", pre: 1, you: 1 },
+      { id: "q9", l: "Who are your competitors?", ta: 1, v: F.rows.competitors },
+      { id: "q10", sec: "Founder video", l: "Please record a one minute video introducing the founder(s).", v: "", empty: 1 },
+    ];
+  }
+  const useCoach = () => coachChoice() === "use" && !["apply", "fill"].includes(STEP);
+  const badge = (q) => q.empty ? ["Only you can record it", "empty"] : q.you ? (useCoach() && STEP !== "apply" && STEP !== "fill" ? ["Coach's version", "coach"] : ["Yours", "you"]) : ["From your profile", ""];
+  function valueOf(q) {
+    if (q.ans === "idea" && useCoach()) return esc(COACH.text);
+    if (q.ans) return answerHTML(q.ans);
+    return esc(q.v || "");
+  }
+  // an answer with its signals underlined (in the tour) or plain
+  function answerHTML(key) {
+    const marks = STEP === "tour";
+    const segs = ANS[key];
+    return segs.map((s) => {
+      if (typeof s === "string") return esc(s);
+      const st = ST[key][s.id] || 0, idPre = key === "make" ? "sig" : "isig", n = S.sigsOf(segs).indexOf(s);
+      if (st === 1) return s.good ? `<span class="sig fixed">${esc(s.good)}</span>` : "";
+      if (st === 2 || !marks) return key === "make" && s.id === "dash" ? `<span class="dash" id="dash">${esc(s.bad)}</span>` : esc(s.bad);
+      return `<span class="sig${OPEN && OPEN.key === key && OPEN.id === s.id ? " open" : ""}" data-sig="${key}:${s.id}" id="${idPre}${n}">${esc(s.bad)}</span>`;
+    }).join("");
+  }
+  function qHTML(q) {
+    const [btxt, bcls] = badge(q), on = q.pre || false, showTag = q.pre && STEP !== "apply" && STEP !== "fill";
+    const v = on ? valueOf(q) : "";
+    return `<div class="q${tourCheck(q) ? " chk" : ""}" id="${q.id}"><div class="lb"><span>${q.l}</span><span class="tg ${bcls}${showTag ? " show" : ""}">${btxt}</span></div>
+      <div class="in${q.ta ? " ta" : ""}${v ? " fill" : ""}">${v}</div>${q.you ? '<div class="note" id="youNote">Yours means you wrote this one.</div>' : ""}</div>`;
+  }
+  const tourCheck = (q) => STEP === "tour" && !!q.ans;
+  function build() {
+    QS = questions();
+    let h = "", row = null;
+    QS.forEach((q) => {
+      if (q.sec) { if (row) h += "</div>"; row = null; h += `<h6>${q.sec}</h6>`; }
+      if (q.row && row !== q.row) { if (row) h += "</div>"; h += '<div class="row3">'; row = q.row; }
+      else if (!q.row && row) { h += "</div>"; row = null; }
+      h += qHTML(q);
+    });
+    if (row) h += "</div>";
+    h += '<div class="subrow"><button class="sub" disabled>Submit application</button><small>You press Submit. Aide never does.</small></div>';
+    $("#wrap").innerHTML = h;
+    $("#yc").classList.toggle("tour", STEP === "tour");
+    document.body.dataset.step = STEP;
+  }
+
+  // ---- the camera: it shows only the part that matters, and never lets the form leave the screen
+  function offs(el, cam) { let x = 0, y = 0, e = el; while (e && e !== cam) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; }
+  function zoomTo(targets, opt = {}) {
+    const cam = $("#cam");
+    const els = [].concat(targets).map((t) => (typeof t === "string" ? $(t) : t)).filter(Boolean);
+    if (!els.length) return;
+    let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
+    els.forEach((el) => { const o = offs(el, cam); x1 = Math.min(x1, o.x); y1 = Math.min(y1, o.y); x2 = Math.max(x2, o.x + o.w); y2 = Math.max(y2, o.y + o.h); });
+    const W = innerWidth, H = innerHeight, pad = opt.pad != null ? opt.pad : 24;
+    const k = Math.min(opt.max || 1.7, (W - 2 * pad) / (x2 - x1), (H - 2 * pad - (opt.below || 0)) / (y2 - y1));
+    const tx = W / 2 - ((x1 + x2) / 2) * k, ty = opt.top != null ? opt.top - y1 * k : (H - (opt.below || 0)) / 2 - ((y1 + y2) / 2) * k;
+    if (opt.now) { cam.classList.add("still"); void cam.offsetWidth; }
+    cam.style.transform = `translate(${tx}px,${ty}px) scale(${k})`;
+    if (opt.now) { void cam.offsetWidth; cam.classList.remove("still"); }
+    D.scale = Number(k.toFixed(3));
+  }
+  // the whole form on one screen, as big as fits (badges stay readable)
+  const fit = (now) => zoomTo(["#hd", "#wrap"], { max: 1.6, pad: 14, now: now ? 1 : 0, below: STEP === "tour" && !document.body.classList.contains("nobar") && qs.get("tour") !== "0" ? 96 : 30 });
+  function solo(id, extra, max) {
+    const q = $("#" + id); q.classList.add("keep");
+    zoomTo(["#wrap"], { now: 1, max: 1 });
+    setTimeout(() => { $("#yc").classList.add("solo"); zoomTo([q].concat(extra || []), { max: max || 1.7 }); }, 300);
+  }
+
+  // ---- step: fill (from the profile, one question at a time)
+  async function fill() {
+    zoomTo(["#hd", "#q4"], { max: 1.3, now: 1, top: 24 });
+    await sleep(500);
+    const total = QS.length;
+    for (let k = 0; k < total; k++) {
+      const q = QS[k], el = $("#" + q.id);
+      $$(".q").forEach((x) => x.classList.remove("now"));
+      el.classList.add("now");
+      zoomTo(el.closest(".row3") || el, { max: 1.55, pad: 40 });
+      const inp = $(".in", el);
+      if (!q.pre && !q.empty) { inp.innerHTML = valueOf(q); inp.classList.add("fill"); }
+      $(".tg", el).classList.add("show");
+      if (q.you) $("#youNote").classList.add("show");
+      say(`Filling ${k + 1} of ${total}`);
+      emit("fill-progress", { n: k + 1, total });
+      await sleep(q.you ? 1500 : 640);
+    }
+    $$(".q").forEach((x) => x.classList.remove("now"));
+    $("#youNote").classList.remove("show");
+    fit();
+    say("Filled from your profile. Your own answer and the video are not touched.");
+    D.done = true;
+    emit("fill-done", { filled: total - 2, yours: 1, empty: 1 });
+  }
+
+  // ---- step: coach
+  function coach() {
+    const q = $("#q8");
+    q.classList.add("weak");
+    const box = document.createElement("div");
+    box.className = "coach show"; box.id = "coach";
+    box.innerHTML = `<div class="h"><span class="hat"></span>Startup Coach<span class="s">Uses only your profile</span></div>
+      <div class="ex" id="coachText">${esc(COACH.text)}</div>
+      <div class="src">From your profile: ${COACH.from.map(([n]) => `<b>${n}</b>`).join(" · ")}</div>
+      <div class="btns"><button class="cbtn p" id="useIt">Use it</button><button class="cbtn" id="keepMine">Keep mine</button></div><div class="done" id="coachDone"></div>`;
+    q.appendChild(box);
+    const chosen = coachChoice();
+    const mark = (c) => {
+      $("#useIt").disabled = $("#keepMine").disabled = true;
+      $("#coachDone").textContent = c === "use" ? "Using the Coach's version." : "Keeping yours.";
+      q.classList.remove("weak");
+      if (c === "use") { const inp = $(".in", q); inp.innerHTML = esc(COACH.text); const t = $(".tg", q); t.textContent = "Coach's version"; t.className = "tg coach show"; }
+    };
+    const choose = (c) => { try { localStorage.setItem("aide-demo-coach", c); } catch (_) {} D.choice = c; mark(c); emit("coach-chosen", { choice: c }); };
+    $("#useIt").onclick = () => choose("use");
+    $("#keepMine").onclick = () => choose("keep");
+    if (chosen) mark(chosen);
+    solo("q8", [box], 1.5);
+    say("The Coach checks the Idea answer");
+    emit("coach-shown", {});
+  }
+
+  // ---- the signal bars, the pop-up, Fix / Ignore / Fix all (the tour step)
+  let OPEN = null;
+  function barHTML(key) {
+    const n = key === "idea" && useCoach() ? 0 : S.left(ANS[key], ST[key]);   // the Coach's version has nothing to mark
+    return `<div class="b"><span class="orb"></span><span class="bt new${n ? "" : " zero"}">AI signals <i>${n}</i></span>${n ? `<span class="bt fix" data-fixall="${key}">Fix all</span>` : ""}</div>`;
+  }
+  function popHTML(key, id) {
+    const s = S.sigsOf(ANS[key]).find((x) => x.id === id);
+    return `<b>${s.kind}</b>${s.why}<div class="ch"><s>${esc(s.pb || s.bad.trim())}</s> &rarr; <u>${esc(s.pg || s.good.trim() || "(cut it)")}</u></div><div class="row"><span class="d" data-fix="${key}:${id}">Fix</span><span data-ign="${key}:${id}">Ignore</span></div>`;
+  }
+  function paint(key) {
+    const q = $("#" + (key === "make" ? "q4" : "q8"));
+    if (key === "idea" && useCoach()) { /* the Coach's version has no signals to mark */ }
+    const inp = $(".in", q);
+    inp.innerHTML = key === "idea" && useCoach() ? esc(COACH.text) : answerHTML(key);
+    if (STEP !== "tour") return;
+    const bar = $(".ebar", q); bar.innerHTML = barHTML(key);
+    const pop = $(".pop", q);
+    if (OPEN && OPEN.key === key) { pop.innerHTML = popHTML(key, OPEN.id); pop.classList.add("show"); } else { pop.classList.remove("show"); pop.innerHTML = ""; }
+  }
+  function tourSetup() {
+    for (const [key, id] of [["make", "q4"], ["idea", "q8"]]) {
+      const q = $("#" + id);
+      const bar = document.createElement("div"); bar.className = "ebar"; q.appendChild(bar);
+      const pop = document.createElement("div"); pop.className = "pop"; q.appendChild(pop);
+      const zone = document.createElement("div"); zone.className = "zone"; q.appendChild(zone);
+      const t = $(".tg", q); t.classList.add("show");
+      $(".in", q).classList.add("fill");
+      paint(key);
+    }
+    fit(true);
+    say("Checking answers for AI signals");
+    D.done = true;
+    emit("tour-ready", {});
+  }
+  const act = (key) => { OPEN = null; paint(key); emit("signals", { answer: key, left: S.left(ANS[key], ST[key]), text: S.textOf(ANS[key], ST[key]) }); };
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-sig],[data-fix],[data-ign],[data-fixall]");
+    if (!t || STEP !== "tour") return;
+    if (t.dataset.sig) {
+      const [key, id] = t.dataset.sig.split(":");
+      const was = OPEN; OPEN = e.isTrusted && was && was.key === key && was.id === id ? null : { key, id };   // Aide's own click (not trusted) always opens it
+      paint("make"); paint("idea");
+      return;
+    }
+    if (t.dataset.fix) { const [key, id] = t.dataset.fix.split(":"); ST[key][id] = 1; emit("fix", { answer: key, sig: id }); return act(key); }
+    if (t.dataset.ign) { const [key, id] = t.dataset.ign.split(":"); ST[key][id] = 2; emit("ignore", { answer: key, sig: id }); return act(key); }
+    if (t.dataset.fixall) { const key = t.dataset.fixall; ST[key] = S.fixAll(ANS[key], ST[key]); emit("fix-all", { answer: key }); return act(key); }
+  });
+  // ---- the in-page tour: five stops, one Next, one counter. The spot and the cursor move only when a stop starts.
+  const STOPS = [
+    { at: "#q4 .ebar .bt.new", say: "Three AI signals in this answer." },
+    { at: "#sig0", say: "My long dash. Each one is underlined." },
+    { at: "#q4 .zone", say: "Press Fix or Ignore.", open: true },
+    { at: "#q4 .ebar", say: "Or fix them all at once. It only cuts or rewords." },
+    { at: "#q8 .in", say: "I checked the Idea answer too." },
+  ];
+  D.stops = STOPS.map((x) => x.say);
+  let TI = -1, TEL = null;
+  const spot = $("#tspot"), cur = $("#tcur");
+  function place() {
+    if (!TEL || !TEL.isConnected) return;
+    const r = TEL.getBoundingClientRect(), pad = r.width < 160 ? 10 : 8;
+    Object.assign(spot.style, { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
+  }
+  (function loop() { place(); requestAnimationFrame(loop); })();
+  function stop(i) {
+    TI = i;
+    const st = STOPS[i];
+    if (st.open && !OPEN) { const open = S.sigsOf(ANS.make).find((x) => !ST.make[x.id]); if (open) { OPEN = { key: "make", id: open.id }; paint("make"); paint("idea"); } }
+    if (!st.open && OPEN) { OPEN = null; paint("make"); paint("idea"); }
+    TEL = $(st.at) || $("#q4 .ebar");
+    const r = TEL.getBoundingClientRect();
+    place();
+    spot.classList.add("on"); cur.classList.add("on");
+    cur.style.transform = `translate(${r.left + Math.min(18, r.width * 0.15)}px,${r.bottom - 4}px)`;   // the cursor moves here, once per stop
+    $("#tsay").textContent = st.say; $("#tn").textContent = `${i + 1}/${STOPS.length}`;
+    $("#tnext").textContent = i === STOPS.length - 1 ? "Done" : "Next";
+    $("#tbar").classList.add("on");
+    emit("tour-stop", { n: i + 1, total: STOPS.length, say: st.say });
+  }
+  function tourNext() {
+    if (TI < 0 || D.tourDone) return;
+    if (TI >= STOPS.length - 1) {
+      D.tourDone = true; TEL = null; spot.classList.remove("on"); cur.classList.remove("on");
+      $("#tsay").textContent = "That was the tour. Every change is yours to press."; $("#tn").textContent = ""; $("#tnext").style.display = "none";
+      emit("tour-done", {});
+      return;
+    }
+    stop(TI + 1);
+  }
+  D.tourNext = tourNext;
+  $("#tnext").addEventListener("click", tourNext);
+  addEventListener("message", (e) => { if (e.data && e.data.type === "tour-next") tourNext(); });
+  if (STEP === "tour" && qs.get("tour") !== "0") setTimeout(() => { if (D.done) stop(0); else document.addEventListener("aide-demo", (e) => { if (e.detail.type === "tour-ready") setTimeout(() => stop(0), 700); }, { once: true }); }, 0);
+
+  D.signals = (key) => ({ left: S.left(ANS[key], ST[key]), text: S.textOf(ANS[key], ST[key]) });
+
+  // ---- go
+  (async () => {
+    await load();
+    build();
+    $("#cam").classList.add("still");
+    if (STEP === "apply") { fit(true); say("Founder Program application: empty"); D.done = true; emit("ready", {}); }
+    else if (STEP === "fill") { await fill(); }
+    else {
+      // the form as it is after the fill
+      $$(".q").forEach((el, k) => { const q = QS[k]; if (!q.pre && !q.empty) { const inp = $(".in", el); inp.innerHTML = valueOf(q); inp.classList.add("fill"); } $(".tg", el).classList.add("show"); });
+      if (STEP === "coach") coach();
+      else if (STEP === "dash") {
+        solo("q4", [], 1.7);
+        setTimeout(() => { const d = $("#dash"); if (d) d.classList.add("ring"); $(".in", $("#q4")).classList.add("focus"); }, 450);
+        say("A long dash in the answer I wrote"); D.done = true; emit("dash-shown", {});
+      } else if (STEP === "tour") tourSetup();
+    }
+    setTimeout(() => $("#cam").classList.remove("still"), 60);
+    addEventListener("resize", () => { if (D.done && STEP !== "dash" && STEP !== "coach") fit(true); });
+  })();
+})();
+</script></body></html>

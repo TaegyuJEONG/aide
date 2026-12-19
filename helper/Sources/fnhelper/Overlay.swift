@@ -299,7 +299,7 @@ final class OverlayState: ObservableObject {
     @Published var rec: RecInfo?          // 스킬 녹화 중
     @Published var compact = false        // 말이 끝난 뒤 녹화 줄만 남긴 상태
     @Published var mini = false           // 쉬는 중: 붓자국 원 + 연필만
-    @Published var speed: Double = 1.4    // 말 속도 (배속 버튼)
+    @Published var speed: Double = 1.0    // 말 속도 (배속 버튼)
     @Published var writing = false        // 쓰기 상자가 열려 있다
     @Published var draft = ""             // 쓰는 중인 글
     @Published var focusTick = 0          // 바뀌면 입력창에 커서를 둔다

@@ -19,7 +19,7 @@ import soundfile as sf
 from supertonic import TTS
 
 # 말하기 속도 (Supertonic 기본 1.05). 문장 사이 쉼도 줄인다.
-SPEED = float(os.environ.get("VS_VOICE_SPEED", "1.4"))
+SPEED = float(os.environ.get("VS_VOICE_SPEED", "1.0"))
 SILENCE = float(os.environ.get("VS_VOICE_SILENCE", "0.1"))
 TAIL = float(os.environ.get("VS_VOICE_TAIL", "0.35"))  # 끝에 붙이는 쉼 (초)
 # 모델이 만드는 속도의 상한. 1.3배로 만들면 짧은 문장이 무작위로 깨진다 (2026-12-02 Whisper로 잰 값:

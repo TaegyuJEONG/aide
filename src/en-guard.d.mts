@@ -1,0 +1,10 @@
+export const HANGUL: RegExp;
+export function hasHangul(t: unknown): boolean;
+export function englishMode(env?: Record<string, string | undefined>): boolean;
+export function stripHangul(text: string, fallback?: string): string;
+export function enOnly<T>(text: T, fallback?: string, env?: Record<string, string | undefined>): T;
+export function enOnlyDeep<T>(value: T, keep?: string[], env?: Record<string, string | undefined>): T;
+export function enTitle(desc: unknown, role?: string, env?: Record<string, string | undefined>): string;
+export function tourKorean(script: any, env?: Record<string, string | undefined>): string[];
+export function tourEnglish<T>(script: T, env?: Record<string, string | undefined>): T;
+export function agentTitleCheck(input: any, env?: Record<string, string | undefined>): any;
