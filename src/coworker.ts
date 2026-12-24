@@ -342,6 +342,8 @@ let queued: string[] = [];
 let queuedBy: (string | undefined)[] = [];
 let spokenSoFar: string[] = [];
 const forVoice = (t: string) => t.replace(/[*_`#]/g, "").trim(); // voice.ts의 enqueue가 하는 손질과 같다
+/** The first run's lines: each stands alone on the card, not under the ones said before it */
+function sayAlone(l: string) { if (!isSpeaking() && !held.length) { queued = []; queuedBy = []; spokenSoFar = []; } say(l); }
 function speakLine(text: string, by?: string) {
   // the lock's last line before the voice (src/en-guard.mjs): every sentence, streamed or whole, passes here
   if (isEn() && !(koreanAsked && !by)) text = enOnly(text, "");
@@ -933,6 +935,8 @@ const firstJob: firstRunTalk.Deps["job"] = {
     firstLines.set(j.id, t); noteJob(t);
     emit({ type: "role", text: `${j.pack} · ${j.role}`, pack: j.pack, role: j.role, model: j.model, task: j.id, title: j.title, gather: false } as any);
   },
+  chat: (j, session) => { const t = firstLines.get(j.id); if (!t) return;
+    Object.assign(t, { session, session_file: taskLog.sessionFile(j.cwd, session), resume: `cd "${j.cwd}" && claude --resume ${session}` }); noteJob(t); },
   tool: (j, name, input) => { const label = jobRow(name, input); emit({ type: "tool", tool: name, args: input, text: `${j.role}: ${label}`, role: j.role, task: j.id, label } as any); },
   end: (j, o) => {
     const t = firstLines.get(j.id); firstLines.delete(j.id);
@@ -1162,7 +1166,7 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
     // First run (src/first-run-talk.ts): while the welcome page is on, its two paths take the words (a task, the answer to
     // a task's question, "where were we?"). On a home where the first run is over this is null at once and nothing changes.
     // The work runs on without holding the turn: the user can talk (to the normal Aide) or say stop while it runs.
-    const fr = o.plain ? null : firstRunTalk.heard(text, { say: (l) => say(l), card: (l) => ui("thinking", l), openPreview: openInAideChrome, front: frontNow,
+    const fr = o.plain ? null : firstRunTalk.heard(text, { say: sayAlone, card: (l) => ui("thinking", l), openPreview: openInAideChrome, front: frontNow,
       see: () => brain.snap().then((s) => s?.png ?? null), remembered: (l) => emit({ type: "memory", title: l, text: l } as any), job: firstJob });
     if (fr) {
       emit({ type: "turn", text });
@@ -1265,7 +1269,7 @@ if (!NO_HELPER) launchHelper();
 // First run (src/first-run-talk.ts): Aide leads the eight steps. It says each place's line once and moves on; the card shows
 // what it does now, why, the key to hold, and the played role cards. Only while the first run is on: elsewhere it stops at once.
 firstRunLeads = firstRunTalk.leading();
-firstRunTalk.watch((l) => { if (!isSpeaking()) { queued = []; queuedBy = []; spokenSoFar = []; } say(l); }, 300, { // each place's line stands alone on the card
+firstRunTalk.watch(sayAlone, 300, {
   away: (on) => uiPatch({ away: on || null } as any),
   speaking: () => isSpeaking() || held.length > 0,
   busy: () => userTalking() || inTurn > 0,

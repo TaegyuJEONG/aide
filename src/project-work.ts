@@ -202,7 +202,7 @@ export function guard() {
 
 export type Run = { id: string; pack: string; role: string; goal: string; cwd: string; model: string; session: string; startedAt: number; pid?: number };
 /** Where a run is shown and said (src/cc/project-cards.ts; tests give their own) */
-export type Host = { say: (line: string) => void; report: (line: string, r: Run) => void; start: (r: Run) => void; tool: (r: Run, name: string, input: any) => void; end: (r: Run, x: { ok: boolean; stopped?: boolean; text: string }) => void; log?: (l: string) => void };
+export type Host = { say: (line: string) => void; report: (line: string, r: Run) => void; start: (r: Run) => void; /** its chat has an id (run.session): the board can follow it from now on */ chat?: (r: Run) => void; tool: (r: Run, name: string, input: any) => void; end: (r: Run, x: { ok: boolean; stopped?: boolean; text: string }) => void; log?: (l: string) => void };
 let host: Host | null = null;
 export const setHost = (h: Host | null) => { host = h; };
 
@@ -243,7 +243,7 @@ function start(r: Extract<Ready, { kind: "go" }>, said: string, job: string) {
     const left = () => { if (w.access === "change") UP.noteLeft(e.cwd, before, FR.unsaved(e.cwd)); };
     const go = (fresh: boolean) => FR.run(workerPlan(e, w, said, { job, stream: true, fresh }), Number(process.env.VS_PROJECT_TIMEOUT_MS ?? 30 * 60_000), false, {
       child: (c) => { run.pid = c.pid; me.kill = () => { try { c.kill("SIGTERM"); } catch {} }; h.start(run); if (me.stopped) me.kill(); },
-      line: (l) => { let x: any; try { x = JSON.parse(l); } catch { return; } if (x.type === "assistant") for (const c of x.message?.content ?? []) if (c.type === "tool_use") h.tool(run, String(c.name), c.input); },
+      line: (l) => { let x: any; try { x = JSON.parse(l); } catch { return; } if (x.session_id && x.session_id !== run.session) { run.session = String(x.session_id); h.chat?.(run); } if (x.type === "assistant") for (const c of x.message?.content ?? []) if (c.type === "tool_use") h.tool(run, String(c.name), c.input); },
     });
     let a = await go(false);
     // its earlier chat is gone from this Mac: a new one

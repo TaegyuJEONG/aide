@@ -117,7 +117,7 @@ const AFTER: Record<string, { to: string; ms: number; mid?: { ms: number; look: 
   "apply/filled": { to: "change/", ms: 2500 },
   "change/two": { to: "build/", ms: 900 },
   "build/": { to: "build/ask", ms: 2500 },
-  "build/chose": { to: "build/both", ms: 4400, mid: { ms: 1800, look: "build/half" } },
+  "build/chose": { to: "build/both", ms: 4400, mid: { ms: 3200, look: "build/half" } },
   "build/both": { to: "yours/", ms: 1300 },
 };
 /** Places the user's own click opens: a line that is still sounding is over, the new one starts at once. */
@@ -538,7 +538,7 @@ export function plan(text: string, path: Path = "scratch", o: { resume?: string 
   const again = last && existsSync(last.cwd), cwd = again ? last.cwd : folderFor(text), name = again ? last.project : basename(cwd);
   if (!again) mkdirSync(cwd, { recursive: true });
   const mine = o.resume ?? t.sessions?.[cwd], resumeArgs = mine ? ["--resume", mine] : [];
-  const args = ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--settings", settingsArg(cwd), "--strict-mcp-config",
+  const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--settings", settingsArg(cwd), "--strict-mcp-config",
     "--append-system-prompt", `${RULES}\n${SCRATCH}`, ...resumeArgs];
   return { path, cwd, name, args, prompt: text, fresh: !resumeArgs.length };
 }
@@ -618,7 +618,9 @@ export function parseOutward(line: string | null, cwd: string): Outward | null {
 // Every word stays: inline code loses only its backticks, a path is said by its last name. A fenced code block is not read
 // out (it is said as "some code"), nor a sentence that asks the user to change a setting to unblock a command.
 export const spoken = (text: string) => text.replace(/^\s*(PREVIEW|OUTWARD):.*$/gim, "").replace(/```[\s\S]*?```/g, " (some code) ")
-  .replace(/`([^`]*)`/g, "$1").replace(/<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/gi, " ").replace(/\*\*|__/g, "")
+  .replace(/`([^`]*)`/g, "$1")
+  // a tag is said by its name ("the <h1> title" is "the h1 title"), and the words between a pair of them stay
+  .replace(/<(b|i|em|strong|code|a|p|span|h[1-6])(?:\s[^<>]*)?>([^<>]*)<\/\1>/g, "$2").replace(/(?<!\w)<([a-z][a-z0-9-]*)(?:\s[^<>]*)?\/?>/g, "$1").replace(/<\/[a-z][a-z0-9-]*>/g, "").replace(/\*\*|__/g, "")
   .replace(/(?:~|\/Users|\/private|\/var|\/tmp|\/Volumes)\/(?:[^/\n]*?\/)*([^\s/]+)/g, "$1")
   .split(/(?<=[.!?])\s+/).filter((x) => !/\b(sandbox|allowUnsandboxed|dangerouslyDisableSandbox|permission settings?)\b/i.test(x)).join(" ")
   .replace(/\s+/g, " ").trim().slice(0, 700);
@@ -665,7 +667,7 @@ export type Deps = { say: (line: string) => void; card?: (line: string) => void;
   /** the name was saved: the card shows the memory line */
   remembered?: (line: string) => void;
   /** the role card of the user's first request */
-  job?: { start: (j: Job) => void; tool: (j: Job, name: string, input: any) => void; end: (j: Job, o: { ok: boolean; stopped?: boolean; session?: string; text?: string }) => void } };
+  job?: { start: (j: Job) => void; /** its chat has an id: from now on the board can follow what it does */ chat?: (j: Job, session: string) => void; tool: (j: Job, name: string, input: any) => void; end: (j: Job, o: { ok: boolean; stopped?: boolean; session?: string; text?: string }) => void } };
 export type Job = { id: string; pack: string; role: string; title: string; model: string; /** the whole request, and the project's folder */ asked: string; cwd: string };
 
 /** The first task: routed, run, said, written down. */
@@ -692,7 +694,8 @@ export async function doTask(text: string, d: Deps, picked?: string): Promise<Ta
   const job: Job = { id: `first-run-${Date.now()}`, pack: p.name, role: who?.name ?? UP.BUILDER.name, title: text.trim().slice(0, 60), asked: text.trim(), cwd: p.cwd, model: who ? process.env.VS_ROLE_MODEL ?? "sonnet" : "" };
   d.job?.start(job);
   const before = path === "continue" && changes ? UP.theirs(p.cwd, unsaved(p.cwd)) : new Map<string, string>();
-  const r = await run(p, undefined, true, who ? { line: (l) => { try { const x = JSON.parse(l); if (x.type === "assistant") for (const c of x.message?.content ?? []) if (c.type === "tool_use") d.job?.tool(job, String(c.name), c.input); } catch {} } } : {});
+  let chat = "";
+  const r = await run(p, undefined, true, { line: (l) => { try { const x = JSON.parse(l); if (x.session_id && x.session_id !== chat) d.job?.chat?.(job, chat = String(x.session_id)); if (x.type === "assistant") for (const c of x.message?.content ?? []) if (c.type === "tool_use") d.job?.tool(job, String(c.name), c.input); } catch {} } });
   d.job?.end(job, { ok: r.ok, stopped: r.stopped, session: r.session, text: r.ok ? plainWords(spoken(r.text)) : "" });
   const left = () => { if (who && changes) UP.noteLeft(p.cwd, before, unsaved(p.cwd)); };
   left();

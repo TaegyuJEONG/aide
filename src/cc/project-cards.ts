@@ -32,6 +32,8 @@ export function host(d: Speak): work.Host {
       cards.set(r.id, { chip: act(`${r.role} · ${r.goal.slice(0, 40)}`, { icon: "sf:person.fill", key: `role-${r.id}` }), tools: 0, log });
       emit({ type: "role", text: `${r.pack} · ${r.role}`, pack: r.pack, role: r.role, model: r.model, task: r.id, title: r.goal.slice(0, 60), gather: false } as any);
     },
+    chat: (r) => { const c = cards.get(r.id); if (!c) return;
+      c.log = { ...c.log, session: r.session, session_file: taskLog.sessionFile(r.cwd, r.session), resume: `cd "${r.cwd}" && claude --resume ${r.session}` }; note(c.log); },
     tool: (r, name, input) => {
       const c = cards.get(r.id); if (c) c.tools++;
       const label = row(name, input);
