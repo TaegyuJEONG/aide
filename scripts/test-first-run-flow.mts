@@ -7,6 +7,9 @@
 //   - a home stopped on a step cut from the 13-step run is at the last step
 //   - no screenshot is taken before Screen Recording is reported on (a stand-in `open` records every call)
 //   - the voice speed default is 1
+//   - the page's own script, run on a stand-in page (no browser): the black opening, the white flip when the talk key is
+//     held, the reason before the Mac is asked, steps 1 to 3 moving on by themselves, and every step finishable when a
+//     permission is refused or the restart fails. The look itself is checked by eye.
 // The older first-run tests (nothing leaves the Mac without a plain yes, stop/cancel) stay in scripts/test-first-run-talk.mts.
 //   npx tsx scripts/test-first-run-flow.mts
 import { spawn, spawnSync } from "node:child_process";
@@ -168,9 +171,95 @@ ok("Aide's default speed with no saved choice is 1x", getSpeed() === 1, String(g
 
 // ---- the page itself
 const html = await (await fetch(BASE + "/welcome")).text();
-ok("/welcome serves the new page (Restart Aide, Next, no Korean)", /Restart Aide/.test(html) && /data-next/.test(html) && !/[가-힣]/.test(html));
+ok("/welcome serves the new page (Restart Aide, ways to skip, no Korean)", /Restart Aide/.test(html) && /data-next/.test(html) && !/[가-힣]/.test(html));
+const ring = await (await fetch(BASE + "/welcome-ring.js")).text();
+ok("the big ring's script is served, with no Korean", /ensoOrb/.test(ring) && !/[가-힣]/.test(ring));
+ok("no Next or Continue button: confirmed steps move on by themselves", !/>(Next|Continue)</.test(html));
+ok("the helper does not ask on a key press while step 1 is the one asking", /welcomeAsks\(\) \{ return false \}/.test(readFileSync(join(REPO, "helper/Sources/fnhelper/main.swift"), "utf8")));
 ok("the page holds nothing of the cut tour", !/iframe|fundraising|demo\/apply|Watch again/i.test(html));
 ok("python: no first-run test debris", spawnSync("python3", ["-c", "import ast,sys;ast.parse(open(sys.argv[1]).read())", join(REPO, "command-center/cc/firstrun.py")]).status === 0);
+
+// ---- the page's own script on a stand-in page
+const { runInNewContext } = await import("node:vm");
+const script = html.slice(html.lastIndexOf("<script>") + 8, html.lastIndexOf("</script>"));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const askFile = join(AIDE, "me", "permissions-ask.json");
+const allow = (p: object) => writeFileSync(join(AIDE, "me", "permissions.json"), JSON.stringify({ accessibility: false, screen: false, microphone: "notDetermined", speech: "notDetermined", ...p }));
+let close = () => {};
+async function openPage() {
+  close();
+  writeFileSync(card.stateFile(), JSON.stringify({ step: "voice" })); rmSync(askFile, { force: true }); allow({});
+  const heard: Record<string, ((e: any) => void)[]> = {}, timers: any[] = [], classes = new Set<string>(), els: Record<string, any> = {};
+  const el = () => ({ innerHTML: "", textContent: "", dataset: {} as any, classList: { toggle() {} }, style: { setProperty() {} }, focus() {} });
+  const get = (id: string) => (["main", "ring", "stepof"].includes(id) || els.main?.innerHTML.includes(`id="${id}"`)) ? (els[id] ??= el()) : null;
+  const on = (type: string, f: (e: any) => void) => (heard[type] ??= []).push(f);
+  const win: any = { innerWidth: 1440, innerHeight: 800 };
+  const location = { href: "", search: "", replace(u: string) { this.href = u; } };
+  runInNewContext(script, {
+    window: Object.assign(win, { addEventListener: on }), addEventListener: on, innerWidth: 1440, innerHeight: 800, location, CSS: { escape: String }, console, Date, Math, JSON,
+    document: { hidden: false, activeElement: null, addEventListener: on, getElementById: get, querySelector: () => null, documentElement: { style: { setProperty() {} } },
+      body: { classList: { toggle: (c: string, v: boolean) => (v ? classes.add(c) : classes.delete(c)) } } },
+    fetch: (u: string, o?: object) => fetch(BASE + u, o), setTimeout, setInterval: (f: () => void, ms: number) => { const i = setInterval(f, ms); timers.push(i); return i; },
+  });
+  close = () => timers.forEach(clearInterval);
+  const fire = (type: string, e: object) => (heard[type] ?? []).forEach((f) => f({ preventDefault() {}, ...e }));
+  const page = {
+    text: () => String(els.main?.innerHTML ?? ""), lit: () => classes.has("lit"), step: () => String(win.__firstrun?.v?.step ?? ""), ring: () => els.ring?.dataset.m, at: () => location.href,
+    key: (type: "keydown" | "keyup") => fire(type, { code: "MetaRight" }),
+    hold: async (ms = 700) => { page.key("keydown"); await sleep(ms); page.key("keyup"); },
+    click: (attr: string, data: object = {}) => fire("click", { target: { closest: (s: string) => (s === `[${attr}]` ? { dataset: data, disabled: false } : null) } }),
+  };
+  await until(() => page.text() !== "");
+  return page;
+}
+const wait = (f: () => boolean) => until(f, 9000);
+
+let p = await openPage();
+ok("page: step 1 opens black, with the keyboard and the hint", !p.lit() && /class="open"/.test(p.text()) && /Hold the right Command key/.test(p.text()) && /id="rcmd"/.test(p.text()), p.text().slice(0, 200));
+await sleep(4200);
+ok("page: the Mac is not asked while the screen is still black", !existsSync(askFile) && !p.lit());
+p.key("keydown"); await sleep(400);
+ok("page: holding the talk key flips the screen to white", p.lit() && !/class="open"/.test(p.text()));
+p.key("keyup"); await sleep(1200);
+ok("page: the line and the reason show before the Mac is asked", !existsSync(askFile) && /The microphone, so I can hear you/.test(p.text()), p.text());
+ok("page: then the microphone is asked", await wait(() => existsSync(askFile)));
+allow({ microphone: "authorized" }); await sleep(2600);
+ok("page: it waits while the Mac's second question is open", p.step() === "voice" && /One more question/.test(p.text()), p.text());
+allow({ microphone: "authorized", speech: "authorized" });
+ok("page: step 1 moves on by itself once the microphone is allowed", await wait(() => p.step() === "see"), p.step());
+ok("page: step 2 is white, says why before asking, and has a way past", p.lit() && /lets me see the screen/.test(p.text()) && /Skip for now/.test(p.text()));
+allow({ microphone: "authorized", speech: "authorized", accessibility: true }); await wait(() => /Screen Recording turns on after a restart/.test(p.text()));
+p.click("data-restart");
+ok("page: a failed restart says so and can still be skipped", await wait(() => /couldn&#39;t restart/.test(p.text())) && /Skip for now/.test(p.text()), p.text());
+p.click("data-next");
+ok("page: Skip for now leaves step 2", await wait(() => p.step() === "key"));
+await sleep(900); await p.hold(100); await sleep(2200);
+ok("page: a tap too short to talk does not move step 3", p.step() === "key");
+p.key("keydown"); await sleep(300);
+ok("page: the ring listens while the key is held", p.ring() === "listening");
+await sleep(400); p.key("keyup");
+ok("page: step 3 moves on by itself once the key was used", await wait(() => p.step() === "yours"), p.step());
+ok("page: step 4 has Open Command Center and the projects link", /data-open/.test(p.text()) && /data-side="projects"/.test(p.text()));
+p.click("data-open");
+ok("page: step 4 can be finished", await wait(() => p.at() === "/?all"));
+
+// everything refused, and the key seen only by Aide
+p = await openPage();
+p.click("data-begin");
+ok("page: a click starts too, if the key does not reach the page", await wait(() => p.lit()));
+allow({ microphone: "denied", speech: "denied" }); await sleep(2600);
+ok("page: a refused microphone stays on step 1, with the way to Settings and a way on", p.step() === "voice" && /Open System Settings/.test(p.text()) && /Go on without the microphone/.test(p.text()), p.text());
+p.click("data-next");
+ok("page: going on without the microphone works", await wait(() => p.step() === "see"));
+p.click("data-next"); await wait(() => p.step() === "key");
+card.keyHeld(true); await sleep(1600); card.keyHeld(false);
+ok("page: step 3 also moves on when only Aide saw the key", await wait(() => p.step() === "yours"), p.step());
+p = await openPage(); p.click("data-begin"); await wait(() => p.lit()); p.click("data-next"); await wait(() => p.step() === "see");
+allow({ microphone: "authorized", speech: "authorized", accessibility: true, screen: true });
+ok("page: step 2 moves on by itself when both switches are on", await wait(() => p.step() === "key"), p.step());
+p.click("data-next");
+ok("page: step 3 can be skipped", await wait(() => p.step() === "yours"));
+close();
 
 stop();
 console.log(failed ? `\n${failed} failed` : "\nall passed");

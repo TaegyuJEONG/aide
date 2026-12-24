@@ -328,7 +328,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, hit[0], hit[1]) if hit else self._send(404, {"error": "not found"})
         if url.path == "/api/firstrun":
             return self._send(200, firstrun.view(aide.aide_home()[0]))
-        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js"):  # 에이드 › 기억의 저장·쓰임 (cc/memuse.js)
+        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/welcome-ring.js"):  # 에이드 › 기억의 저장·쓰임 (cc/memuse.js)
             return self._send(200, (ROOT / "cc" / url.path[1:]).read_bytes(), "text/css" if url.path.endswith(".css") else "text/javascript")
         if url.path in ("/docs", "/docs/"):
             return self._send(200, DOCS_HTML.read_bytes(), "text/html")

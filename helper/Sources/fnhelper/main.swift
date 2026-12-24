@@ -469,6 +469,7 @@ func talkAllowed() -> Bool {
     if micNow == .authorized && SFSpeechRecognizer.authorizationStatus() != .notDetermined { return true }
     if askingTalk { return false }
     if micNow == .notDetermined || (micNow == .authorized && SFSpeechRecognizer.authorizationStatus() == .notDetermined) {
+        if Perms.welcomeAsks() { return false }
         askingTalk = true
         emit(["event": "setup", "need": "microphone"])
         Overlay.shared.set(mode: "idle", reply: "Your Mac asks two things: may Aide use the microphone, and turn your speech into words. Click Allow both times, then hold the key again.")

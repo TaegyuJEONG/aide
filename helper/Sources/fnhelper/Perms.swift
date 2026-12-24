@@ -39,6 +39,14 @@ enum Perms {
         }
     }
 
+    /// The welcome page's first step says why before the Mac asks (cc/welcome.html asks through permissions-ask.json). While
+    /// that step is on and the page has been shown, a press on the talk key does not bring up the Mac's questions by itself.
+    static func welcomeAsks() -> Bool {
+        guard let d = try? Data(contentsOf: me.appendingPathComponent("first-run.json")),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return false }
+        return o["step"] as? String == "voice" && o["started_at"] != nil
+    }
+
     static func tick() {
         // Screen Recording reads true only after Aide restarts once ("Quit & Reopen"): that is how macOS works
         let now: [String: Any] = ["accessibility": AXIsProcessTrusted(), "screen": CGPreflightScreenCaptureAccess(),
