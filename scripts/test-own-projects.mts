@@ -149,7 +149,7 @@ function clean(o: { firstRun?: boolean; off?: (typeof bakery)[] } = {}) {
   process.env.AIDE_HOME = home;
   mkdirSync(join(home, "me"), { recursive: true });
   if (o.off) switchOff(home, ...o.off);
-  if (o.firstRun) writeFileSync(join(home, "me", "first-run.json"), JSON.stringify({ started_at: "x", step: "ask", path: "continue" }));
+  if (o.firstRun) writeFileSync(join(home, "me", "first-run.json"), JSON.stringify({ started_at: "x", step: "yours", view: "folders", path: "continue" }));
   forget();
   return home;
 }
@@ -349,11 +349,12 @@ const tasks = await import("../src/tasks.ts"), { boot } = await import("../src/c
 tasks.record({ id: "own-left", at: new Date().toISOString(), status: "running", pack: "garden", role: "Builder", model: "sonnet", goal: "x", cwd: garden.cwd, session_file: "", resume: "", runner: "project", aide: 999999, pid: 999999 });
 ok("a job cut by a restart is said once, and written down as not finished", boot() === 1 && /restarted while the Builder was working in your garden project/.test(said.at(-1)!) && tasks.latest().find((t: any) => t.id === "own-left")?.status === "failed" && boot() === 0, said.at(-1));
 
+const JARGON = /\b(commit(s|ted)?|merge[ds]?|branch(es)?|refactor\w*|repo(sitory)?|git|PR|diff|HEAD|sandbox|stderr|exit code)\b/i;
 for (const x of open) await quit(x).catch(() => {});
 server.close();
 const lang = [...said, ...reports];
 part = "all";
-ok("everything said is plain English", !lang.some((l) => /[가-힣]/.test(l) || FR.JARGON.test(l) || /\/Users|\.html|undefined/.test(l)), lang.filter((l) => /[가-힣]/.test(l) || FR.JARGON.test(l) || /\/Users|\.html|undefined/.test(l)));
+ok("everything said is plain English", !lang.some((l) => /[가-힣]/.test(l) || JARGON.test(l) || /\/Users|\.html|undefined/.test(l)), lang.filter((l) => /[가-힣]/.test(l) || JARGON.test(l) || /\/Users|\.html|undefined/.test(l)));
 rmSync(root, { recursive: true, force: true });
 console.log(failed ? `\n${failed} failed` : "\nall passed");
 process.exit(failed ? 1 : 0);

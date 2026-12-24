@@ -2,11 +2,13 @@
 
 Everything is kept in the Aide home (~/.aide or AIDE_HOME), so it shows only once:
 
-  me/first-run.json       {"started_at", "step", "view", "path", "done_at", "restart_asked_at", "back_at", "key_held"}:
-                          where the welcome is. step is one of STEPS (four steps, then "done"; firstrun-steps.json holds
-                          Aide's line for each). The installer may write {"step": "voice"} to start it; a home with no
-                          journal, no project and no first-run file is treated as a first run too. Old ids (welcome,
-                          projects, ask, and the steps cut from the 13) are moved to the step that took their place.
+  me/first-run.json       {"started_at", "step", "view", "name", "opened_at", "screen_at", "path", "done_at",
+                          "restart_asked_at", "back_at", ...}: where the welcome is. step is one of STEPS (eight steps, then "done"), view the place
+                          inside it ("" = the step's first line, else a key of that step's "views" in firstrun-steps.json,
+                          which holds Aide's lines). Two sides write it, each reading it again first: the page (change()
+                          below) and Aide (src/first-run-card.ts). Neither moves it backwards. The installer may write
+                          {"step": "voice"} to start it; a home with no journal, no project and no first-run file is
+                          treated as a first run too. Ids of earlier first runs mean the step that took their place.
   me/claude-projects.json {"projects": [{"slug", "slugs", "cwd", "name", "on"}]}: the user's switch per Claude Code
                           folder. A folder that is not listed is on (spec 8.5: every folder Claude Code worked in is on
                           by default). Off means Aide never reads it and never links memory to it (aide
@@ -26,11 +28,16 @@ from pathlib import Path
 
 from aide import aidepaths as ap
 
-STEPS = ("voice", "see", "key", "yours", "done")
-# earlier first runs: their ids still found in a home's first-run.json mean the step that took their place
+STEPS = ("voice", "name", "see", "project", "apply", "change", "build", "yours", "done")
+# the places inside each step, in the order they come ("" first; the words are in firstrun-steps.json)
+VIEWS = {"voice": ("mic", "speech", "micno"), "name": ("hi",), "see": ("ax", "scr", "fish", "sodo"), "project": ("memory", "skills"),
+         "apply": ("fill", "filled"), "change": ("two",), "build": ("ask", "chose", "both"),
+         "yours": ("t1", "t2", "t3", "t4", "gone", "folders", "go")}
 EXAMPLES = ("fundraising", "demo-command-center")
-OLD_STEPS = {"welcome": "voice", "projects": "voice", "ask": "key",
-             **{s: "yours" for s in ("fundraising", "answers", "apply", "fill", "coach", "dash", "roles", "review", "tour")}}
+# earlier first runs: their ids still found in a home's first-run.json mean the step that took their place ("apply" is a step
+# of its own again)
+OLD_STEPS = {"welcome": "voice", "projects": "voice", "ask": "see", "key": "see",
+             **{s: "project" for s in ("fundraising", "answers", "fill", "coach", "dash", "roles", "review", "tour")}}
 STEP_FILE = Path(__file__).with_name("firstrun-steps.json")
 # Folders macOS guards with its own "access your … folder" dialog (spec 8.5): named before Aide reads them
 GUARDED = ("Documents", "Desktop", "Downloads", "Library/Mobile Documents")
@@ -55,7 +62,7 @@ def voice_file(h: Path) -> Path: return h / "voice-status.json"
 
 
 def step_table() -> list:
-    """The four steps with Aide's lines (cc/firstrun-steps.json): the one place the words live."""
+    """The eight steps with Aide's lines (cc/firstrun-steps.json): the one place the words live."""
     d = _read(STEP_FILE, {})
     return d.get("steps") or [] if isinstance(d, dict) else []
 
@@ -73,10 +80,19 @@ def state(h: Path) -> dict:
     s = _read(state_file(h), None)
     if not isinstance(s, dict):
         s = {"step": "voice"} if _fresh(h) else {"step": "done"}
-    s["step"] = OLD_STEPS.get(s.get("step"), s.get("step"))
+    was = s.get("step")
+    s["step"] = OLD_STEPS.get(was, was)
     if s.get("step") not in STEPS:
         s["step"] = "voice"
+    if s["step"] != was or s.get("view") not in VIEWS.get(s["step"], ()):
+        s.pop("view", None)
     return s
+
+
+def _rank(step: str, view: str) -> tuple:
+    """How far along a place is, so that nobody moves the first run backwards."""
+    v = VIEWS.get(step, ())
+    return STEPS.index(step), v.index(view) + 1 if view in v else 0
 
 
 def active(h: Path) -> bool:
@@ -169,7 +185,7 @@ def _found(h: Path) -> list:
         out.append({
             "slug": sorted(r["slugs"])[0], "slugs": sorted(r["slugs"]), "cwd": cwd,
             "name": "Home folder" if cwd == home else Path(cwd).name,
-            "detail": f"{r['sessions']} Claude Code chat{'s' if r['sessions'] != 1 else ''} · last used {_when(r['last'])}",
+            "detail": f"{'~/' + rel if rel else '~' if cwd == home else cwd} · {r['sessions']} chat{'s' if r['sessions'] != 1 else ''} · {_when(r['last'])}",
             "guarded": next((g.split("/")[-1] if "/" not in g else "iCloud Drive" for g in GUARDED if rel == g or rel.startswith(g + "/")), ""),
             "last": r["last"],
         })
@@ -242,11 +258,13 @@ def voice(h: Path) -> dict:
 
 
 def perms(h: Path) -> dict:
-    """What Aide's helper app last saw macOS allow. "seen" is False until the helper has written the file once."""
+    """What Aide's helper app last saw macOS allow. "seen" is False until the helper has written the file once.
+    "..._refused": the switch in Settings is on for an older copy of Aide, so macOS still says no (helper PermCheck.swift)."""
     p = _read(perms_file(h), None)
     if not isinstance(p, dict):
         return {"seen": False}
     return {"seen": True, "accessibility": bool(p.get("accessibility")), "screen": bool(p.get("screen")),
+            "accessibility_refused": bool(p.get("accessibility_refused")), "screen_refused": bool(p.get("screen_refused")),
             "microphone": str(p.get("microphone") or ""), "speech": str(p.get("speech") or ""), "at": p.get("at")}
 
 
@@ -275,29 +293,43 @@ def ask_file(h: Path) -> Path: return ap.me_dir(h) / "permissions-ask.json"
 
 
 def ask_mac(h: Path, what: str):
-    """"Show me the switch": Aide's helper reads this file and asks macOS once (Accessibility or Screen Recording), which
-    puts Aide in that Settings list. "microphone" (the voice step): the Mac's own Allow box for the microphone, then the one
-    for turning speech into words. Only the helper can ask: the permission belongs to Aide.app, not to this server."""
-    if what not in ("accessibility", "screen", "microphone"):
+    """Aide's helper reads this file and asks macOS once. "accessibility" and "screen" (step 3) put Aide in that Settings list.
+    "microphone" and "speech" (step 1) bring up the Mac's own Allow boxes. Only the helper can ask: the permission belongs to
+    Aide.app, not to this server."""
+    if what not in ("accessibility", "screen", "microphone", "speech"):
         raise KeyError("unknown permission")
     ap._write(ask_file(h), {"ask": what, "at": _now()})
 
 
 # ---------------------------------------------------------------- what the page reads and changes
 
+def talk_file(h: Path) -> Path: return ap.me_dir(h) / "first-run-talk.json"
+
+
+def _told(h: Path, s: dict) -> bool:
+    """Has Aide begun to say its line for this place? It notes each one it says (src/first-run-talk.ts "told")."""
+    t = _read(talk_file(h), None)
+    return isinstance(t, dict) and f"{s['step']}/{s.get('view') or ''}" in (t.get("told") or [])
+
+
 def view(h: Path) -> dict:
     s = state(h)
     if s.get("step") != "done" and not s.get("started_at"):
         s = {**s, "started_at": _now()}
         save_state(h, s)
-    rows = projects(h)
+    rows, p = projects(h), perms(h)
     return {
-        "active": s["step"] != "done", "step": s["step"], "path": s.get("path"), "view": s.get("view") or "", "say": s.get("say") or "",
-        "steps": step_table(), "back": bool(s.get("back_at")), "restarting": bool(s.get("restart_asked_at")) and not s.get("back_at"),
+        "active": s["step"] != "done", "step": s["step"], "view": s.get("view") or "", "name": s.get("name") or "", "path": s.get("path"),
+        "steps": step_table(), "opened": bool(s.get("opened_at")), "back": bool(s.get("back_at")),
+        "restarting": bool(s.get("restart_asked_at")) and not s.get("back_at"), 
+        # Aide restarted after the page asked for Screen Recording, and macOS still says no
+        "still_off": bool(s.get("screen_at") and p.get("seen") and not p.get("screen") and str(s.get("back_at") or "") > str(s["screen_at"])),
+        "told": _told(h, s), "missed": bool(s.get("missed")),
+        "say": str(s.get("say") or "") if s.get("say_for") == f"{s['step']}/{s.get('view') or ''}" else "",
         "listening": key_held(h),
         "key_at": str((_read(key_file(h), None) or {}).get("at") or ""),
         "projects": [{k: r[k] for k in ("cwd", "name", "detail", "guarded", "on")} for r in rows],
-        "voice": voice(h), "perms": perms(h),
+        "voice": voice(h), "perms": p,
         "journal": journal(h, s.get("started_at", "")),
     }
 
@@ -307,8 +339,8 @@ def key_file(h: Path) -> Path: return ap.me_dir(h) / "first-run-key.json"
 
 def key_held(h: Path) -> bool:
     """Is the right Command key down right now? This file is written at the press and at the release: by Aide's Mac app on the
-    voice step (helper Perms.talkKey), by Aide (src/first-run-card.ts keyHeld) on the key step. A mark older than a minute
-    is a press that never ended."""
+    voice step (helper Perms.talkKey), by Aide (src/first-run-card.ts keyHeld) after it. A mark older than a minute is a
+    press that never ended."""
     k = _read(key_file(h), None)
     if not isinstance(k, dict) or not k.get("held"):
         return False
@@ -318,48 +350,56 @@ def key_held(h: Path) -> bool:
         return False
 
 
-def _next_step(step: str) -> str:
-    i = STEPS.index(step)
-    return STEPS[min(i + 1, len(STEPS) - 1)]
+def _move(h: Path, step: str, view: str):
+    """Go to a place, only forwards: Aide may have moved on since the page last looked, and then this does nothing."""
+    if step not in STEPS or (view and view not in VIEWS.get(step, ())):
+        raise KeyError("no such step")
+    s = state(h)
+    if _rank(step, view) <= _rank(s["step"], s.get("view") or ""):
+        return
+    s["step"] = step
+    for k in ("view", "say", "say_for", "missed"):  # they belong to the place that is left
+        s.pop(k, None)
+    if view:
+        s["view"] = view
+    s.setdefault("started_at", _now())
+    if view == "scr":
+        s["screen_at"] = _now()
+    if step in ("yours", "done") and not s.get("path"):
+        s["path"] = "continue" if any(r["on"] for r in projects(h)) else "scratch"
+    if step == "done":
+        s["done_at"] = _now()
+    save_state(h, s)
 
 
 def change(h: Path, body: dict) -> dict:
-    """{"project": cwd, "on": bool} flips a switch; {"step": name} moves the welcome on (the last one, "done", ends it).
-    Leaving the project list fixes the path: any project on = "continue" (path B), all off = "scratch" (path A)."""
+    """What the page may change: {"project": cwd, "on": bool} flips a switch; {"step": id} and {"view": id} (or both) move on,
+    never back ("done" ends the welcome); {"opened": true} the black opening is over; {"asked": "screen"} the page asked macOS
+    for Screen Recording again; {"restart": true} Restart Aide was pressed.
+    The last step fixes the path: any project on = "continue" (path B), all off = "scratch" (path A)."""
     if "project" in body:
         set_project(h, str(body["project"]), bool(body.get("on")))
-    if body.get("next"):  # the one Next button: the step after the one the page is on ("next" names it: Aide may have moved on)
-        cur = state(h)["step"]
-        if body["next"] is not True and body["next"] != cur:
-            return view(h)
-        body = {**body, "step": _next_step(cur)}
-    if body.get("restart"):  # "Restart Aide": noted here, so Aide says "I'm back." when it is up again and the page moves on
+    if body.get("opened") or body.get("restart") or body.get("asked") == "screen":
         s = state(h)
-        s["restart_asked_at"] = _now()
-        s.pop("back_at", None)
         s.setdefault("started_at", _now())
-        save_state(h, s)
-    if "say" in body and "step" not in body:  # inside the tour step: the stop Aide is on (card shows and says it)
-        s = state(h)
-        s["say"] = str(body["say"])[:300]
-        s["view"] = str(body.get("key") or "tour")[:40]
-        save_state(h, s)
-    elif "view" in body and "step" not in body:  # the page followed the user inside a step (Programs, Shortlist, Answers)
-        s = state(h)
-        s["view"] = str(body["view"])[:40]
+        if body.get("opened"):
+            s.setdefault("opened_at", _now())
+            # opened with a click: Aide goes by the talk key's record (first-run-card.ts opened)
+            if str((_read(key_file(h), None) or {}).get("at") or "") < str(s["started_at"]):
+                ap._write(key_file(h), {"held": False, "at": _now()})
+        if body.get("asked") == "screen":
+            s["screen_at"] = _now()
+        if body.get("restart"):  # noted, so Aide knows why it was started again and the page moves on
+            s["restart_asked_at"] = _now()
+            s.pop("back_at", None)
         save_state(h, s)
     if "step" in body:
-        step = str(body["step"])
-        if step not in STEPS:
-            raise KeyError("no such step")
-        s = state(h)
-        s["step"] = step
-        s.pop("view", None)
-        s.pop("say", None)
-        s.setdefault("started_at", _now())
-        if step in ("yours", "done") and not s.get("path"):
-            s["path"] = "continue" if any(r["on"] for r in projects(h)) else "scratch"
-        if step == "done":
-            s["done_at"] = _now()
-        save_state(h, s)
+        _move(h, str(body["step"]), str(body.get("view") or ""))
+    elif "view" in body:  # inside the step it belongs to; a view of a step that is over does nothing
+        v = str(body["view"] or "")
+        step = next((k for k, vs in VIEWS.items() if v in vs), "")
+        if not step:
+            raise KeyError("no such view")
+        if step == state(h)["step"]:
+            _move(h, step, v)
     return view(h)

@@ -57,8 +57,9 @@ import { boot as restartBoot } from "./restart-view.js";
 import { keepAsks, loadBoxes, saveBoxes } from "./box-store.js";
 import { Archive, due, gone } from "./box-tidy.js";
 import { followersOf, nowText, type Facts as SettleFacts } from "./settled.js";
-import { follow as followFirstRun, keyHeld as firstRunKeyHeld } from "./first-run-card.js";
+import * as firstRunCard from "./first-run-card.js";
 import * as firstRunTalk from "./first-run-talk.js";
+import { row as jobRow } from "./cc/project-cards.js";
 import { frontNow } from "./cc/page.js";
 import { waitForPort } from "./port-wait.js";
 import { asksToSend, revoke as revokeSendYes } from "./cc/sendgate.mjs";
@@ -112,7 +113,9 @@ const releaseFloor = () => { if (floor === "thinking") floor = null; }; // 그�
 // 사용자의 차례인지 (아래에서 inTurn · userTalking이 생기면 채운다: 상자는 그 전에도 쓰인다)
 let userTurn = () => false;
 // 상자에 붙일 답 버튼 (src/ask-buttons.ts 한 곳에서 정한다: 상자 앱은 받은 대로 그린다)
-const buttons = () => boxButtons(lastReply ?? "", qfloor.current(), !(process.env.VS_LOCALE ?? "ko").startsWith("en"));
+// (the first run's own questions are answered in words: no buttons, as designed)
+let firstRunLeads = false;
+const buttons = () => firstRunLeads ? { asks: false, picks: [] } : boxButtons(lastReply ?? "", qfloor.current(), !(process.env.VS_LOCALE ?? "ko").startsWith("en"));
 let shownButtons = "";
 function ui(mode: string, reply?: string) {
   if (floor) { mode = floor; reply = ""; }
@@ -250,7 +253,7 @@ const resume = new Resume({
 // 다시 켜진 뒤 첫 인사 (src/restart-brief.ts, 2026-12-09): 계획해서 다시 켠 뒤에만, 끝난 일 · 이어서 하는 일 · 듣기 대기 수를 한 번 말한다.
 // 평소 켜짐에는 하지 않고, 답을 기다리는 물음이 열려 있으면 말하지 않고 기다린다 (상자를 건드리지 않는다).
 const restartBrief = new RestartBrief({
-  restarted: !!bootRestart,
+  restarted: !!bootRestart && !firstRunCard.step(), // in the first run its own line says "I'm back."
   speak: (t) => say(t, false, BRIEF_BY, true),
   quiet: () => !(userTalking() || inTurn > 0 || isSpeaking() || held.length > 0 || explaining()),
   asking: () => qfloor.open(),
@@ -666,6 +669,8 @@ type RoleBox = { id: string; pack: string; role: string; title: string; state: "
   hear?: { key: string; tour: boolean };
   askedAt?: number; since?: number };
 const roles = new Map<string, RoleBox>();
+/** The first run's played Coder, Designer and Applier (src/first-run-card.ts exampleCards): cards only, nothing works behind them */
+const isExample = (id: string) => id.startsWith("example-");
 // 카드는 쌓이지 않는다 (2026-12-09, src/box-tidy.ts): 답했거나 바뀐 것은 바로 치우고, 오래 답 없는 물음은 보관함(커맨드 센터의
 // 확인 필요)으로 옮긴다.
 const archive = new Archive(resolve(memory.AIDE_HOME(), "work", "parked.json"));
@@ -701,8 +706,18 @@ function syncUnheard() {
     roles.set(w.id, { id: w.id, pack: sp > 0 ? w.who.slice(0, sp) : "", role: sp > 0 ? w.who.slice(sp + 1) : w.who || "Aide", title: w.title, state: "done", steps: [], reply: "", gather: false, unheard: true, hear });
     changed = true;
   }
-  for (const r of roles.values()) if (r.unheard && !ids.has(r.id)) { r.unheard = false; r.hear = undefined; changed = true; }
+  for (const r of roles.values()) if (r.unheard && !ids.has(r.id) && !isExample(r.id)) { r.unheard = false; r.hear = undefined; changed = true; }
   if (changed) pushRoles();
+}
+/** The buttons on the first run's cards: nothing real is behind an example card, and the first request is stopped where it runs */
+{
+  const stopTask = brain.stopTask.bind(brain), press = inbox.press.bind(inbox);
+  brain.stopTask = (id) => isExample(id) ? closeBox(id) : id.startsWith("first-run-") ? firstRunTalk.cancel() : stopTask(id);
+  inbox.press = (id) => {
+    if (!id.endsWith(`:${firstRunCard.EXAMPLE_ROW}`)) return press(id);
+    stopSpeaking(); // the example Designer's "Tour, Tell me, Skip"
+    return firstRunCard.move("yours/", id.startsWith("inbox:skip:") ? "yours/folders" : "yours/t1");
+  };
 }
 /** 상자 닫기 = "안 할래" (2026-12-07, 이유: 하지 않겠다고 한 것은 닫을 수 있게). 상자의 ✕와 메인의
  *  question 도구 close가 같은 길이다. 상자, 대기함의 보고, 미뤄 둔 말, 열린 물음에서 빠지고(승인이 아니다), 일하는 중이면 멈춘다.
@@ -711,6 +726,7 @@ const closedPrefills = new Set<string>();
 function closeBox(id: string): boolean {
   const r = roles.get(id);
   if (!r) return false;
+  if (isExample(id)) { roles.delete(id); pushRoles(); return true; }
   brain.dismiss(id, r.title);
   inbox.close(id);
   held = held.filter((h) => h.by !== id && h.task !== id);
@@ -730,9 +746,9 @@ function pushOffers() { const l = [...offers.values()].slice(-3); uiPatch({ offe
 function pushRoles() {
   const list = [...roles.values()].map((r) => ({ ...r, steps: r.steps.slice(-30) }));
   uiPatch({ roles: list.length ? list : null } as any);
-  saveBoxes(BOXES, list); // 다시 켜도 같은 상자가 같은 순서로 (src/box-store.ts)
+  saveBoxes(BOXES, list.filter((r) => !isExample(r.id))); // 다시 켜도 같은 상자가 같은 순서로 (src/box-store.ts)
 }
-process.on("exit", () => saveBoxes(BOXES, [...roles.values()].map((r) => ({ ...r, steps: r.steps.slice(-30) }))));
+process.on("exit", () => saveBoxes(BOXES, [...roles.values()].filter((r) => !isExample(r.id)).map((r) => ({ ...r, steps: r.steps.slice(-30) }))));
 // 다시 켜졌을 때: 끄기 전의 상자(물음, 끝난 상자, 보고 대기)를 같은 순서로. 일하던 역할은 이어하기가 새 상자로 띄운다
 // 기다린 시간은 끄기 전 그대로 (2026-12-09: 켤 때마다 '지금'으로 덮어써서 30분 정리가 다시 0부터 셌다). 물은 시각이 없는 옛 카드는
 // 그 일이 끝난 시각 (src/settled.ts)
@@ -751,7 +767,7 @@ pushParked();
 try { inbox.refresh(); brain.settleKnown(settleFacts()); } catch (e: any) { console.log(`(다시 켠 뒤 정리 실패: ${e.message})`); }
 /** 오래 답 없는 물음은 보관함으로. 맡긴 일 기록이 있는 것만: 커맨드 센터가 보여 줄 수 있어야 상자에서 뺀다 */
 function tidy(now = Date.now()) {
-  const old = [...roles.values()].filter((r) => due(r, now) && !held.some((h) => h.by === r.id));
+  const old = [...roles.values()].filter((r) => !isExample(r.id) && due(r, now) && !held.some((h) => h.by === r.id));
   if (old.length) {
     const kept = new Set(taskLog.latest().filter((t) => t.status === "done").map((t) => t.id));
     let moved = false;
@@ -890,6 +906,26 @@ function addRoleStep(r: RoleBox, d: Omit<Activity, "id" | "count" | "state">, st
   else r.steps.push({ ...d, id, count: 1, details: d.details.filter(Boolean), state });
   pushRoles();
 }
+/** The card at a place of the first run (src/first-run-card.ts): the row that says what Aide does now, the Why line, the project
+ *  tab, the key hint (big at the first ask, small later) and the played role cards. "": the first run is over. */
+function dressFirstRun(key: string) {
+  const look = firstRunCard.lookOf(key), was = JSON.stringify([...roles.values()].filter((r) => isExample(r.id)));
+  firstRunLeads = firstRunTalk.leading();
+  activity = activity.filter((x) => x.id !== "first-run" && (x.kind !== "memory" || key === "name/hi"));
+  if (["see/", "project/", "change/", "yours/folders"].includes(key)) { heard = ""; shots = []; uiPatch({ shot: null, shots: null } as any); } // a new part: the last words and picture go
+  if (look) activity.unshift({ id: "first-run", kind: "action", icon: `sf:${look.icon}`, title: look.title, count: 1, details: [], state: "run" });
+  for (const id of [...roles.keys()]) if (isExample(id)) roles.delete(id);
+  for (const c of firstRunCard.exampleCards(key)) roles.set(c.id, { ...c, since: Date.now() });
+  uiPatch({ activity: activity.length ? activity : null, turnAt, why: look?.why ?? null, keyhint: look?.hint ?? null,
+    ...(key === "yours/go" ? {} : { pack: look?.pack ?? null }) } as any); // at "go" the tab is the user's own project
+  if (was !== JSON.stringify([...roles.values()].filter((r) => isExample(r.id)))) pushRoles();
+}
+/** The card of the user's first request (src/first-run-talk.ts doTask), the same as any role's */
+const firstJob: firstRunTalk.Deps["job"] = {
+  start: (j) => emit({ type: "role", text: `${j.pack} · ${j.role}`, pack: j.pack, role: j.role, model: j.model, task: j.id, title: j.title, gather: false } as any),
+  tool: (j, name, input) => { const label = jobRow(name, input); emit({ type: "tool", tool: name, args: input, text: `${j.role}: ${label}`, role: j.role, task: j.id, label } as any); },
+  end: (j, o) => emit({ type: "role_end", task: j.id, status: o.ok ? "completed" : o.stopped ? "stopped" : "failed", asks: false } as any),
+};
 function settleActivity() {
   if (!activity.some((x) => x.state === "run" && x.kind !== "action")) return;
   activity = activity.map((x) => (x.kind === "action" ? x : { ...x, state: "done" as const }));
@@ -905,7 +941,7 @@ bus.on("event", (e: any) => {
     // 단, "열어서 보기"가 달린 지원서 상자는 사용자가 볼 때까지 남는다 (보내면 버튼이 빠지고 그 다음 말에 치운다)
     // 답을 기다리는 상자(물음으로 끝남)도 남는다: 답을 받아 그 역할이 다시 일하면 run이 된다
     // 못 들은 보고가 대기함에 있는 상자(unheard)도 남는다: 보고를 들을 때까지 끝난 일이 아니다
-    for (const [id, r] of roles) if (r.state !== "run" && r.state !== "ask" && !r.open && !r.unheard && !held.some((h) => h.by === id)) roles.delete(id); // 미뤄 둔 말이 있는 상자는 그 말을 할 때까지 남는다
+    for (const [id, r] of roles) if (r.state !== "run" && r.state !== "ask" && !r.open && !r.unheard && !isExample(id) && !held.some((h) => h.by === id)) roles.delete(id); // 미뤄 둔 말이 있는 상자는 그 말을 할 때까지 남는다
     pushRoles(); engine = { model: modelName(FRONT), cu: false };
     uiPatch({ activity: null, pack: null, role: null, ask: null, turnAt, shots: null, shot: null, engine } as any);
     if (undoChip) { upsertAction(undoChip, "action"); undoChip = null; }
@@ -1011,7 +1047,7 @@ bus.on("event", (e: any) => {
 
 // "멈춰", "그만", "stop" 같은 말이면 멈추기만 한다 (src/stop-words.ts, D100): 맨 "stop"은 에이드가 앞에서 하던 것만,
 // "stop the coders", "다 멈춰"처럼 역할을 말했을 때나 "뒤의 코더도 멈출까요?"에 "네"일 때만 역할까지
-const runningRoles = () => [...roles.values()].filter((r) => r.state === "run").length;
+const runningRoles = () => [...roles.values()].filter((r) => r.state === "run" && !isExample(r.id)).length;
 qfloor.own("stoproles", (a) => {
   if (a !== "yes") return L("뒤에서 일하는 역할은 그대로 둬.", "The roles at work go on.");
   stopAll({ roles: true });
@@ -1111,11 +1147,12 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
     // First run (src/first-run-talk.ts): while the welcome page is on, its two paths take the words (a task, the answer to
     // a task's question, "where were we?"). On a home where the first run is over this is null at once and nothing changes.
     // The work runs on without holding the turn: the user can talk (to the normal Aide) or say stop while it runs.
-    const fr = o.plain ? null : firstRunTalk.heard(text, { say: (l) => say(l), card: (l) => ui("thinking", l), openPreview: openInAideChrome, front: frontNow });
+    const fr = o.plain ? null : firstRunTalk.heard(text, { say: (l) => say(l), card: (l) => ui("thinking", l), openPreview: openInAideChrome, front: frontNow,
+      see: () => brain.snap().then((s) => s?.png ?? null), remembered: (l) => emit({ type: "memory", title: l, text: l } as any), job: firstJob });
     if (fr) {
       emit({ type: "turn", text });
       emit({ type: "heard", text });
-      void fr.catch((e) => console.log(`  (first run: ${e?.message ?? e})`)).finally(() => emit({ type: "done", text: "Done", ms: Date.now() - t0 }));
+      void fr.catch((e) => console.log(`  (first run: ${e?.message ?? e})`)).finally(() => { if (!isSpeaking() && lastMode === "thinking" && !busy) ui("idle"); emit({ type: "done", text: "Done", ms: Date.now() - t0 }); });
       return;
     }
     const m = o.plain ? null : skills.match(text);
@@ -1153,7 +1190,7 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
   } finally {
     busy = false;
     thinking = false;
-    if (!isSpeaking()) ui("idle"); // 맡긴 역할이 뒤에서 일해도 에이드는 다음 말을 받을 준비가 된 상태로
+    if (!isSpeaking() && !firstRunTalk.thinkingNow()) ui("idle"); // 맡긴 역할이 뒤에서 일해도 에이드는 다음 말을 받을 준비가 된 상태로
     console.log(`  (${Date.now() - t0}ms)\n`);
   }
 }
@@ -1210,12 +1247,17 @@ function launchHelper() {
 let quitting = false;
 setTalkKey(); // right Command is the talk key (installed Aide only)
 if (!NO_HELPER) launchHelper();
-// First run (src/first-run-card.ts): the card follows the welcome page in Command Center, one line per step, never over
-// a real answer or while the user talks
-followFirstRun((l) => { if (!floor && lastMode === "idle") ui("idle", l); });
-// and says the step's line out loud once (path A: "What do you want to build?", path B: what happened lately, then "What do
-// you want to do?"; at the end, the fresh-session line). Only while the first run is on: elsewhere it stops at once.
-firstRunTalk.watch((l) => say(l));
+// First run (src/first-run-talk.ts): Aide leads the eight steps. It says each place's line once and moves on; the card shows
+// what it does now, why, the key to hold, and the played role cards. Only while the first run is on: elsewhere it stops at once.
+firstRunLeads = firstRunTalk.leading();
+firstRunTalk.watch((l) => say(l), 300, {
+  speaking: () => isSpeaking() || held.length > 0,
+  busy: () => userTalking() || inTurn > 0,
+  hush: () => stopSpeaking(),
+  show: (l) => { if (!floor && lastMode === "idle") ui("idle", l); },
+  quiet: (l) => { if (!floor) ui("idle", l); },
+  dress: dressFirstRun,
+});
 qfloor.onAsked(() => { firstRunTalk.dropSend(); });
 // the real connector list, once at start (about 15 s, in the background)
 /** Path A's first page, in a background tab of Aide's own Chrome (spec 8.5: never the user's browser, nothing comes forward) */
@@ -1409,7 +1451,8 @@ setInterval(() => {
         if (skills.state.awaiting === "taste") skills.state.awaiting = undefined;
       }
       setMode("listening");
-      firstRunKeyHeld(true); // the welcome page's key step lights "Listening" (a no-op after the first run)
+      firstRunCard.keyHeld(true); // the welcome page lights "Listening" (a no-op after the first run)
+      if (extra.keyhint) uiPatch({ keyhint: null } as any); // the hint did its work
       talkDown = true;
       pressWatch.down(); // 뗌 신호가 끝내 안 오면 듣기를 끝낸다
       floor = "listening";
@@ -1442,7 +1485,7 @@ setInterval(() => {
       qfloor.reset(); inbox.restarted(); void login.boot(); // 상자가 (다시) 떴다: 아직 한 번도 안 물은 끝난 일 보고만 조용해지면 묻는다
       restarter.progress?.ready(); // 다시 켜기로 켜졌으면 "켜졌어요"를 체크하고 끊긴 일 이어 맡기기로 넘어간다 (D59)
     } else if (ev.event === "cancel") {
-      firstRunKeyHeld(false);
+      firstRunCard.keyHeld(false);
       setMode("idle"); // 너무 짧게 눌러서 취소됨 · 글을 쓰기 시작해서 말하기 모드가 꺼짐 · 마이크가 죽음
       talkDown = false;
       pressWatch.done();
@@ -1454,7 +1497,7 @@ setInterval(() => {
       if (ev.reason !== "sent") { heard = ""; ui("idle", ""); }
       if (ev.reason === "mic_dead") console.log(`(마이크에서 소리가 안 들어와서 듣기를 껐어요: ${ev.error ?? ""})`);
     } else if (ev.event === "up") {
-      firstRunKeyHeld(false);
+      firstRunCard.keyHeld(false);
       // 녹음이 끝나는 즉시 Whisper 받아쓰기를 시작한다 (macOS 받아쓰기는 예비)
       // 기다리는 시간은 녹음 길이에 맞춘다 (78초 녹음에 5초 걸렸다: 길이의 30% + 20초면 넉넉하다)
       uttMs.set(ev.audio, Number(ev.ms) || 0);

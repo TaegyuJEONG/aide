@@ -2,7 +2,8 @@
 // (command-center cc/firstrun.py writes <Aide home>/me/claude-projects.json). Every folder Claude Code worked in is on
 // unless the user turned it off. Off: Aide never reads that folder's chats or memory and never links memory to it.
 // This is the one reader on Aide's side; read_session (src/v2/context.ts) asks it before it opens a chat.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { meDir } from "./aide-paths.js";
@@ -40,6 +41,21 @@ export function isOff(path: string): boolean {
   return offCwds.some((c) => f === c || f.startsWith(c + "/"));
 }
 
+/** The first n lines of a file, read in small pieces: a long chat is not read whole just to learn its folder. */
+function* firstLines(file: string, n: number): Generator<string> {
+  const fd = openSync(file, "r"), buf = Buffer.alloc(65536), dec = new StringDecoder("utf8");
+  try {
+    let rest = "", got = 0;
+    for (;;) {
+      const len = readSync(fd, buf, 0, buf.length, null);
+      const parts = (rest + (len ? dec.write(buf.subarray(0, len)) : dec.end())).split("\n");
+      rest = len ? parts.pop()! : "";
+      for (const l of parts) { yield l; if (++got >= n) return; }
+      if (!len) return;
+    }
+  } finally { closeSync(fd); }
+}
+
 /** Every folder Claude Code worked in on this Mac, most recently used first, read from ~/.claude/projects the way the
  *  welcome page does (command-center cc/firstrun.py `_found`): the real folder is the cwd a chat records. Aide's own home,
  *  throwaway folders and folders no longer on the Mac are left out. The switches file is written only once a switch is
@@ -59,7 +75,7 @@ export function found(aideHome?: string, skip = new Set<string>()): { slugs: str
     let cwd = "";
     for (const c of chats.slice(0, 3)) {
       try {
-        for (const l of readFileSync(join(root, d, c.f), "utf8").split("\n").slice(0, 60)) {
+        for (const l of firstLines(join(root, d, c.f), 60)) {
           if (!l.includes('"cwd"')) continue;
           try { cwd = JSON.parse(l)?.cwd ?? ""; } catch {}
           if (cwd) break;

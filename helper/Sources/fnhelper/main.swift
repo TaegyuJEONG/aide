@@ -174,6 +174,13 @@ let projectDir: String = {
     return installed
 }()
 
+// --perms: what macOS allows this app right now, for the long-running app (PermCheck.swift). Asks for nothing.
+if CommandLine.arguments.contains("--perms") {
+    let a = PermCheck.own()
+    emit(["accessibility": a.accessibility, "screen": a.screen])
+    exit(0)
+}
+
 // --check: the start-up check. Says which folder the app found and what macOS has granted, asks for nothing, and exits
 // (0 when the Aide code folder was found). The release build and the installer run it from the unpacked folder.
 if CommandLine.arguments.contains("--check") {
@@ -645,7 +652,7 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
     let isRelease = GetEventKind(event) == UInt32(kEventHotKeyReleased)
     DispatchQueue.main.async {
         Perms.talkKey(held: !isRelease)
-        if !isRelease { pressed() }
+        if !isRelease { KeyHint.shared.pressed(); pressed() }
         else if fnDown { if Date().timeIntervalSince(downAt) < 0.3 { cancelled() } else { released() } }
     }
     return noErr

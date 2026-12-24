@@ -151,6 +151,7 @@ struct BoxScroll<C: View>: View {
         .background(GeometryReader { g in
             Color.clear.onAppear { spot.shown = g.size.height; spot.set(spot.y) }.onChange(of: g.size.height) { _, h in spot.shown = h; spot.set(spot.y) }
         })
+        .cardProbe("viewport")
         .clipped()
         .mask(VStack(spacing: 0) {
             LinearGradient(colors: [.black.opacity(above ? 0 : 1), .black], startPoint: .top, endPoint: .bottom).frame(height: boxGap)

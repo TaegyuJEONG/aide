@@ -1,4 +1,4 @@
-"""Fundraising: the built-in example project (programs, shortlist, application material).
+"""Program Apply: the built-in example project (programs, shortlist, application material, skills). Its id stays "fundraising".
 
 Everything lives in the Aide home, in projects/fundraising/shared/ (AIDE_HOME, normally ~/.aide):
 
@@ -138,9 +138,8 @@ EXAMPLE_ANSWERS = [
 ]
 
 EXAMPLE_PROGRAMS = [
-    {"id": "founder-program", "name": "Founder Program (example)", "priority": 1, "status": "preparing", "fit": "eligible",
-     "money": "$125K for 7% (made up)", "url": "https://founder-program.example",
-     "form_url": "/demo/apply?step=apply", "deadline": "2027-02-10", "note": "Example program with a YC-style form. Not a real program."},
+    {"id": "founder-program", "name": "Y Combinator (example)", "priority": 1, "status": "preparing", "fit": "eligible",
+     "money": "Example terms", "url": "", "form_url": "", "deadline": "2027-02-10", "note": "A made-up application, not the real site."},
     {"id": "northwind", "name": "Northwind Accelerator (example)", "priority": 2, "status": "shortlisted", "fit": "maybe",
      "money": "EUR 80K for 6% (made up)", "url": "https://northwind.example", "deadline_note": "Rolling",
      "note": "Example program. Not a real program."},
@@ -151,7 +150,7 @@ EXAMPLE_SHORTLIST = [
     {"id": "demo-angels", "name": "Demo Angels", "check": "$25K-$100K", "stage": "Pre-seed", "note": "Made-up investor"},
 ]
 
-PROJECT_JSON = {"name": "Fundraising", "name_en": "Fundraising", "aliases": ["fundraising", "funding"], "roles": ["Coach"],
+PROJECT_JSON = {"name": "Program Apply", "name_en": "Program Apply", "aliases": ["program apply", "fundraising", "funding"], "roles": ["Applier", "Startup Coach"],
                 "repos": [], "summary": "Built-in example: apply for funding. Lena and her startup are made up.",
                 "summary_en": "Built-in example: apply for funding. Lena and her startup are made up.", "example": True}
 
@@ -202,19 +201,19 @@ def seed(home, data=None):
     if not any(i.get("project") == PROJECT and i.get("title") == BACKLOG_TITLE for i in store.list()):
         store.add(BACKLOG_TITLE, "user", PROJECT)
         wrote.append("backlog: " + BACKLOG_TITLE)
-    _put(marker, j({"at": now, "note": "The Fundraising example was seeded once; seeding again does nothing."}))
+    _put(marker, j({"at": now, "note": "The Program Apply example was seeded once; seeding again does nothing."}))
     return wrote
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="python3 -m cc.fundraising")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("seed", help="put the example Fundraising project into an Aide home that has none")
+    s = sub.add_parser("seed", help="put the example project (Program Apply) into an Aide home that has none")
     s.add_argument("--home", default=os.environ.get("AIDE_HOME") or "~/.aide")
     s.add_argument("--data", default=None, help="Command Center data folder with backlog.json (default: <home>/command-center)")
     a = ap.parse_args(argv)
     wrote = seed(a.home, a.data)
-    print("seeded: " + ", ".join(wrote) if wrote else "nothing to do: Fundraising is already in this home")
+    print("seeded: " + ", ".join(wrote) if wrote else "nothing to do: Program Apply is already in this home")
     return 0
 
 

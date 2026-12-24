@@ -5,6 +5,7 @@
 //   시험으로 정한 구조: command-center/aide/memeval/RESULTS.md
 import { L } from "./lang.mjs";
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as mem from "./aide-memory.js";
@@ -12,6 +13,10 @@ import { AIDE_ROOT, CC_AIDE_DIR, CC_DIR, FILL_DIR as FILL_DIR_FN } from "./insta
 
 const SCRIPT = join(CC_AIDE_DIR(), "applicant.py");
 const env = () => ({ ...process.env, AIDE_HOME: mem.AIDE_HOME() });
+/** The applicant profile belongs to the job-search project, which is not part of the public Aide. Without its code every
+ *  read here is empty and every write says so, with no process started and nothing in the log. */
+const HERE = existsSync(SCRIPT);
+const NOT_HERE = "no applicant profile in this Aide";
 
 /** 칸을 기계적으로 채우는 코드(fill.js, greenhouse.ts)가 쓰는 모양. 프로필에서 매번 만들어 낸다 (저장하지 않는다). */
 export type Legacy = {
@@ -31,13 +36,14 @@ export type Filed = { durable?: boolean; filed?: boolean; summary?: string; chan
 const EMPTY: Legacy = { profile: {}, facts: {}, salary_policy: {}, answers: {}, education: [], sources: {}, experience_skills: {}, switches: {} };
 
 function call(args: string[], input?: unknown, timeout = 20_000): { ok: boolean; out: string; err: string } {
+  if (!HERE) return { ok: false, out: "", err: NOT_HERE };
   const r = spawnSync("python3", [SCRIPT, ...args], { input: input === undefined ? undefined : JSON.stringify(input), encoding: "utf8", timeout, env: env(), maxBuffer: 32 * 1024 * 1024 });
   return { ok: r.status === 0, out: r.stdout ?? "", err: String(r.stderr || r.error || "").trim().slice(-300) };
 }
 function json<T>(args: string[], input: unknown, fallback: T): T {
   const r = call(args, input);
   if (!r.ok) {
-    console.log(`  (지원자 프로필 ${args[0]} 실패: ${r.err})`);
+    if (HERE) console.log(`  (지원자 프로필 ${args[0]} 실패: ${r.err})`);
     return fallback;
   }
   try { return JSON.parse(r.out) as T; } catch { return fallback; }
@@ -102,6 +108,7 @@ export const until = (p: Promise<unknown>) => { before = Promise.all([before, p.
 export const settled = (): Promise<unknown> => before.then(() => inflight.catch(() => {}));
 
 function runAsync(args: string[], input: unknown, timeout = 900_000): Promise<Filed> {
+  if (!HERE) return Promise.resolve({ error: NOT_HERE });
   return new Promise((resolve) => {
     const p = spawn("python3", [SCRIPT, ...args], { env: env(), stdio: ["pipe", "pipe", "pipe"] });
     let out = "", err = "";

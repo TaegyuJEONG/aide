@@ -43,20 +43,33 @@ struct NowChip: View {
     }
 }
 
+/// First run: why Aide does this, one small line under the line that says what it does now
+struct WhyLine: View {
+    let text: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text("Why").font(.system(size: 11.5, weight: .semibold)).foregroundColor(ink2.opacity(0.42)).fixedSize()
+            Text(text).font(.system(size: 11.5, weight: .medium)).foregroundColor(ink2.opacity(0.72))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+    }
+}
+
 /// 히스토리 (2026-12-07, 이유: 도구 줄은 개발자나 보고 비개발자에게는 필요 없다. 상자를 많이 열어도 덜 붐비게).
 /// 지난 도구 줄은 기본으로 숨기고(지금 하는 일은 NowChip) 모델 이름 오른쪽의 이 단추를 눌러야 보인다. 설정 "히스토리 항상 보여주기"(showHistory)면 단추 없이 늘 보인다.
-/// key: "main"(에이드 상자) 또는 역할 상자의 id
+/// Role cards only (Aide's card has a small down arrow instead). key: the role card's id
 struct HistoryButton: View {
     @ObservedObject var s: OverlayState
     let key: String
-    var also: () -> Void = {}
     var body: some View {
         let open = s.historyOpen.contains(key)
         Button(action: {
             withAnimation(smooth) {
                 if open { s.historyOpen.remove(key) } else {
                     // 지금 하는 일 한 줄은 이미 보이니, 열면 지난 단계까지 바로 펼친다
-                    s.historyOpen.insert(key); s.expanded.insert(key == "main" ? "__all_actions" : "role-steps-\(key)"); also()
+                    s.historyOpen.insert(key); s.expanded.insert("role-steps-\(key)")
                 }
             }
             Overlay.shared.relayout()
@@ -75,9 +88,27 @@ struct HistoryButton: View {
     }
 }
 
+/// Aide's card: the small arrow that opens the memory used, the step count and the tool lines, where the History button was
+struct ExpandButton: View {
+    @ObservedObject var s: OverlayState
+    var body: some View {
+        let open = s.expanded.contains("__all_actions")
+        Button(action: {
+            withAnimation(smooth) { if open { s.expanded.remove("__all_actions") } else { s.expanded.insert("__all_actions") } }
+            Overlay.shared.relayout()
+        }) {
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0))
+                .foregroundColor(ink2.opacity(open ? 0.85 : 0.45))
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(ink2.opacity(0.06)))
+                .contentShape(Circle())
+        }.buttonStyle(.plain).help(open ? L.t("접기", "Collapse") : L.t("도구, 기억, 단계 보기", "Show tools, memory and steps"))
+    }
+}
+
 struct EngineBadges: View {
     @ObservedObject var s: OverlayState
-    var history = false // 볼 도구 줄이 있다: 모델 이름 오른쪽에 "히스토리"
+    var expand = false // there is work or memory to open
     var body: some View {
         HStack(spacing: 5) {
             SpeedButton(s: s)
@@ -94,7 +125,7 @@ struct EngineBadges: View {
                 .transition(.asymmetric(insertion: .scale(scale: 0.8, anchor: .leading).combined(with: .opacity), removal: .opacity))
                 .help(L.t("지금 생각하는 모델", "Model thinking now"))
             }
-            if history && !s.historyAlways { HistoryButton(s: s, key: "main").transition(.opacity) }
+            if expand { ExpandButton(s: s).transition(.opacity) }
             if s.engineCU {
                 HStack(spacing: 3) {
                     Image(systemName: "cursorarrow.rays").font(.system(size: 8.5, weight: .bold))
@@ -256,10 +287,11 @@ struct ActionChips: View {
     @ObservedObject var s: OverlayState
     let items: [ActivityItem]
     var key = "__all_actions" // 펼침 상태의 열쇠 (역할 상자마다 따로)
+    var memories: [ActivityItem] = [] // Aide's card: the memory used this turn, listed above the tools when open (not counted as steps)
     private let turn = Animation.easeInOut(duration: 0.6) // 한 일이 바뀔 때: 눈이 따라올 만큼 천천히
     var body: some View {
         let open = s.expanded.contains(key)
-        let last = items.last
+        let last = items.last ?? memories.last
         let running = items.contains { $0.state == "run" }
         let failed = last?.state == "fail"
         VStack(alignment: .leading, spacing: 4) {
@@ -274,7 +306,7 @@ struct ActionChips: View {
                             Image(systemName: open ? "list.bullet" : sfName(last.icon)).font(.system(size: 9, weight: .bold)).foregroundColor(failed && !open ? .white : ink2.opacity(0.8))
                                 .id(open ? "all" : "icon-\(last.id)").transition(.opacity)
                         }
-                        Text(open ? L.t("한 일 \(items.count)개", "\(items.count) steps") : last.title)
+                        Text(!open ? last.title : items.isEmpty ? L.t("쓴 기억", "Memory used") : L.t("한 일 \(items.count)개", items.count == 1 ? "1 step" : "\(items.count) steps"))
                             .font(.system(size: 11.5, weight: failed && !open ? .bold : .medium))
                             .foregroundColor(ink2.opacity(failed && !open ? 1 : running ? 0.9 : 0.72))
                             .lineLimit(1).truncationMode(.middle)
@@ -298,6 +330,13 @@ struct ActionChips: View {
                 }.buttonStyle(.plain).help(open ? L.t("접기", "Collapse") : L.t("한 일 모두 보기", "Show every step"))
             }
             if open {
+                if !memories.isEmpty {
+                    if !items.isEmpty { section(L.t("쓴 기억", "Memory used")) }
+                    ForEach(memories) { a in
+                        ActivityRow(a: a, s: s).transition(.opacity)
+                    }
+                    if !items.isEmpty { section(L.t("쓴 도구", "Tools used")) }
+                }
                 ForEach(items) { a in
                     ActionChip(a: a, s: s).transition(.opacity)
                 }
@@ -308,6 +347,9 @@ struct ActionChips: View {
         .animation(smooth, value: running)
         .animation(smooth, value: open)
         .animation(smooth, value: items.count)
+    }
+    private func section(_ title: String) -> some View {
+        Text(title).font(.system(size: 10, weight: .semibold)).foregroundColor(ink2.opacity(0.45)).padding(.top, 2)
     }
 }
 

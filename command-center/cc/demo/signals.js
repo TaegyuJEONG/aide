@@ -25,7 +25,6 @@
   const REWORD_WORDS = ["want", "to", "help", "covers"];
 
   const lc = (s) => (s ? s[0].toLowerCase() + s.slice(1) : s);
-  const uc = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
   const tokens = (s) => (String(s).toLowerCase().match(/[a-z0-9$][a-z0-9$,.']*[a-z0-9$]|[a-z0-9$]/g) || []).map((t) => t.replace(/[,.]+$/, ""));
 
   // state: what GET /api/fundraising/state returned (or nothing). Rows by id, with the fixture where a row is missing.
@@ -66,17 +65,6 @@
       ".",
     ];
   }
-  // what the Coach writes: only rows that are in the profile (founder, problem, research), nothing else
-  function coachAnswer(F) {
-    const founder = F.rows.founder.split(/,\s+/);
-    const who = F.first, did = (founder.slice(1).join(", ") || "").trim();
-    const prob = F.rows.problem.replace(new RegExp("^" + who + "\\s+"), "");
-    return {
-      text: `${who} ${did} and ${prob}. ${uc(F.rows.research)}.`,
-      from: [["Founder", "founder"], ["Problem", "problem"], ["Research", "research"]],
-    };
-  }
-
   const sigsOf = (segs) => segs.filter((s) => typeof s !== "string");
   // st: {id: 0 marked | 1 fixed | 2 ignored}
   function textOf(segs, st, how) {
@@ -91,7 +79,7 @@
     return tokens(after).filter((t) => !had.has(t));
   }
 
-  const api = { FIXTURE, REWORD_WORDS, facts, makeAnswer, ideaAnswer, coachAnswer, sigsOf, textOf, left, fixAll, newFacts, tokens };
+  const api = { FIXTURE, REWORD_WORDS, facts, makeAnswer, ideaAnswer, sigsOf, textOf, left, fixAll, newFacts, tokens };
   root.DemoSignals = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

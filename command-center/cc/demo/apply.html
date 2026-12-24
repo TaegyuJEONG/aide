@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Example: Founder Program application</title>
+<title>Example: Y Combinator application</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#f5f5ee;font-family:Verdana,Geneva,sans-serif;color:#222}
@@ -17,41 +17,27 @@ html,body{margin:0;height:100%;overflow:hidden;background:#f5f5ee;font-family:Ve
 h6{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#777;margin:10px 0 4px;transition:opacity .4s}
 .q{background:#fff;border:1px solid #e4e4dc;border-radius:6px;padding:8px 11px 9px;margin-bottom:6px;position:relative;transition:border-color .25s,box-shadow .25s,opacity .4s}
 .q.now{border-color:#f26522;box-shadow:0 0 0 3px rgba(242,101,34,.16)}
-.q.weak{border-color:#e0a33c;box-shadow:0 0 0 3px rgba(224,163,60,.2)}
 .lb{font-size:12px;color:#333;display:flex;gap:8px;align-items:flex-start;line-height:1.35}
-.tg{margin-left:auto;flex:none;font-size:11.5px;font-family:-apple-system,system-ui,sans-serif;font-weight:700;border-radius:5px;padding:2px 8px;background:#e3f3e9;color:#1f5f3e;display:none;white-space:nowrap}
-.tg.show{display:inline-block}
-.tg.you{background:#e6e8ec;color:#33373d} .tg.coach{background:#e8eefc;color:#2a4a9c} .tg.empty{background:#fdecea;color:#a23a30}
 .in{border:1px solid #ccc;border-radius:4px;padding:4px 8px;margin-top:4px;font-size:12.5px;min-height:24px;background:#fff;color:#111;transition:background .3s;font-family:-apple-system,system-ui,sans-serif;line-height:1.5}
 .in.ta{min-height:54px}
 .in.fill{background:#fbf7ef}
 .in.focus{border-color:#598cff;box-shadow:0 0 0 2px rgba(89,140,255,.25);background:#fff}
 .row3{display:grid;grid-template-columns:1fr 1.45fr 1fr;gap:6px}
+.row3.two{grid-template-columns:1fr 1fr}
 .row3 .q{margin-bottom:0}
+/* a list, a yes/no choice and a file: drawn, not real controls (nothing here is sent) */
+.dd{display:flex} .dd i{margin-left:auto;font-style:normal;color:#777}
+.in.t-radio,.in.t-file{border-color:transparent;background:none;padding-left:0}
+.rd{margin-right:16px} .rd i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid #999;margin-right:6px;vertical-align:-2px} .rd.on i{border:4px solid #f26522}
+.fl b{font-weight:500;border:1px solid #bbb;border-radius:4px;padding:2px 8px;margin-right:8px;background:#f3f3f3}
 .row3+h6,.row3+.q{margin-top:6px}
 .subrow{margin-top:8px;display:flex;align-items:center;gap:12px;transition:opacity .4s}
 .sub{display:inline-block;background:#f26522;color:#fff;border-radius:4px;padding:6px 16px;font-size:12px;font-weight:700;opacity:.4;border:0;font-family:inherit;cursor:default}
 .subrow small{font-size:11px;color:#777;font-family:-apple-system,system-ui,sans-serif}
 .yc.solo .q:not(.keep),.yc.solo h6,.yc.solo .subrow,.yc.solo .hd{opacity:0}
-.note{display:none;margin-top:5px;font:600 11.5px -apple-system,system-ui,sans-serif;color:#33373d;background:#eef0f3;border-radius:6px;padding:4px 8px}
-.note.show{display:block}
 .dash{position:relative;display:inline-block}
 .dash.ring:after{content:"";position:absolute;left:-6px;top:-5px;right:-6px;bottom:-5px;border:2px solid #d6453d;border-radius:50%;animation:ring 1.3s infinite}
 @keyframes ring{50%{transform:scale(1.25);opacity:.4}}
-/* the Coach (one box, beside the answer) */
-.coach{position:absolute;left:calc(100% + 22px);top:0;width:300px;background:#fff;border-radius:12px;padding:12px 14px;box-shadow:inset 0 0 0 1px rgba(17,18,20,.1),0 12px 30px -16px rgba(15,42,74,.4);font-family:-apple-system,system-ui,sans-serif;font-size:12.5px;line-height:1.5;color:#191f28;display:none}
-.coach.show{display:block}
-.coach .h{display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px}
-.coach .hat{width:12px;height:12px;border-radius:3px 3px 6px 6px;background:#3a7bd5;display:inline-block}
-.coach .h span.s{margin-left:auto;font-weight:600;font-size:11px;color:#686c74}
-.coach .ex{background:#f6f7f9;border:1px solid #e1e4e8;border-radius:8px;padding:8px 10px;margin:8px 0 6px}
-.coach .src{font-size:11px;color:#686c74;margin-bottom:8px}
-.coach .src b{font-weight:600;color:#33373d}
-.coach .btns{display:flex;gap:8px}
-.cbtn{border:0;border-radius:8px;padding:6px 14px;font:600 12.5px -apple-system,system-ui,sans-serif;cursor:pointer;background:rgba(20,21,24,.07);color:#191f28}
-.cbtn.p{background:#191f28;color:#fff}
-.cbtn[disabled]{opacity:.35;cursor:default}
-.coach .done{font-weight:600;color:#1f5f3e;margin-top:2px}
 /* the answer bar: only the AI-signal count and Fix all (Shorter / Rewrite / Sources do nothing here, so they are not drawn) */
 .ebar{position:absolute;right:0;bottom:100%;margin-bottom:6px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;font-family:"Wanted Sans",-apple-system,sans-serif}
 .ebar .b{display:flex;align-items:center;gap:3px;padding:4px;border-radius:12px;background:rgba(249,250,251,.98);box-shadow:inset 0 0 0 .5px rgba(15,42,74,.12),0 10px 28px -12px rgba(15,42,74,.32);color:#191f28;font:500 12px/1 "Wanted Sans",-apple-system,sans-serif}
@@ -77,7 +63,7 @@ h6{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#777;margi
 .zone{position:absolute;left:-8px;right:-8px;top:-42px;bottom:-150px;pointer-events:none;border-radius:12px}
 .tour .q.chk{margin-top:38px}
 
-/* the in-page tour (step 12 inside the welcome page's iframe): Aide's cursor and spot move only at each stop */
+/* the in-page tour (the first run's last step, inside the welcome page's iframe): Aide's cursor and spot move only at each stop */
 #tspot{position:fixed;z-index:60;border-radius:12px;pointer-events:none;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 200vmax rgba(14,16,20,.62);transition:left .45s cubic-bezier(.16,1,.3,1),top .45s cubic-bezier(.16,1,.3,1),width .45s cubic-bezier(.16,1,.3,1),height .45s cubic-bezier(.16,1,.3,1),opacity .3s;opacity:0;left:0;top:0;width:0;height:0}
 #tspot.on{opacity:1}
 #tcur{position:fixed;z-index:61;left:0;top:0;pointer-events:none;opacity:0;transition:transform .7s cubic-bezier(.16,1,.3,1),opacity .3s;filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))}
@@ -95,26 +81,24 @@ body.nopill #pill{display:none}
 </style></head>
 <body>
 <div id="stage"><div class="yc" id="yc"><div class="cam" id="cam">
-  <div class="hd" id="hd"><span class="logo">F</span><div><b>Founder Program (example)</b><br><small>Spring 2027 application</small></div><span class="mock">Example: made-up founder</span></div>
+  <div class="hd" id="hd"><span class="logo">Y</span><div><b>Y Combinator application (example)</b><br><small>Not the real site. Nothing is sent.</small></div><span class="mock">Example: made-up founder</span></div>
   <div class="wrap" id="wrap"></div>
 </div></div></div>
 <div id="tspot"></div><div id="tcur"><svg width="22" height="26" viewBox="0 0 22 26"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14 22.5 L10.7 15.1 L18 14.6 Z" fill="#17181a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="who">AIDE</span></div>
 <div id="tbar"><span class="say" id="tsay"></span><span class="n" id="tn"></span><button id="tnext">Next</button></div>
-<div id="pill"><b>Example</b><span id="pilltext">Founder Program application</span></div>
+<div id="pill"><b>Example</b><span id="pilltext">Y Combinator application</span></div>
 <script src="/demo/signals.js"></script>
 <script>
 (() => {
   const S = window.DemoSignals;
   const qs = new URLSearchParams(location.search);
-  const STEP = ["apply", "fill", "coach", "dash", "tour"].includes(qs.get("step")) ? qs.get("step") : "apply";
-  if (qs.get("pill") === "0") document.body.classList.add("nopill");
+  const STEP = ["apply", "fill", "dash", "tour"].includes(qs.get("step")) ? qs.get("step") : "apply";
+  if (qs.get("pill") === "0" || parent !== window) document.body.classList.add("nopill");
   if (qs.get("auto") === "0") document.body.classList.add("nobar");   // the step runner drives Next from outside (postMessage tour-next)
-  if (qs.get("reset") === "1" || ["apply", "fill", "coach"].includes(qs.get("step") || "apply")) { try { localStorage.removeItem("aide-demo-coach"); } catch (_) {} }
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const coachChoice = () => { try { return localStorage.getItem("aide-demo-coach") || ""; } catch (_) { return ""; } };
 
   // ---- how the outside (Aide's step runner, a test) hears what happens here
   const D = window.__demo = { step: STEP, events: [], progress: "", done: false, go: (s) => { location.search = "?step=" + s; } };
@@ -126,7 +110,7 @@ body.nopill #pill{display:none}
   }
   const say = (t) => { D.progress = t; $("#pilltext").textContent = t; };
 
-  let F = S.facts(null), ANS = {}, ST = { make: {}, idea: {} }, COACH = null, QS = [];
+  let F = S.facts(null), ANS = {}, ST = { make: {}, idea: {} }, QS = [];
   async function load() {
     let state = null;
     try { const r = await fetch("/api/fundraising/state", { cache: "no-store" }); if (r.ok) state = await r.json(); } catch (_) {}
@@ -134,31 +118,31 @@ body.nopill #pill{display:none}
     D.fromApi = F.live > 0;
     ANS.make = S.makeAnswer(F);
     ANS.idea = S.ideaAnswer();
-    COACH = S.coachAnswer(F);
-    D.coachText = COACH.text;
     D.profileText = F.text;
   }
 
-  // ---- the ten questions (the wording follows a typical accelerator form)
+  // ---- the questions (the wording follows a typical accelerator form). t: how the box is drawn (a list, a choice, a file)
   function questions() {
     return [
       { id: "q1", sec: "Company", row: 1, l: "Company name", v: F.name },
       { id: "q2", row: 1, l: "Describe what your company does in 50 characters or less", v: F.desc },
       { id: "q3", row: 1, l: "Company URL", v: F.rows.url },
-      { id: "q4", l: "What is your company going to make?", ta: 1, ans: "make" },
-      { id: "q5", sec: "Progress", row: 2, l: "How far along are you?", v: F.rows.progress },
+      { id: "q5", row: 2, l: "Which country are you based in?", v: "Portugal", t: "drop" },
       { id: "q6", row: 2, l: "How many active users or customers do you have?", v: F.users },
-      { id: "q7", row: 2, l: "Do you have revenue?", v: F.revenue },
-      { id: "q8", sec: "Idea", l: "Why did you pick this idea to work on?", ta: 1, ans: "idea", pre: 1, you: 1 },
+      { id: "q7", row: 2, l: "Do you have revenue?", v: "Yes", t: "radio" },
+      { id: "q10", sec: "Files", row: 3, l: "Demo video", v: "kilnbook-demo.mp4", t: "file" },
+      { id: "q11", row: 3, l: "Pitch deck", v: "kilnbook-deck.pdf", t: "file" },
+      { id: "q4", sec: "Written answers", l: "What is your company going to make?", ta: 1, ans: "make" },
+      { id: "q8", l: "Why did you pick this idea to work on?", ta: 1, ans: "idea" },
       { id: "q9", l: "Who are your competitors?", ta: 1, v: F.rows.competitors },
-      { id: "q10", sec: "Founder video", l: "Please record a one minute video introducing the founder(s).", v: "", empty: 1 },
     ];
   }
-  const useCoach = () => coachChoice() === "use" && !["apply", "fill"].includes(STEP);
-  const badge = (q) => q.empty ? ["Only you can record it", "empty"] : q.you ? (useCoach() && STEP !== "apply" && STEP !== "fill" ? ["Coach's version", "coach"] : ["Yours", "you"]) : ["From your profile", ""];
+  const typed = (q, on) => q.t === "drop" ? `<span class="dd">${on ? esc(q.v) : "Choose one"}<i>&#9662;</i></span>`
+    : q.t === "radio" ? ["Yes", "No"].map((o) => `<span class="rd${on && o === q.v ? " on" : ""}"><i></i>${o}</span>`).join("")
+    : `<span class="fl"><b>Choose file</b>${on ? esc(q.v) : "No file chosen"}</span>`;
   function valueOf(q) {
-    if (q.ans === "idea" && useCoach()) return esc(COACH.text);
     if (q.ans) return answerHTML(q.ans);
+    if (q.t) return typed(q, true);
     return esc(q.v || "");
   }
   // an answer with its signals underlined (in the tour) or plain
@@ -174,10 +158,8 @@ body.nopill #pill{display:none}
     }).join("");
   }
   function qHTML(q) {
-    const [btxt, bcls] = badge(q), on = q.pre || false, showTag = q.pre && STEP !== "apply" && STEP !== "fill";
-    const v = on ? valueOf(q) : "";
-    return `<div class="q${tourCheck(q) ? " chk" : ""}" id="${q.id}"><div class="lb"><span>${q.l}</span><span class="tg ${bcls}${showTag ? " show" : ""}">${btxt}</span></div>
-      <div class="in${q.ta ? " ta" : ""}${v ? " fill" : ""}">${v}</div>${q.you ? '<div class="note" id="youNote">Yours means you wrote this one.</div>' : ""}</div>`;
+    return `<div class="q${tourCheck(q) ? " chk" : ""}" id="${q.id}"><div class="lb"><span>${q.l}</span></div>
+      <div class="in${q.ta ? " ta" : ""}${q.t ? " t-" + q.t : ""}">${q.t ? typed(q, false) : ""}</div></div>`;
   }
   const tourCheck = (q) => STEP === "tour" && !!q.ans;
   function build() {
@@ -185,7 +167,7 @@ body.nopill #pill{display:none}
     let h = "", row = null;
     QS.forEach((q) => {
       if (q.sec) { if (row) h += "</div>"; row = null; h += `<h6>${q.sec}</h6>`; }
-      if (q.row && row !== q.row) { if (row) h += "</div>"; h += '<div class="row3">'; row = q.row; }
+      if (q.row && row !== q.row) { if (row) h += "</div>"; h += `<div class="row3${q.row === 3 ? " two" : ""}">`; row = q.row; }
       else if (!q.row && row) { h += "</div>"; row = null; }
       h += qHTML(q);
     });
@@ -212,7 +194,7 @@ body.nopill #pill{display:none}
     if (opt.now) { void cam.offsetWidth; cam.classList.remove("still"); }
     D.scale = Number(k.toFixed(3));
   }
-  // the whole form on one screen, as big as fits (badges stay readable)
+  // the whole form on one screen, as big as fits
   const fit = (now) => zoomTo(["#hd", "#wrap"], { max: 1.6, pad: 14, now: now ? 1 : 0, below: STEP === "tour" && !document.body.classList.contains("nobar") && qs.get("tour") !== "0" ? 96 : 30 });
   function solo(id, extra, max) {
     const q = $("#" + id); q.classList.add("keep");
@@ -220,10 +202,10 @@ body.nopill #pill{display:none}
     setTimeout(() => { $("#yc").classList.add("solo"); zoomTo([q].concat(extra || []), { max: max || 1.7 }); }, 300);
   }
 
-  // ---- step: fill (from the profile, one question at a time)
+  // ---- step: fill (from the project's memory, one question at a time)
   async function fill() {
     zoomTo(["#hd", "#q4"], { max: 1.3, now: 1, top: 24 });
-    await sleep(500);
+    await sleep(200);
     const total = QS.length;
     for (let k = 0; k < total; k++) {
       const q = QS[k], el = $("#" + q.id);
@@ -231,52 +213,22 @@ body.nopill #pill{display:none}
       el.classList.add("now");
       zoomTo(el.closest(".row3") || el, { max: 1.55, pad: 40 });
       const inp = $(".in", el);
-      if (!q.pre && !q.empty) { inp.innerHTML = valueOf(q); inp.classList.add("fill"); }
-      $(".tg", el).classList.add("show");
-      if (q.you) $("#youNote").classList.add("show");
+      inp.innerHTML = valueOf(q); inp.classList.add("fill");
       say(`Filling ${k + 1} of ${total}`);
       emit("fill-progress", { n: k + 1, total });
-      await sleep(q.you ? 1500 : 640);
+      await sleep(300);
     }
     $$(".q").forEach((x) => x.classList.remove("now"));
-    $("#youNote").classList.remove("show");
     fit();
-    say("Filled from your profile. Your own answer and the video are not touched.");
+    say("Filled from the project's memory. Nothing is sent.");
     D.done = true;
-    emit("fill-done", { filled: total - 2, yours: 1, empty: 1 });
-  }
-
-  // ---- step: coach
-  function coach() {
-    const q = $("#q8");
-    q.classList.add("weak");
-    const box = document.createElement("div");
-    box.className = "coach show"; box.id = "coach";
-    box.innerHTML = `<div class="h"><span class="hat"></span>Startup Coach<span class="s">Uses only your profile</span></div>
-      <div class="ex" id="coachText">${esc(COACH.text)}</div>
-      <div class="src">From your profile: ${COACH.from.map(([n]) => `<b>${n}</b>`).join(" · ")}</div>
-      <div class="btns"><button class="cbtn p" id="useIt">Use it</button><button class="cbtn" id="keepMine">Keep mine</button></div><div class="done" id="coachDone"></div>`;
-    q.appendChild(box);
-    const chosen = coachChoice();
-    const mark = (c) => {
-      $("#useIt").disabled = $("#keepMine").disabled = true;
-      $("#coachDone").textContent = c === "use" ? "Using the Coach's version." : "Keeping yours.";
-      q.classList.remove("weak");
-      if (c === "use") { const inp = $(".in", q); inp.innerHTML = esc(COACH.text); const t = $(".tg", q); t.textContent = "Coach's version"; t.className = "tg coach show"; }
-    };
-    const choose = (c) => { try { localStorage.setItem("aide-demo-coach", c); } catch (_) {} D.choice = c; mark(c); emit("coach-chosen", { choice: c }); };
-    $("#useIt").onclick = () => choose("use");
-    $("#keepMine").onclick = () => choose("keep");
-    if (chosen) mark(chosen);
-    solo("q8", [box], 1.5);
-    say("The Coach checks the Idea answer");
-    emit("coach-shown", {});
+    emit("fill-done", { filled: total });
   }
 
   // ---- the signal bars, the pop-up, Fix / Ignore / Fix all (the tour step)
   let OPEN = null;
   function barHTML(key) {
-    const n = key === "idea" && useCoach() ? 0 : S.left(ANS[key], ST[key]);   // the Coach's version has nothing to mark
+    const n = S.left(ANS[key], ST[key]);
     return `<div class="b"><span class="orb"></span><span class="bt new${n ? "" : " zero"}">AI signals <i>${n}</i></span>${n ? `<span class="bt fix" data-fixall="${key}">Fix all</span>` : ""}</div>`;
   }
   function popHTML(key, id) {
@@ -285,9 +237,8 @@ body.nopill #pill{display:none}
   }
   function paint(key) {
     const q = $("#" + (key === "make" ? "q4" : "q8"));
-    if (key === "idea" && useCoach()) { /* the Coach's version has no signals to mark */ }
     const inp = $(".in", q);
-    inp.innerHTML = key === "idea" && useCoach() ? esc(COACH.text) : answerHTML(key);
+    inp.innerHTML = answerHTML(key);
     if (STEP !== "tour") return;
     const bar = $(".ebar", q); bar.innerHTML = barHTML(key);
     const pop = $(".pop", q);
@@ -299,7 +250,6 @@ body.nopill #pill{display:none}
       const bar = document.createElement("div"); bar.className = "ebar"; q.appendChild(bar);
       const pop = document.createElement("div"); pop.className = "pop"; q.appendChild(pop);
       const zone = document.createElement("div"); zone.className = "zone"; q.appendChild(zone);
-      const t = $(".tg", q); t.classList.add("show");
       $(".in", q).classList.add("fill");
       paint(key);
     }
@@ -376,20 +326,19 @@ body.nopill #pill{display:none}
     await load();
     build();
     $("#cam").classList.add("still");
-    if (STEP === "apply") { fit(true); say("Founder Program application: empty"); D.done = true; emit("ready", {}); }
+    if (STEP === "apply") { fit(true); say("Y Combinator application: empty"); D.done = true; emit("ready", {}); }
     else if (STEP === "fill") { await fill(); }
     else {
       // the form as it is after the fill
-      $$(".q").forEach((el, k) => { const q = QS[k]; if (!q.pre && !q.empty) { const inp = $(".in", el); inp.innerHTML = valueOf(q); inp.classList.add("fill"); } $(".tg", el).classList.add("show"); });
-      if (STEP === "coach") coach();
-      else if (STEP === "dash") {
+      $$(".q").forEach((el, k) => { const inp = $(".in", el); inp.innerHTML = valueOf(QS[k]); inp.classList.add("fill"); });
+      if (STEP === "dash") {
         solo("q4", [], 1.7);
         setTimeout(() => { const d = $("#dash"); if (d) d.classList.add("ring"); $(".in", $("#q4")).classList.add("focus"); }, 450);
         say("A long dash in the answer I wrote"); D.done = true; emit("dash-shown", {});
       } else if (STEP === "tour") tourSetup();
     }
     setTimeout(() => $("#cam").classList.remove("still"), 60);
-    addEventListener("resize", () => { if (D.done && STEP !== "dash" && STEP !== "coach") fit(true); });
+    addEventListener("resize", () => { if (D.done && STEP !== "dash") fit(true); });
   })();
 })();
 </script></body></html>

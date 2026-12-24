@@ -1,27 +1,90 @@
 {
- "_note": "The first run's four steps, one place for the words (read by cc/firstrun.py, cc/welcome.html and src/first-run-card.ts). say = Aide's line (card and voice). under = the one line under it. Plain short English only.",
+ "_note": "The first run's eight steps: the one place for the words (cc/firstrun.py, cc/welcome.html, src/first-run-card.ts, src/first-run-talk.ts). say = Aide's first line; views = the lines that follow inside the step, by view id. [your name] is replaced by the name the user said. Words are the approved design's; do not reword here without the user.",
  "steps": [
   {
    "id": "voice",
-   "name": "Your voice",
-   "say": "Hi, I'm Aide. You talk, I do the work. First, I need to hear you."
+   "name": "Voice",
+   "say": "Welcome on board. I'm here to support you.",
+   "views": {
+    "mic": "First, I'd like to hear your voice.",
+    "speech": "One more, so I can turn your voice into words.",
+    "micno": "That's fine. You can allow it later in System Settings. Until then, you can type to me."
+   }
+  },
+  {
+   "id": "name",
+   "name": "Name",
+   "say": "What should I call you? Hold the Command key, just right of the space bar, and tell me your name.",
+   "views": {
+    "hi": "Hi [your name], I heard you well. I'll remember your name."
+   }
   },
   {
    "id": "see",
-   "name": "Your screen",
-   "say": "Next, let me see your screen, so I can help with what's in front of you.",
-   "under": "Screen Recording lets me see the screen. Accessibility lets me click and type for you."
+   "name": "Screen",
+   "say": "I'd like to see what you see, so we can look at things together. Your Mac has two switches for that. I'm opening the page now.",
+   "views": {
+    "ax": "Turn on the switch next to Aide. Your Mac may ask for Touch ID.",
+    "scr": "Got it. One more, the same way. Then click Quit and Reopen, and I'll be right back.",
+    "fish": "I'm back. What do you see? Hold the right Command key and tell me.",
+    "sodo": "So do I. A black ink fish, swimming in loops. I see what you see, at the moment you press the key."
+   }
   },
   {
-   "id": "key",
-   "name": "The talk key",
-   "say": "Hold the right Command key and talk. Let go to send."
+   "id": "project",
+   "name": "Program Apply",
+   "say": "This is Program Apply, a project that comes with me. It helps solo builders apply to accelerator programs.",
+   "views": {
+    "memory": "This is its memory: the company, the numbers, the story. This one is a made-up example. Your answers come from here.",
+    "skills": "And these are its skills. You start one by saying it. Let's try this one: Let's apply this."
+   },
+   "example": true
+  },
+  {
+   "id": "apply",
+   "name": "YC application",
+   "say": "This is an example of the Y Combinator application. Nothing gets sent. Hold the right Command key and say: Let's apply this.",
+   "views": {
+    "fill": "The Applier is filling it in, in my own browser, from the project's memory.",
+    "filled": "The quick parts are done. Now the part that decides most: your written answers."
+   },
+   "example": true,
+   "hear": "Let's apply this."
+  },
+  {
+   "id": "change",
+   "name": "Your change",
+   "say": "This answer sounds like AI. The long dash is one sign. You can change how I work. Hold the key and say: Add a feature to remove the AI signals.",
+   "views": {
+    "two": "One request, two jobs. A Coder builds it. A Designer makes it easy to see. I'm starting both now."
+   },
+   "example": true,
+   "hear": "Add a feature to remove the AI signals."
+  },
+  {
+   "id": "build",
+   "name": "Coder and Designer",
+   "say": "Each one has its own card, here and on the board. Both show the same work.",
+   "views": {
+    "ask": "The Designer is asking: how should I mark an AI signal in your answer? Color the words, or underline them?",
+    "chose": "Underline, so it stays easy to read. I told the Designer.",
+    "both": "Both are done. Now it waits for you."
+   },
+   "example": true
   },
   {
    "id": "yours",
-   "name": "Your first request",
-   "say": "You're set. Try me on your own work: hold the right Command key and say what you need.",
-   "under": "For example: 'Fix the bug in my sign-up page.'"
+   "name": "Review, then yours",
+   "say": "It's ready. Click Tour, and I'll show you.",
+   "views": {
+    "t1": "The Coder finds AI signals. There are three in this answer.",
+    "t2": "The Designer marked each one, the way you chose.",
+    "t3": "Press Fix or Ignore.",
+    "t4": "Or fix them all at once. Press Fix all.",
+    "gone": "Gone. You asked for it by voice, and two agents built it.",
+    "folders": "Now your own work. These are the projects you already have with Claude Code. Hold the key, name one, and tell me what to fix or add.",
+    "go": "I put a Coder on it. I also made a new role, a UX Researcher, to see how other apps do it, so people don't get stuck there. I'll call you when there's something to see."
+   }
   }
  ]
 }

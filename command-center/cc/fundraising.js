@@ -1,13 +1,17 @@
-// Fundraising (built-in example project): Programs, Shortlist, Application material. Drawn by SVC_RENDER.fundraising in app.html,
-// fed by GET /api/fundraising/state (cc/fundraising.py). Open at #svc=fundraising/programs, /shortlist, /material/profile or
-// /material/answers. Stable ids: #fr-side (buttons with data-view), #fr-pane, #fr-tab-profile, #fr-tab-answers.
+// Program Apply (built-in example project, id "fundraising"): Programs, Shortlist, Application material, Skills. Drawn by SVC_RENDER.fundraising in app.html,
+// fed by GET /api/fundraising/state (cc/fundraising.py). Open at #svc=fundraising/programs, /shortlist, /skills, /material/profile
+// or /material/answers. Stable ids: #fr-side (buttons with data-view), #fr-pane, #fr-tab-profile, #fr-tab-answers.
 // After each draw the page fires window event "fr-view" with detail {view, tab} (tab only for material).
 (() => {
   const TZ = "Europe/Paris";
   const FR = { tab: "profile", last: null };
   const STATUS = { shortlisted: "Shortlisted", preparing: "Preparing", submitted: "Submitted", waiting: "Waiting", rejected: "Rejected" };
   const FIT = { eligible: "Eligible", maybe: "Check fit" };
-  const VIEWS = [["programs", "Programs"], ["shortlist", "Shortlist"], ["material", "Application material"]];
+  const VIEWS = [["programs", "Programs"], ["shortlist", "Shortlist"], ["material", "Application material"], ["skills", "Skills"]];
+  // what the user can say, what happens, and the role that does it
+  const SKILLS = [["Let's apply this", "Fills the application from the project's memory. You check it and press Submit.", "Applier"],
+    ["Should I apply?", "Reads the program's rules and deadline, and says if you fit.", "Startup Coach"],
+    ["Draft this answer", "Writes one answer from your facts, within the length limit.", "Applier"]];
   const web = u => /^https?:\/\//.test(String(u || ""));
   const link = (u, text) => web(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(u)}">${esc(text)}</a>` : esc(text);
 
@@ -44,6 +48,10 @@
 .fr-qa .q{font-weight:600;font-size:12.5px;color:var(--ink-3)}
 .fr-qa .a{font-size:14px;margin:2px 0}
 .fr-qa .m{font-size:12px;color:var(--ink-4)}
+.fr-sk{padding:12px 14px;transition:background .4s}
+.fr-sk.hot{background:#fff3cf}
+.fr-sk b{font-size:15px;color:var(--ink-black,#17181a)}
+.fr-sk em{margin-left:auto;font-style:normal;color:var(--ink-4);font-size:12px;flex:none}
 .fr-foot{margin:10px 2px 0;font-size:12px;color:var(--ink-4)}
 </style>`);
 
@@ -91,13 +99,27 @@
       <button type="button" role="tab" id="fr-tab-answers" aria-selected="${FR.tab === "answers"}" class="${FR.tab === "answers" ? "on" : ""}" data-frtab="answers">Answers<i>${n}</i></button></div>${body}`;
   }
 
+  // first run (?embed=1): Aide's line reaches "Let's try this one" about 3.2 s after this page opens, and then the first row lights up
+  let hot = false, hotTimer = 0;
+  function light(view) {
+    if (view !== "skills") { clearTimeout(hotTimer); hotTimer = 0; hot = false; return; }
+    if (typeof EMBED === "undefined" || !EMBED || hot || hotTimer) return;
+    hotTimer = setTimeout(() => { hotTimer = 0; hot = true; document.querySelector("#fr-skill-0")?.classList.add("hot"); }, 3200);
+  }
+  function skills() {
+    return `<h2 class="fr-t">Skills</h2>
+      <div class="fr-rows" id="fr-skills">${SKILLS.map(([say, does, role], i) => `<div class="fr-row fr-sk${!i && hot ? " hot" : ""}" id="fr-skill-${i}"><div><b>\u201c${esc(say)}\u201d</b><br>${esc(does)}</div><em>${esc(role)}</em></div>`).join("")}</div>
+      <p class="fr-foot">Hold the right Command key and say one of these. The role on the right does it.</p>`;
+  }
+
   function draw(box, v, r) {
     FR.last = { box, v, r };
     const view = v.id;
     const title = { programs: "Programs", shortlist: "Shortlist" }[view];
     const inner = view === "programs" ? `<h2 class="fr-t">${title}${r.example ? ' <span class="fr-ex">example</span>' : ""}</h2>${programs(r)}`
-      : view === "shortlist" ? `<h2 class="fr-t">${title}${r.example ? ' <span class="fr-ex">example</span>' : ""}</h2>${shortlist(r)}` : material(r);
-    box.innerHTML = `<div class="fr"><nav id="fr-side" aria-label="Fundraising"><div class="fr-h">Fundraising</div>${VIEWS.map(([k, n]) =>
+      : view === "shortlist" ? `<h2 class="fr-t">${title}${r.example ? ' <span class="fr-ex">example</span>' : ""}</h2>${shortlist(r)}` : view === "skills" ? skills() : material(r);
+    light(view);
+    box.innerHTML = `<div class="fr"><nav id="fr-side" aria-label="Program Apply"><div class="fr-h">Program Apply</div>${VIEWS.map(([k, n]) =>
       `<button type="button" data-view="${k}" class="${k === view ? "on" : ""}">${n}</button>`).join("")}</nav><div id="fr-pane">${inner}</div></div>`;
     box.querySelectorAll("#fr-side [data-view]").forEach(b => b.onclick = () => svcGo("fundraising", b.dataset.view));
     box.querySelectorAll("[data-frtab]").forEach(b => b.onclick = () => { FR.tab = b.dataset.frtab; draw(box, v, r); svcHash(); });

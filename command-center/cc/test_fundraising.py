@@ -1,4 +1,4 @@
-"""python3 -m unittest cc.test_fundraising: the built-in Fundraising example (cc/fundraising.py, cc/fundraising.js).
+"""python3 -m unittest cc.test_fundraising: the built-in example project, Program Apply (cc/fundraising.py, cc/fundraising.js).
 
 Everything runs in a temporary home and a temporary data folder; the real ~/.aide is never read or written.
 The last test starts Command Center on FR_TEST_PORT (default 8961) with that home and reads the API over HTTP.
@@ -44,11 +44,12 @@ class SeedTest(unittest.TestCase):
             self.assertTrue(any(fact in v for v in labels.values()), fact)
         self.assertEqual(s["rules"], ["Never make things up. You press Submit."])
         self.assertGreaterEqual(len(s["answers"]), 2)
-        self.assertEqual([p["name"] for p in s["programs"]][0], "Founder Program (example)")
+        self.assertEqual([p["name"] for p in s["programs"]][0], "Y Combinator (example)")
         self.assertGreaterEqual(len(s["shortlist"]), 2)
         self.assertEqual([b["title"] for b in s["backlog"]], ["Remove AI signals from answers"])
         self.assertFalse(s["backlog"][0]["done"])
         self.assertTrue((self.home / "projects" / "fundraising" / "project.json").is_file())
+        self.assertEqual(json.loads((self.home / "projects" / "fundraising" / "project.json").read_text())["name"], "Program Apply")
 
     def test_seed_twice_changes_nothing(self):
         self.seed()
@@ -115,7 +116,8 @@ class ServerTest(unittest.TestCase):
             get = lambda path: urllib.request.urlopen(base + path, timeout=10).read().decode()
             svc = json.loads(get("/api/services"))
             fr = next(s for s in svc if s["id"] == "fundraising")
-            self.assertEqual([v["id"] for v in fr["views"]], ["programs", "shortlist", "material"])
+            self.assertEqual([v["id"] for v in fr["views"]], ["programs", "shortlist", "material", "skills"])
+            self.assertEqual(fr["name_en"], "Program Apply")
             st = json.loads(get("/api/fundraising/state"))
             self.assertEqual(set(["profile", "rules", "answers", "programs", "shortlist", "backlog"]) - set(st), set())
             self.assertEqual(st["backlog"][0]["title"], "Remove AI signals from answers")

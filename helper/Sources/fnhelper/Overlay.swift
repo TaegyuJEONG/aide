@@ -109,7 +109,15 @@ func closeHelp(_ r: RoleItem) -> String {
     r.state == "run" ? L.t("닫기: 이 일은 멈추고 안 해요", "Close: stop this work") : L.t("닫기: 이 일은 안 해요", "Close: not doing this")
 }
 
+extension View {
+    /// 자르는 상자만 자른다. 아주 큰 모양으로 "안 자르기"를 하면 그림이 옅게 달라졌다 (픽셀로 비교했다)
+    @ViewBuilder fileprivate func clipped<S: Shape>(to shape: S, if on: Bool) -> some View {
+        if on { clipShape(shape) } else { self }
+    }
+}
+
 /// 접힌 역할 상자 한 줄 (2026-12-07 사용자): 상태 · 역할 · 맡은 일 · 닫기. 줄을 누르면 다시 펼쳐진다.
+/// 상자의 속만 그린다: 바탕 · 테두리 · 그림자는 roleBox가 열린 상자와 같이 그린다 (여기에도 두면 두 겹이 된다)
 struct FoldedRoleRow: View {
     let r: RoleItem
     let open: () -> Void
@@ -145,9 +153,6 @@ struct FoldedRoleRow: View {
             WindowButton(symbol: "xmark", help: closeHelp(r)) { Overlay.shared.requestCloseRole(r.id) }
         }
         .padding(.leading, 12).padding(.trailing, 8).frame(width: 386, height: 30)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(silverFill))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(r.pack.isEmpty ? (r.unheard ? BoxEdge.unheard : .done).stroke : AnyShapeStyle(packColor(r.pack).opacity(r.unheard ? 0.9 : 0.5)), style: (r.unheard ? BoxEdge.unheard : .done).style).allowsHitTesting(false))
-        .shadow(color: ink.opacity(0.1), radius: 4, y: 1)
     }
 }
 
@@ -315,8 +320,8 @@ final class OverlayState: ObservableObject {
     @Published var continuing: ContinueMark?     // 이번 말이 이어 받을 에이드의 마지막 물음 (✕로 새로 시작)
     @Published var replyOpen = false             // 다 말한 대답을 펼침 (말하는 동안만 크고, 끝나면 두 줄로 줄어든다)
     @Published var heardOpen = false             // 접힌 내 말을 펼침 (내 말은 한 번 보여 준 뒤 한 줄로 접힌다)
-    @Published var thinkOpen = false            // 생각 중인 작은 상자를 펼침 (지금 하는 일 말고 지난 단계도)
     @Published var notice: String?        // 입력줄 위에 잠깐 보이는 안내 (예: 입력된 내용이 없어요)
+    @Published var why = ""                      // first run: one short reason under what Aide does now ("" hides it)
     @Published var activity: [ActivityItem] = [] // 이번 말에서 쓴 도구·기억
     @Published var expanded: Set<String> = []    // 펼친 활동 줄
     @Published var usageOpen = false             // Claude Code 사용량 칸을 폈다 (ClaudeUsage.swift)
@@ -324,7 +329,7 @@ final class OverlayState: ObservableObject {
     @Published var usageAt: Date?
     @Published var usageLoading = false
     @Published var historyAlways = false         // 설정 "히스토리 항상 보여주기" (기본 꺼짐: 도구 줄은 숨긴다)
-    @Published var historyOpen: Set<String> = [] // "히스토리"를 눌러 도구 줄을 연 상자 ("main" 또는 역할 상자 id)
+    @Published var historyOpen: Set<String> = [] // role cards whose tool lines were opened with "History" (role card ids)
     @Published var textOpen: Set<String> = []    // "펼치기"로 긴 글을 연 곳 (역할 상자 id, "resume")
     @Published var activityHidden = false        // ✕로 이번 말 동안 숨김
     @Published var flashGone: Set<String> = []
@@ -535,6 +540,7 @@ struct ListDrawer: View {
         .padding(12)
         .frame(width: boxWidth, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(silverFill).overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(BoxEdge.plain.stroke, style: BoxEdge.plain.style)))
+        .cardProbe("list")
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: list.selected)
     }
 }
@@ -710,11 +716,22 @@ struct OverlayView: View {
     private var tools: [WorkStep] {
         s.steps // 도구 한 번 한 번은 모자 오른쪽 위로 지나가고, 기억은 메모 상자에 쌓인다
     }
-    // 도구 줄은 "히스토리"를 눌렀거나 항상 보여주기일 때만 (2026-12-07). 꼭 보여야 하는 것은 숨기지 않는다:
-    // 대답을 기다리는 목록(hold: 녹화한 스킬 저장할까요?)과, 일이 실패한 채 멈춘 줄(막힘).
-    private var mainHistory: Bool { s.historyAlways || s.historyOpen.contains("main") }
-    private var showSteps: Bool { !tools.isEmpty && (mainHistory || s.hold || (!busy && tools.last?.state == "fail")) }
-    private var showActions: Bool { !actions.isEmpty && (mainHistory || (!busy && actions.last?.state == "fail")) }
+    // Aide's card looks as it did with the History button closed. The button is gone;
+    // a small arrow (ExpandButton) opens the memory used, the number of steps and each tool line. Without it, tool lines show only
+    // with "always show history", or when the work stopped failed, and a list waiting for an answer (hold) is never hidden.
+    private var stepsOpen: Bool { s.expanded.contains("__all_actions") }
+    private var hasHistory: Bool { !actions.isEmpty || !memories.isEmpty }
+    private var showSteps: Bool { !tools.isEmpty && (stepsOpen || s.historyAlways || s.hold || (!busy && tools.last?.state == "fail")) }
+    private var showActions: Bool { (stepsOpen && hasHistory) || (!actions.isEmpty && (s.historyAlways || (!busy && actions.last?.state == "fail"))) }
+    private var canExpand: Bool { (hasHistory || !tools.isEmpty) && !(s.historyAlways && !actions.isEmpty) }
+    private var historyBox: some View {
+        ActionChips(s: s, items: actions, memories: memories)
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(0.035)))
+    }
+    // the memory box under Aide's card steps aside while the same lines are open inside the card
+    private var showMemoryBox: Bool { showAide && !memories.isEmpty && !s.activityHidden && !(stepsOpen && !resumingOnly && !slim) }
 
     // 에이드 상자: 보낸 뒤(생각·말·일하는 중)이거나 대답이 남아 있을 때. 다시 듣기 시작하면 접힌다.
     private var showAide: Bool { s.mode != "listening" && (busy || !s.reply.isEmpty || s.saidLog.pin != nil || s.usageOpen || !tools.isEmpty || !actions.isEmpty || !s.offers.isEmpty || s.inbox != nil || s.resume != nil) }
@@ -733,11 +750,13 @@ struct OverlayView: View {
     private var actions: [ActivityItem] { s.activity.filter { $0.kind != "memory" } }
 
     /// tint: 프로젝트 색 테두리 (역할 상자). 굵기 · 끊긴 선은 edge 그대로다.
-    private func panel<C: View>(_ edge: BoxEdge = .plain, tint: Color? = nil, @ViewBuilder _ c: () -> C) -> some View {
+    private func panel<C: View>(_ edge: BoxEdge = .plain, tint: Color? = nil, probe: String, clips: Bool = false, @ViewBuilder _ c: () -> C) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return c().padding(12)
             .frame(width: boxWidth, alignment: .leading)
+            .clipped(to: shape, if: clips) // 줄어드는 동안 나가는 글이 상자 밖(아래 카드 위)에 그려지지 않게
             .background(shape.fill(silverFill))
+            .cardProbe(probe)
             .overlay(shape.strokeBorder(tint.map { AnyShapeStyle($0) } ?? edge.stroke, style: edge.style).allowsHitTesting(false))
             .shadow(color: ink.opacity(0.18), radius: 12, y: 5)
     }
@@ -775,7 +794,7 @@ struct OverlayView: View {
     }
 
     private var mine: some View {
-        panel(listening ? .ask : .plain) {
+        panel(listening ? .ask : .plain, probe: "mine") {
             // 입력줄은 늘 맨 위 같은 자리. 내가 한 말은 그 아래에 붙는다 (상자는 아래로만 자란다)
             VStack(alignment: .trailing, spacing: 8) {
                 // 입력창 하나: 글 칸 오른쪽 안에 보내기, 맨 오른쪽에 녹음 (Claude Code의 입력창과 같은 순서). 버튼은 세로 가운데.
@@ -842,54 +861,41 @@ struct OverlayView: View {
                 }
             }
         }
-        .animation(ease, value: s.heard)
     }
 
     // 에이드 상자: 테두리 = 지금 팩의 색 (그 팩 안에서 일한다), 팩 이름은 윗변에 붙은 탭
     /// 역할에게 맡긴 뒤의 Aide: 한 줄로 접힌다 (누구에게 맡겼는지, 몇 개 끝났는지). Aide가 직접 말할 때만 크게 펴진다.
     private var slim: Bool { !s.roles.isEmpty && s.offers.isEmpty && s.inbox == nil && s.resume == nil && (s.reply.isEmpty || s.sayBy != nil) && s.saidLog.pin == nil }
     // 생각 중은 세 낱말이라 작은 상자 (2026-12-04, 이유: 생각 중에는 큰 상자가 필요 없다). 지금 하는 일 한 줄, 펼치면 지난 단계도
-    private var thinkingSmall: Bool { busy && s.saidLog.pin == nil && s.mode != "speaking" && s.reply.isEmpty && !s.thinkOpen && s.offers.isEmpty && s.inbox == nil && s.resume == nil }
+    private var thinkingSmall: Bool { busy && s.saidLog.pin == nil && s.mode != "speaking" && s.reply.isEmpty && s.offers.isEmpty && s.inbox == nil && s.resume == nil }
     private var toolRunning: Bool { actions.contains { $0.state == "run" } }
     // 끊긴 일을 이어 맡기는 동안 (2026-12-08, 이유: 멈췄는지 부르는 중인지 알 수 없다): 말도 물을 것도 없으면 작은 상자에
     // 일하는 중의 원(번짐이 빨라진다, 돌지 않는다)과 "이어 하는 중 · 작업". 말하거나 다른 것이 있으면 큰 상자 안의 같은 줄(ResumeBar)
     private var resumingOnly: Bool {
         guard let r = s.resume, !r.going.isEmpty, r.items.isEmpty, s.saidLog.pin == nil else { return false }
-        return s.mode != "listening" && s.mode != "speaking" && s.reply.isEmpty && s.offers.isEmpty && s.inbox == nil && !s.thinkOpen
+        return s.mode != "listening" && s.mode != "speaking" && s.reply.isEmpty && s.offers.isEmpty && s.inbox == nil
     }
     private var aideResuming: some View {
-        panel(.aide) {
-            HStack(alignment: .center, spacing: 8) {
-                EnsoView(mode: "working", size: 30)
-                ResumingLines(going: s.resume?.going ?? [])
-                CloseButton()
-            }
+        HStack(alignment: .center, spacing: 8) {
+            EnsoView(mode: "working", size: 30)
+            ResumingLines(going: s.resume?.going ?? [])
+            CloseButton()
         }
     }
     private var aideThinking: some View {
-        panel(.aide) {
             VStack(alignment: .leading, spacing: 6) {
                 if let sc = s.shortcut { ShortcutRow(mark: sc) }
                 HStack(spacing: 8) {
                     EnsoView(mode: s.mode, level: s.level, size: 30, typing: s.writing && !s.draft.isEmpty)
                     ThinkingDots(label: actions.isEmpty ? tools.last?.text : nil).frame(maxWidth: .infinity, alignment: .leading)
-                    if (!actions.isEmpty || !tools.isEmpty) && !s.historyAlways {
-                        HistoryButton(s: s, key: "main", also: { s.thinkOpen = true }) // 누르면 큰 상자로 펴지며 도구 줄이 보인다
-                    } else if !actions.isEmpty || !tools.isEmpty {
-                        Button(action: { withAnimation(smooth) { s.thinkOpen = true }; Overlay.shared.relayout() }) {
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundColor(ink.opacity(0.45))
-                                .frame(width: 20, height: 20).background(Circle().fill(ink.opacity(0.06)))
-                        }.buttonStyle(.plain).help(L.t("지금까지 한 단계 보기", "Show the steps so far"))
-                    }
+                    if canExpand || (s.historyAlways && !actions.isEmpty) { ExpandButton(s: s) }
                     Button(action: { Overlay.shared.requestStop() }) {
                         StopDot()
                     }.buttonStyle(.plain).help(L.t("멈추기 (말과 지금 하던 일. 역할은 제 상자에서)", "Stop (speech and the current turn; roles stop in their own box)"))
                 }
-                NowChip(items: actions, s: s)
+                if stepsOpen && !tools.isEmpty { ToolsView(steps: tools) }
+                if stepsOpen && hasHistory { historyBox } else { NowChip(items: actions, s: s) }
             }
-        }
-        .overlay(alignment: .topTrailing) { saidArrows(live: "").offset(x: -18, y: -9) }
-        .animation(smooth, value: actions)
     }
     private var aideSlim: some View {
         let n = s.roles.count, done = s.roles.filter { $0.state != "run" }.count
@@ -904,8 +910,7 @@ struct OverlayView: View {
             : (n > 1 ? L.t("맡긴 일 \(n)개 모두 끝남", "All \(n) handed-off jobs done") : L.t("맡긴 일 끝남", "Handed-off job done"))
         let asking = waitingNames.joined(separator: ", ")
         let line = asking.isEmpty ? handed : L.t("답 기다림: \(asking)", "Waiting for you: \(asking)") + (running > 0 ? L.t(" · \(running)개 일하는 중", " · \(running) working") : "")
-        return panel(.aide) {
-          VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 EnsoView(mode: s.mode, level: s.level, size: 30, typing: s.writing && !s.draft.isEmpty)
                 VStack(alignment: .leading, spacing: 1) {
@@ -928,11 +933,7 @@ struct OverlayView: View {
             // 메인이 생각하거나 도구를 쓰는 동안: 맡긴 뒤의 작은 상자에도 지금 하는 일 칩
             if thinking || toolRunning { NowChip(items: actions, s: s) }
             if s.usageOpen { UsagePanel(s: s) }
-          }
         }
-        .overlay(alignment: .topTrailing) { saidArrows(live: "").offset(x: -18, y: -9) }
-        .animation(smooth, value: actions)
-        .animation(smooth, value: done)
     }
 
     /// 역할 상자 오른쪽 위의 창 단추 둘: 한 줄로 접기(–)와 닫기(✕) (2026-12-07, 이유: 접는 조작이 어색하다, 브라우저처럼 오른쪽에
@@ -958,15 +959,12 @@ struct OverlayView: View {
     /// 일하는 중인 역할: 맡긴 뒤의 Aide 상자처럼 한 줄로 작게 (2026-12-03, 이유: 작업 중일 때는 메인 에이드 상자처럼 작게).
     /// 작은 모자 원 · 역할 이름과 맡은 일 · 지금 쓰는 도구 한 줄 · 멈추기 · 숨기기. 말이 생기거나 끝나면 큰 상자로 펴진다.
     private func roleSlim(_ r: RoleItem) -> some View {
-        // 프로젝트 없는 생각 상자("PM at Aide")는 에이드 자신이다: 상태와 상관없이 에이드 상자의 은색 테두리, 듣는 중에만 굵게
-        let edge: BoxEdge = r.isSelf ? (r.listening ? .aideLive : .aide) : r.listening ? .live : r.state == "ask" ? .ask : r.state == "fail" ? .fail : r.state == "run" ? .run : r.unheard ? .unheard : .done
         // 2026-12-05, 이유: 역할이 일하는 동안 무엇을 하는지 눈에 안 들어온다 (아이콘 없는 회색 한 줄). Aide 상자처럼 아래에
         // 아이콘 달린 도구 칩(ActionChips: 지금 도구 한 줄 + 개수, 누르면 지나온 도구 전부)을 둔다.
         // 2026-12-06, 이유: 지금 하는 일이 가장 중요. 예전에는 원 · 역할 칩 · 맡은 일 · 모델 · 접기 · 멈춤 · 숨기기가
         // 한 줄에 있어서 맡은 일이 일곱 글자("재시작 때 멈춘…")에서 잘렸다. 그래서 이름표(프로젝트 · 역할 · 모델)는 윗변에 걸친 탭으로
         // 올리고, 상자 안은 맡은 일(두 줄까지) + 그 오른쪽의 상태 버튼(멈추기 · 끝남 체크 · 멈춤) 하나, 그 아래 지금 쓰는 도구만 둔다.
-        return panel(edge, tint: r.pack.isEmpty ? nil : packColor(r.pack).opacity(edge == .done ? 0.55 : 0.9)) {
-            VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 7) {
                 // 답을 받아 같은 역할이 이어서 한다: 무엇이라고 답했는지 위에 작게 (2026-12-07, 답하면 상자가 반응)
                 if r.state == "run" && !r.answer.isEmpty {
                     Text(r.answeredLine).font(.system(size: 10.5, weight: .semibold)).foregroundColor(ink.opacity(0.5))
@@ -1022,35 +1020,41 @@ struct OverlayView: View {
                 }
             }
             .padding(.top, 5) // 윗변 탭의 아랫단이 모자를 가리지 않게
-            .animation(smooth, value: r.steps.isEmpty)
-            .animation(smooth, value: r.state)
-        }
+    }
+
+    /// 열린 역할 상자의 윗변에 걸친 것: 프로젝트 탭 · 모델 · 히스토리 · 접기 · 닫기
+    private func roleTabs<V: View>(_ card: V, _ r: RoleItem, open: Bool) -> some View {
+        card
         // 윗변 왼쪽: 프로젝트 탭 (2026-12-06, 이유: 색만으로는 어느 프로젝트인지 헷갈린다) 바로 오른쪽에 역할 · 모델.
         // 모자는 역할, 탭은 프로젝트. 상자 사이 틈(18)에 걸친다. 숨기기는 오른쪽 위 꼭짓점에 작게.
         .overlay(alignment: .topLeading) {
-            HStack(spacing: 5) {
-                TagStrip(pack: r.shownPack, role: r.shownRole)
+            if open {
+                HStack(spacing: 5) {
+                    TagStrip(pack: r.shownPack, role: r.shownRole)
+                }
+                .offset(x: 14, y: -12).allowsHitTesting(false)
             }
-            .offset(x: 14, y: -12).allowsHitTesting(false)
         }
         // 모델: 오른쪽 위 구석에 작은 회색 글자 (접기·닫기 단추 왼쪽). 2026-12-06 사용자
         // 그 오른쪽에 "히스토리": 볼 도구 줄이 있고 지금 그 자리가 도구 줄인 상자에만 (물음 · 답 · 멈춤 상자에는 없다). 2026-12-07
         .overlay(alignment: .topTrailing) {
-            HStack(spacing: 4) {
-                if !r.model.isEmpty {
-                    Text(r.model).font(.system(size: 9.5, weight: .medium)).foregroundColor(ink.opacity(0.5))
-                        .padding(.horizontal, 6).frame(height: 16)
-                        .background(Capsule().fill(paper))
-                        .overlay(Capsule().stroke(ink.opacity(0.12), lineWidth: 0.6))
-                        .allowsHitTesting(false)
+            if open {
+                HStack(spacing: 4) {
+                    if !r.model.isEmpty {
+                        Text(r.model).font(.system(size: 9.5, weight: .medium)).foregroundColor(ink.opacity(0.5))
+                            .padding(.horizontal, 6).frame(height: 16)
+                            .background(Capsule().fill(paper))
+                            .overlay(Capsule().stroke(ink.opacity(0.12), lineWidth: 0.6))
+                            .allowsHitTesting(false)
+                    }
+                    if !s.historyAlways && !r.steps.isEmpty && r.state != "ask" && r.state != "fail" && !(r.state == "done" && !r.answer.isEmpty) {
+                        HistoryButton(s: s, key: r.id)
+                    }
                 }
-                if !s.historyAlways && !r.steps.isEmpty && r.state != "ask" && r.state != "fail" && !(r.state == "done" && !r.answer.isEmpty) {
-                    HistoryButton(s: s, key: r.id)
-                }
+                .offset(x: -44, y: -9)
             }
-            .offset(x: -44, y: -9)
         }
-        .overlay(alignment: .topTrailing) { windowButtons(r).offset(x: 4, y: -9) }
+        .overlay(alignment: .topTrailing) { if open { windowButtons(r).offset(x: 4, y: -9) } }
     }
 
     /// 역할 상자의 상태 자리 (맡은 일 오른쪽, 늘 같은 자리): 일하는 중 = 멈추기(네모), 답 기다림 = 채운 물음표, 멈춤 = 채운 팔각 ✕,
@@ -1156,6 +1160,7 @@ struct OverlayView: View {
             .foregroundColor(ink.opacity(0.65))
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Capsule().fill(paper))
+            .cardProbe("parked")
             .overlay(Capsule().stroke(ink.opacity(0.12), lineWidth: 0.6))
             .shadow(color: ink.opacity(0.12), radius: 6, y: 2)
         }.buttonStyle(.plain).help(L.t("답 없이 30분이 지난 물음. 커맨드 센터의 확인 필요에서 답할 수 있어요", "Questions with no answer for 30 minutes: answer them in Command Center"))
@@ -1163,15 +1168,37 @@ struct OverlayView: View {
 
     /// 역할 상자: 늘 작게 (2026-12-05, 이유: 역할 상자는 누가 일하는지, 지금 쓰는 도구, 멈춤 버튼만). 역할의 말은 Aide가 받아서
     /// Aide 상자에서 한다 (cc/main.ts: 역할 보고는 메인에게 먼저 간다). 물음으로 끝나면 이 상자에 답 버튼 (2026-12-07).
-    @ViewBuilder private func roleBox(_ r: RoleItem) -> some View {
-        if unfolded(r) {
-            roleSlim(r)
-        } else {
-            FoldedRoleRow(r: r) {
-                withAnimation(slide) { _ = s.userOpen.insert(r.id); s.minimized[r.id] = nil }
-                Overlay.shared.relayout()
+    // 접힌 줄과 열린 상자도 같은 상자다 (바탕 · 테두리가 하나): 접고 펼 때 테두리가 아래 카드와 같이 자라고 줄어든다
+    private func roleBox(_ r: RoleItem) -> some View {
+        let open = unfolded(r)
+        // 프로젝트 없는 생각 상자("PM at Aide")는 에이드 자신이다: 상태와 상관없이 에이드 상자의 은색 테두리, 듣는 중에만 굵게
+        let edge: BoxEdge = r.isSelf ? (r.listening ? .aideLive : .aide) : r.listening ? .live : r.state == "ask" ? .ask : r.state == "fail" ? .fail : r.state == "run" ? .run : r.unheard ? .unheard : .done
+        let line: BoxEdge = r.unheard ? .unheard : .done // 접힌 줄의 테두리
+        let shape = RoundedRectangle(cornerRadius: open ? 14 : 10, style: .continuous)
+        let card = ZStack(alignment: .topTrailing) {
+            if open {
+                roleSlim(r).padding(12).frame(width: boxWidth, alignment: .leading).transition(.opacity)
+            } else {
+                FoldedRoleRow(r: r) {
+                    withAnimation(slide) { _ = s.userOpen.insert(r.id); s.minimized[r.id] = nil }
+                    Overlay.shared.relayout()
+                }.transition(.opacity)
             }
         }
+        .clipShape(shape)
+        .background(shape.fill(silverFill))
+        .cardProbe("role:\(r.id)")
+        // 테두리는 하나다: 접힘 · 열림에 따라 가지(if)로 갈아 끼우면 새 테두리가 다 된 크기로 먼저 그려져 두 겹으로 보인다.
+        // 열린 상자는 안쪽으로(strokeBorder처럼 선 굵기의 반만큼), 접힌 줄은 가장자리에 걸쳐 긋는다
+        .overlay(
+            shape.inset(by: open ? edge.style.lineWidth / 2 : 0)
+                .stroke(r.pack.isEmpty ? (open ? edge : line).stroke : AnyShapeStyle(packColor(r.pack).opacity(open ? (edge == .done ? 0.55 : 0.9) : (r.unheard ? 0.9 : 0.5))),
+                        style: (open ? edge : line).style)
+                .cardProbe("edge:\(r.id)")
+                .allowsHitTesting(false)
+        )
+        .shadow(color: ink.opacity(open ? 0.18 : 0.1), radius: open ? 12 : 4, y: open ? 5 : 1)
+        return roleTabs(card, r, open: open) // 상자를 가지(if)로 가르지 않는다: 갈라지면 접고 펼 때 새 상자가 된다
     }
 
     // 펼치는 것은 새로 생긴 카드(Overlay.openNew)와 사용자가 연 것(둘 다 userOpen), 지금 듣는 카드. 나머지는 한 줄 (2026-12-09)
@@ -1214,12 +1241,11 @@ struct OverlayView: View {
         }
     }
 
-    private var aide: some View {
-        panel(.aide) {
+    private var aideFull: some View {
             VStack(alignment: .leading, spacing: 10) {
                 // 왼쪽 위: 말 속도 · 지금 모델 · 컴퓨터 유즈. 오른쪽 위: 멈추기 (에이드가 말하거나 일하는 동안만)
                 HStack(alignment: .center, spacing: 6) {
-                    EngineBadges(s: s, history: !actions.isEmpty || !tools.isEmpty)
+                    EngineBadges(s: s, expand: canExpand)
                     if busy {
                         // 네모 든 검은 원 = 멈추기: 말과 메인이 지금 하던 일을 멈춘다. 뒤에서 일하는 역할은 그대로 (2026-12-07, 역할은 제 상자의 멈추기로)
                         Button(action: { Overlay.shared.requestStop() }) {
@@ -1229,7 +1255,6 @@ struct OverlayView: View {
                     }
                     CloseButton()
                 }
-                .animation(quick, value: busy)
                 if s.usageOpen { UsagePanel(s: s).transition(.opacity) }
                 // 바로가기: 이 말은 모델이 고르지 않고 코드가 바로 보냈다. 틀렸으면 "이건 아니야"로 되돌린다 (2026-12-04)
                 if let sc = s.shortcut {
@@ -1303,62 +1328,67 @@ struct OverlayView: View {
                 }
                 // 에이드가 한 일: 행동 칩 (말은 생각, 칩은 행동)
                 if showActions {
-                    ActionChips(s: s, items: actions)
-                        .padding(.horizontal, 8).padding(.vertical, 7)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(0.035)))
-                        .transition(.opacity)
-                } else if busy && (s.mode != "speaking" || toolRunning) {
-                    // 히스토리를 닫아도 지금 하는 일은 보인다
+                    historyBox.transition(.opacity)
+                } else if (busy && (s.mode != "speaking" || toolRunning)) || !s.why.isEmpty {
+                    // 접혀 있어도 지금 하는 일은 보인다. In the first run (a Why is set) also while Aide waits for the user
                     NowChip(items: actions, s: s).transition(.opacity)
                 }
+                if !s.why.isEmpty { WhyLine(text: s.why).padding(.top, -4).transition(.opacity) }
                 // 에이드가 본 화면: 에이드 아래. 새로 찍으면 3초 펼치고 접힌다
                 if !s.shots.isEmpty {
                     ShotStrip(s: s, width: boxWidth - 24)
                         .transition(.opacity)
                 }
             }
+    }
+
+    /// 에이드 상자는 하나다: 작게(이어 하는 중 · 맡긴 뒤 · 생각 중)와 크게는 같은 상자의 속이 바뀌는 것이다. 상자를 갈아 끼우면
+    /// 새 상자가 다 자란 크기로 먼저 나타나 아래 카드를 덮었다 (2026-12-23). 한 상자면 테두리가 아래 카드와 같이 자라고 줄어든다.
+    private var aide: some View {
+        let small = resumingOnly || slim || thinkingSmall
+        return panel(.aide, probe: "aide", clips: true) {
+            ZStack(alignment: .topLeading) {
+                if resumingOnly { aideResuming.transition(.opacity) }
+                else if slim { aideSlim.transition(.opacity) }
+                else if thinkingSmall { aideThinking.transition(.opacity) }
+                else { aideFull.transition(.opacity) }
+            }
         }
-        // 이 대화를 커맨드 센터에서 보기: 에이드 상자 오른쪽 위
         .overlay(alignment: .topTrailing) {
-            // 덜 중요한 버튼: 회색, 상자 오른쪽 위 꼭짓점에 걸쳐 둔다 (글 자리를 차지하지 않게)
-            Button(action: { Overlay.shared.openCommandCenter() }) {
-                Image(systemName: "arrow.up.forward").font(.system(size: 8.5, weight: .bold)).foregroundColor(ink.opacity(0.45))
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(paper))
-                    .overlay(Circle().stroke(ink.opacity(0.12), lineWidth: 0.6))
-                    .shadow(color: ink.opacity(0.12), radius: 2, y: 1)
-            }.buttonStyle(.plain).help(L.t("이 대화를 커맨드 센터에서 보기", "Open this conversation in Command Center"))
-            .offset(x: 6, y: -6)
+            if small && !resumingOnly { saidArrows(live: "").offset(x: -18, y: -9) }
         }
+        .overlay(alignment: .topTrailing) { if !small { commandCenterButton.transition(.opacity) } }
         // 앞서 한 말 ‹ › 와 확인 필요 N (작업 보드): 커맨드 센터 화살표 왼쪽, 윗변에 걸쳐
         .overlay(alignment: .topTrailing) {
-            HStack(spacing: 6) {
-                saidArrows(live: s.reply)
-                if s.myTurn > 0 { MyTurnPill(n: s.myTurn).transition(.opacity) }
-            }.offset(x: -18, y: -9)
+            if !small {
+                HStack(spacing: 6) {
+                    saidArrows(live: s.reply)
+                    if s.myTurn > 0 { MyTurnPill(n: s.myTurn).transition(.opacity) }
+                }.offset(x: -18, y: -9).transition(.opacity)
+            }
         }
         // 팩 탭: 상자 윗변에 걸쳐 붙는다
         .overlay(alignment: .topLeading) {
-            if let pack = s.pack {
+            if !small, let pack = s.pack {
                 TagStrip(pack: pack)
                     .id(pack)
                     .offset(x: 14, y: -12)
                     .transition(.asymmetric(insertion: .offset(y: -22).combined(with: .opacity), removal: .offset(y: -14).combined(with: .opacity)))
             }
         }
-        .animation(ease, value: s.reply)
-        .animation(ease, value: s.mode)
-        .animation(ease, value: tools)
-        .animation(smooth, value: actions.map(\.id))
-        .animation(smooth, value: s.shots.isEmpty)
-        .animation(slotSpring, value: s.pack)
-        .animation(slotSpring, value: s.role)
-        .animation(smooth, value: s.shortcut)
-        .animation(smooth, value: s.continuing)
-        .animation(smooth, value: s.offers)
-        .animation(smooth, value: s.inbox)
-        .animation(smooth, value: s.resume)
+    }
+
+    // 이 대화를 커맨드 센터에서 보기: 에이드 상자 오른쪽 위.
+    // 덜 중요한 버튼: 회색, 상자 오른쪽 위 꼭짓점에 걸쳐 둔다 (글 자리를 차지하지 않게)
+    private var commandCenterButton: some View {
+        Button(action: { Overlay.shared.openCommandCenter() }) {
+            Image(systemName: "arrow.up.forward").font(.system(size: 8.5, weight: .bold)).foregroundColor(ink.opacity(0.45))
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(paper))
+                .overlay(Circle().stroke(ink.opacity(0.12), lineWidth: 0.6))
+                .shadow(color: ink.opacity(0.12), radius: 2, y: 1)
+        }.buttonStyle(.plain).help(L.t("이 대화를 커맨드 센터에서 보기", "Open this conversation in Command Center"))
+        .offset(x: 6, y: -6)
     }
 
     // 쉬는 중: 종이 위의 붓자국 원 + 손에 든 연필.
@@ -1411,7 +1441,7 @@ struct OverlayView: View {
 
     // 메모 상자: 에이드 대답 아래. 이번 판단의 근거가 된 메모를 보여 주고 그 자리에서 고친다. ✕로 이번 말 동안 숨김.
     private var activityBox: some View {
-        panel {
+        panel(probe: "memory") {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(memories.enumerated()), id: \.element.id) { k, a in
                     ActivityRow(a: a, s: s, trailing: k == 0 ? AnyView(boxButtons) : nil)
@@ -1426,18 +1456,22 @@ struct OverlayView: View {
         mine.restartBlocked(restarting).zIndex(3)
         // 다시 켜는 중: 내 상자 바로 아래 작은 상자 (에이드가 꺼져 있는 동안에도 이 앱은 남아 이것을 보인다)
         if let rs = s.restart {
-            RestartBox(info: rs).zIndex(2.5).transition(.opacity)
+            RestartBox(info: rs).zIndex(2.5).transition(cardFade)
         }
         // 나타날 때는 페이드만 (2026-11-26: 세로로 쌓인 상자가 미끄러지며 나오면 서로 밀어내 덜컹거렸다)
         if showAide || !s.roles.isEmpty || s.parked > 0 {
-            Group { if resumingOnly { aideResuming } else if slim { aideSlim } else if thinkingSmall { aideThinking } else { aide } }.restartBlocked(restarting).zIndex(2).transition(.opacity)
+            aide.restartBlocked(restarting).zIndex(2).transition(.opacity)
         }
     }
 
     private var restarting: Bool { s.restart?.blocking == true }
 
+    /// 열에 카드가 생기고 없어질 때: 아래 상자들이 자리를 다 비켜 준 뒤(slide 0.3초)에 흐려지며 나타나고, 없어질 때는 바로 없앤다.
+    /// 옮기는 동안 흐려지며 나타나거나 사라지면 옮겨 가는 카드와 겹쳐 그려졌다 (2026-12-23)
+    private var cardFade: AnyTransition { .asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.15).delay(0.3)), removal: .identity) }
+
     private var hasBelow: Bool {
-        !s.roles.isEmpty || s.parked > 0 || (showAide && !memories.isEmpty && !s.activityHidden) || (s.list != nil && s.askField == nil)
+        !s.roles.isEmpty || s.parked > 0 || showMemoryBox || (s.list != nil && s.askField == nil)
     }
 
     // 에이드 아래에 쌓이는 것: 화면을 넘으면 이 부분만 스크롤한다 (BoxScroll.swift). 위 틈은 각자 갖는다 (스크롤해 갈 때 탭이 안 잘리게)
@@ -1445,19 +1479,19 @@ struct OverlayView: View {
         VStack(alignment: .trailing, spacing: 0) {
             // 일하는 역할마다 상자 하나. 새로 생긴 것일수록 위, 에이드 상자 바로 밑 (2026-12-09, 사용자)
             ForEach(s.roles.reversed()) { r in
-                roleBox(r).padding(.top, roleGap(r)).scrollBox(r.id).zIndex(1.5).transition(.opacity)
+                roleBox(r).padding(.top, roleGap(r)).scrollBox(r.id).zIndex(1.5).transition(cardFade)
             }
             if s.parked > 0 {
-                parkedRow.padding(.top, boxGap).zIndex(1.45).transition(.opacity)
+                parkedRow.padding(.top, boxGap).zIndex(1.45).transition(cardFade)
             }
             // 쓴 메모는 에이드 상자 아래에 하나씩 쌓인다
-            if showAide && !memories.isEmpty && !s.activityHidden {
-                activityBox.padding(.top, boxGap).zIndex(1).transition(.opacity)
+            if showMemoryBox {
+                activityBox.padding(.top, boxGap).zIndex(1).transition(cardFade)
             }
             if let list = s.list, s.askField == nil {
                 ListDrawer(list: list)
                     .padding(.top, boxGap).scrollBox("list")
-                    .transition(.opacity)
+                    .transition(cardFade)
                     .zIndex(0)
             }
         }
@@ -1519,7 +1553,24 @@ struct OverlayView: View {
         .animation(ease, value: s.expanded)
         .animation(ease, value: s.activityHidden)
         .animation(quick, value: s.mode == "listening")
-        .animation(ease, value: s.heard.isEmpty)
+        // 상자 높이를 바꾸는 값의 애니메이션은 모두 여기(열 전체)에 건다. 카드 안에 걸면 카드는 천천히 자라고 줄어드는데 아래 상자들은
+        // 한 번에 옮겨 가서, 줄어드는 동안 에이드 상자가 아래 카드를 덮었다 (2026-12-23)
+        .animation(ease, value: s.heard)
+        .animation(ease, value: s.reply)
+        .animation(ease, value: s.mode)
+        .animation(ease, value: tools)
+        .animation(smooth, value: actions)
+        .animation(smooth, value: s.roles)
+        .animation(quick, value: busy)
+        .animation(smooth, value: s.shots.isEmpty)
+        .animation(slotSpring, value: s.pack)
+        .animation(slotSpring, value: s.role)
+        .animation(smooth, value: s.shortcut)
+        .animation(smooth, value: s.why)
+        .animation(smooth, value: s.continuing)
+        .animation(smooth, value: s.offers)
+        .animation(smooth, value: s.inbox)
+        .animation(smooth, value: s.resume)
     }
 }
 
@@ -2787,6 +2838,9 @@ final class Overlay {
             let scObj = obj["shortcut"] as? [String: Any]
             let sc = scObj.map { ShortcutMark(route: ($0["route"] as? String) ?? "", label: ($0["label"] as? String) ?? "", at: (($0["at"] as? NSNumber)?.doubleValue) ?? 0) }
             if state.shortcut != sc { withAnimation(smooth) { state.shortcut = sc }; relayout() }
+            KeyHint.shared.want(obj["keyhint"])
+            let why = text(obj["why"]) ?? ""
+            if state.why != why { withAnimation(smooth) { state.why = why }; relayout() }
             let eng = obj["engine"] as? [String: Any]
             let em = (eng?["model"] as? String) ?? "", ecu = (eng?["cu"] as? Bool) ?? false
             if state.engineModel != em || state.engineCU != ecu { withAnimation(smooth) { state.engineModel = em; state.engineCU = ecu }; relayout() }
@@ -2807,7 +2861,7 @@ final class Overlay {
             if state.asks != asks { state.asks = asks; relayout() }
             if state.receipt != receipt { state.receipt = receipt }
             if state.steps != steps { state.steps = steps }
-            if tAt != state.turnAt { state.turnAt = tAt; state.expanded = []; state.activityHidden = false; state.flashGone = []; state.replyOpen = false; state.heardOpen = false; state.thinkOpen = false; state.historyOpen.remove("main") } // 새 말이면 펼침·숨김 초기화 (역할 상자의 히스토리는 그대로)
+            if tAt != state.turnAt { state.turnAt = tAt; state.expanded = []; state.activityHidden = false; state.flashGone = []; state.replyOpen = false; state.heardOpen = false; } // 새 말이면 펼침·숨김 초기화 (역할 상자의 히스토리는 그대로)
             // 고치는 중인 메모를 서버의 옛 내용으로 덮지 않도록, 같은 메모 목록이면 화면 쪽을 둔다
             if state.activity != acts {
                 let merged = acts.map { a -> ActivityItem in
@@ -2975,6 +3029,7 @@ struct RestartBox: View {
         .padding(12)
         .frame(width: boxWidth, alignment: .leading)
         .background(shape.fill(silverFill))
+        .cardProbe("restart")
         .overlay(shape.strokeBorder(ink.opacity(0.18), lineWidth: 1).allowsHitTesting(false))
         .shadow(color: ink.opacity(0.18), radius: 12, y: 5)
     }

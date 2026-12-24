@@ -1,14 +1,15 @@
 {
   "id": "fundraising",
   "order": 30,
-  "name_ko": "Fundraising",
-  "name_en": "Fundraising",
+  "name_ko": "Program Apply",
+  "name_en": "Program Apply",
   "summary_ko": "Apply for funding: programs, investors and the material they ask for (example)",
   "summary_en": "Apply for funding: programs, investors and the material they ask for (example)",
   "side_nav": true,
   "views": [
     {"id": "programs", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Programs", "title_en": "Programs"},
     {"id": "shortlist", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Shortlist", "title_en": "Shortlist"},
-    {"id": "material", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Application material", "title_en": "Application material"}
+    {"id": "material", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Application material", "title_en": "Application material"},
+    {"id": "skills", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Skills", "title_en": "Skills"}
   ]
 }

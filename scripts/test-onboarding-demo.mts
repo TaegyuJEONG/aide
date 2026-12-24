@@ -1,4 +1,4 @@
-// One-command proof for the first-run example (steps 6-12): the demo form, the example board cards, the tour.
+// One-command proof for the first-run example (steps project to yours): the project page, the form, the board cards, the tour.
 //   npx tsx scripts/test-onboarding-demo.mts
 // Everything runs in a temporary home on port 8963 (never the real ~/.aide). It needs Python 3, Node and Google Chrome (headless).
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -31,32 +31,29 @@ const board = async () => (await (await get("/api/work-board")).json()).cards as
 
 async function main() {
   // ---- a Command Center of its own, with the example project seeded in a temporary home
-  const env = { ...process.env, HOME, AIDE_HOME, CC_DIR: CC, AIDE_RUNNING_FILE: "" };
-  const seed = spawnSync("python3", ["-m", "cc.fundraising", "seed", "--home", AIDE_HOME], { cwd: CC, env, encoding: "utf8" });
+  const env = { ...process.env, HOME, AIDE_HOME, CC_DIR: CC, AIDE_RUNNING_FILE: "", CC_DATA: join(HOME, "ccdata"), CC_NO_REFRESH: "1" };
+  const seed = spawnSync("python3", ["-m", "cc.fundraising", "seed", "--home", AIDE_HOME, "--data", env.CC_DATA], { cwd: CC, env, encoding: "utf8" });
   ok(seed.status === 0, "the example project seeds into a temp home", seed.stderr);
   const srv = spawn("python3", ["-m", "cc.server", "--port", String(PORT)], { cwd: CC, env, stdio: "ignore" });
   kids.push(srv);
   for (let i = 0; i < 50; i++) { try { if ((await get("/api/fundraising/state")).ok) break; } catch {} await sleep(200); }
 
   // ---- 1. the pages
-  for (const step of ["apply", "fill", "coach", "dash", "tour"]) {
+  for (const step of ["apply", "fill", "dash", "tour"]) {
     const r = await get(`/demo/apply?step=${step}`), t = await r.text();
-    ok(r.status === 200 && /Founder Program \(example\)/.test(t) && /Example/.test(t), `GET /demo/apply?step=${step} is the example form`);
-    ok(!HANGUL.test(t) && !/Y Combinator/i.test(t), `step=${step} page has no Korean and never says Y Combinator`);
+    ok(r.status === 200 && /Y Combinator application \(example\)/.test(t) && /Not the real site\. Nothing is sent\./.test(t) && /Example: made-up founder/.test(t), `GET /demo/apply?step=${step} is the example form`);
+    ok(!HANGUL.test(t) && !/<form|<input|method=/i.test(t), `step=${step} page has no Korean and nothing that could send`);
   }
   ok((await get("/demo/nothing")).status === 404, "other /demo files are not served");
   const sigJs = await get("/demo/signals.js");
   ok(sigJs.status === 200, "GET /demo/signals.js");
 
-  // ---- 2. the signal logic: Fix, Ignore and Fix all only cut or reword; the Coach uses only profile facts
+  // ---- 2. the signal logic: Fix, Ignore and Fix all only cut or reword
   await import(join(CC, "cc/demo/signals.js"));
   const S = (globalThis as any).DemoSignals;
   const state = await (await get("/api/fundraising/state")).json();
   const F = S.facts(state);
   ok(F.live > 5, "the form reads the profile from /api/fundraising/state", `live rows ${F.live}`);
-  const coach = S.coachAnswer(F).text;
-  ok(S.newFacts(F.text, coach).length === 0, "the Coach's version has no word or number that is not in the profile", S.newFacts(F.text, coach).join(","));
-  ok(/\b5 hours\b/.test(F.text) && /\b22 of the 30\b/.test(F.text), "the profile shows the facts the Coach uses (5 hours, 22 of 30)");
   for (const key of ["make", "idea"]) {
     const segs = key === "make" ? S.makeAnswer(F) : S.ideaAnswer();
     const before = S.textOf(segs, {}), after = S.textOf(segs, S.fixAll(segs, {}));
@@ -67,23 +64,34 @@ async function main() {
 
   // ---- 3. the example board cards on the real board
   ok((await board()).filter((c) => /^demo-/.test(c.id)).length === 0, "the board starts without example cards");
-  await post("/api/demo/board", { phase: "run" });
-  let cards = (await board()).filter((c) => /^demo-/.test(c.id));
-  ok(cards.length === 2 && cards.every((c) => c.lane === "running"), "run: two example cards are In progress", JSON.stringify(cards.map((c) => c.lane)));
-  ok(cards.some((c) => c.role === "Coder" && /Find the AI signals/.test(c.goal)) && cards.some((c) => c.role === "Designer" && /Design how they are marked/.test(c.goal)), "run: Coder 'Find the AI signals' and Designer 'Design how they are marked'");
-  ok(cards.every((c) => /example/i.test(c.goal)), "run: both cards say Example");
-  ok(cards.every((c) => !HANGUL.test(`${c.goal} ${c.chip} ${c.summary}`)), "run: no Korean on the cards", cards.map((c) => c.chip).join("|"));
-  await post("/api/demo/board", { phase: "review" });
-  cards = (await board()).filter((c) => /^demo-/.test(c.id));
-  ok(cards.length === 2 && cards.every((c) => c.lane === "mine" && c.need === "check"), "review: both example cards are in Needs review", JSON.stringify(cards.map((c) => [c.lane, c.need])));
-  ok(cards.every((c) => !HANGUL.test(`${c.goal} ${c.chip} ${c.summary}`)), "review: no Korean on the cards");
+  // someone else's lines must come through every phase untouched, also a line separator inside a text
+  const tasksFile = join(AIDE_HOME, "tasks.jsonl"), theirs = JSON.stringify({ id: "own-1", at: "2020-01-01T00:00:00.000Z", status: "done", role: "PM", goal: "Theirs \u2028 stays", summary: "ok" }) + "\n";
+  writeFileSync(tasksFile, theirs);
+  const LANES: Record<string, string[]> = { run: ["running", "running"], ask: ["running", "mine/answer"], mark: ["running", "running"], half: ["mine/check", "running"], review: ["mine/check", "mine/check"] };
+  const demoCards = async () => (await board()).filter((c) => /^demo-/.test(c.id)).sort((a, b) => a.id.localeCompare(b.id));
+  const laneOf = (c: any) => c.lane + (c.need ? `/${c.need}` : "");
+  let cards: any[] = [];
+  for (const [phase, want] of Object.entries(LANES)) {
+    await post("/api/demo/board", { phase });
+    cards = await demoCards();   // read once, right after the answer: the board must be ready by then
+    ok(JSON.stringify(cards.map(laneOf)) === JSON.stringify(want), `${phase}: Coder ${want[0]}, Designer ${want[1]}`, JSON.stringify(cards.map(laneOf)));
+    ok(cards[0]?.goal === "Find the AI signals" && cards[1]?.goal === "Design how they are marked", `${phase}: the cards have the design's words`);
+    ok(cards.every((c) => !HANGUL.test(`${c.goal} ${c.chip} ${String(c.summary).split("\u00a7")[0]}`)), `${phase}: no Korean on the cards`);
+    if (phase === "ask") ok(cards[1].ask?.question === "How should I mark an AI signal in your answer?" && cards[1].ask?.context === "I can color the words, or put a line under them." && !cards[1].ask?.yes, "ask: the Designer's question, open (no yes or no)");
+  }
   const bp = await (await get("/api/work-board")).json();
-  ok(bp.projects.some((p: any) => p.id === "demo-command-center" && p.name === "Command Center"), "the board tab is named Command Center");
+  ok(bp.projects.some((p: any) => p.id === "demo-command-center" && p.name === "Command Center") && bp.projects.some((p: any) => p.name === "Program Apply"), "the board tabs are named Command Center and Program Apply");
+  // what a user can press on an example card leaves with it
+  await post("/api/work-board/later", { op: "add", title: "x", source: "demo-coder", project: "demo-command-center" });
+  await post("/api/demo/board", { phase: "ask" });
+  await post("/api/work-board/act", { task: "demo-designer", what: "seen" });
+  await post("/api/demo/board", { phase: "review" });
+  ok((await demoCards()).every((c) => laneOf(c) === "mine/check"), "a skipped question does not hide the finished card later");
   await post("/api/demo/board", { phase: "clear" });
-  ok((await board()).filter((c) => /^demo-/.test(c.id)).length === 0, "clear: the example cards are gone");
-  ok(!(await (await get("/api/work-board")).json()).projects.some((p: any) => p.id === "demo-command-center"), "clear: the example project is gone");
-  await post("/api/demo/board", { phase: "run" }); await post("/api/demo/board", { phase: "clear" });
-  ok((await board()).filter((c) => /^demo-/.test(c.id)).length === 0, "run then clear again works (second run)");
+  const after = await (await get("/api/work-board")).json(), extra = await (await get("/api/work-board/extra")).json();
+  ok((await demoCards()).length === 0 && !after.projects.some((p: any) => p.id === "demo-command-center"), "clear: the example cards and project are gone");
+  ok(extra.later.length === 0 && extra.backlog.length === 1, "clear: nothing of the example is left in Later, the project's own backlog stays");
+  ok(readFileSync(tasksFile, "utf8") === theirs, "clear: other task lines are byte for byte the same");
   const bad = await fetch(BASE + "/api/demo/board", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phase: "x" }) });
   ok(bad.status === 400, "an unknown phase is refused");
 
@@ -118,32 +126,62 @@ async function main() {
     await sleep(250);
   };
 
+  // the project page and the board, embedded as the welcome page shows them
+  const waitFor = async (expr: string, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await ev(`!!(${expr})`).catch(() => false)) return true; return false; };
+  await cdp("Page.enable");
+  await cdp("Page.navigate", { url: `${BASE}/?all&embed=1#svc=fundraising/programs` });
+  ok(await waitFor("document.querySelector('#fr-pane table')"), "project: the Programs page opens");
+  ok((await ev("document.querySelector('#fr-side').innerText.split('\\n').filter(Boolean).join('|')")) === "Program Apply|Programs|Shortlist|Application material|Skills", "project: the side panel is Program Apply with Skills");
+  await ev("location.hash='#svc=fundraising/material'");
+  ok(await waitFor("document.querySelectorAll('#fr-profile .fr-row').length === 11"), "project: the memory page shows the ten facts and the rule");
+  await ev("location.hash='#svc=fundraising/skills'");
+  ok(await waitFor("document.querySelectorAll('#fr-skills .fr-sk').length === 3 && !document.querySelector('.fr-sk.hot')"), "project: three skills, none lit yet");
+  ok(await waitFor("document.querySelector('#fr-skill-0').classList.contains('hot')", 5000), "project: then Let's apply this lights up");
+  // the first answer of Later and Backlog is lost on purpose: the page asks again by itself
+  const { result: { identifier } } = await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "const f=fetch;let n=0;window.fetch=(u,o)=>/work-board.extra/.test(String(u))&&!n++?Promise.reject(new Error('lost')):f(u,o);window.__got=[];addEventListener('message',e=>__got.push(e.data))" });
+  await cdp("Page.navigate", { url: "about:blank" }); await sleep(200);
+  await post("/api/demo/board", { phase: "run" });
+  await cdp("Page.navigate", { url: `${BASE}/?all&embed=1#svc=cc/work` });
+  ok(await waitFor("document.querySelectorAll('.bd-col.run .wc').length === 2"), "board: two cards in progress");
+  ok(await waitFor("document.querySelector('#wb-tabs').innerText.replace(/\\n/g,'|') === 'Command Center|Program Apply'", 3000), "board: a lost Later and Backlog answer is asked for again");
+  ok((await ev("document.querySelectorAll('.wc .wc-ex').length")) === 2 && (await ev("document.querySelector('.wc .wc-ex').textContent")) === "Example", "board: every example card says Example");
+  const see = async (phase: string, expr: string, name: string) => {
+    await ev(`window.__t=0;(()=>{const t0=performance.now(),i=setInterval(()=>{if(${expr}){__t=performance.now()-t0;clearInterval(i)}},10)})()`);
+    const t0 = Date.now(); await post("/api/demo/board", { phase }); const made = Date.now() - t0;
+    const seen = await waitFor("window.__t", 7000), late = Math.round((await ev("window.__t")) - made);
+    ok(seen && late < 500, `board: ${name}, ${late} ms after the answer`, `late ${late}`);
+  };
+  await see("ask", "document.querySelector('.bd-col.mine .wc[data-wid=demo-designer] .wc-act')?.innerText.replace(/\\n/g,'|') === 'Answer|Later|Backlog' && /How should I mark/.test(document.querySelector('.bd-col.mine').innerText)", "the Designer waits with its question");
+  await see("mark", "document.querySelectorAll('.bd-col.run .wc').length === 2", "both are building again");
+  await see("half", "document.querySelector('.bd-col.mine .wc[data-wid=demo-coder]') && document.querySelector('.bd-col.run .wc[data-wid=demo-designer]')", "the Coder is done first");
+  await see("review", "document.querySelectorAll('.bd-col.mine [data-wbact=demo-tour]').length === 2", "both wait, each with Tour");
+  ok((await ev("document.querySelector('#wb-today').textContent")) === "0 done today", "board: the example is not counted as done today");
+  await ev("document.querySelector('[data-wbact=demo-tour]').click()"); await sleep(100);
+  ok((await ev("JSON.stringify(__got)")) === JSON.stringify([{ source: "aide-demo", type: "tour", id: "demo-coder" }]), "board: Tour tells the welcome page", await ev("JSON.stringify(__got)"));
+  ok((await ev("localStorage.getItem('cc-svc') + '|' + localStorage.getItem('cc-wb-tab')")) === "null|null", "embed: the user's own place in Command Center is not changed");
+  ok(!HANGUL.test(await ev("document.body.innerText")), "board: no Korean on the page");
+  await see("clear", "document.querySelectorAll('.wc[data-wid]').length === 0", "the cards leave");
+  await cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  // inside another page the form has no pill of its own
+  await cdp("Page.navigate", { url: `${BASE}/demo/signals.js` }); await sleep(300);
+  await ev(`(()=>{const f=document.createElement('iframe');f.src='/demo/apply?step=apply';document.body.append(f);window.__f=f})()`);
+  ok(await waitFor("__f.contentWindow.__demo?.done && __f.contentWindow.getComputedStyle(__f.contentDocument.querySelector('#pill')).display === 'none'"), "form: framed, it shows no pill");
+
   // apply: the whole form on one screen
   await open("apply");
   let m = await ev(`(()=>{const a=document.querySelector('#hd').getBoundingClientRect(),b=document.querySelector('.sub').getBoundingClientRect();return {top:a.top,bottom:b.bottom,h:innerHeight}})()`);
   ok(m.top >= 0 && m.bottom <= m.h, "apply: the whole form fits on screen", JSON.stringify(m));
-  ok(await ev("[...document.querySelectorAll('.in')].filter(e=>e.textContent.trim()).length === 1"), "apply: only the user's own Idea answer is filled before the fill");
-  // fill: ten steps, badges readable at the end, form still on screen
+  ok(await ev("[...document.querySelectorAll('.in')].filter(e=>e.textContent.trim()).map(e=>e.textContent.trim()).join('|')") === "Choose one\u25be|YesNo|Choose fileNo file chosen|Choose fileNo file chosen", "apply: nothing is filled in yet");
+  // fill: eleven answers, one after another, form still on screen
   await open("fill");
   const evs = await ev("window.__demo.events.filter(e=>e.type==='fill-progress').map(e=>e.n+'/'+e.total)");
-  ok(evs.length === 10 && evs[0] === "1/10" && evs[9] === "10/10", "fill: reports Filling 1 of 10 ... 10 of 10", evs.join(","));
-  m = await ev(`(()=>{const t=document.querySelector('.tg.show'),s=window.__demo.scale,a=document.querySelector('#hd').getBoundingClientRect(),b=document.querySelector('.sub').getBoundingClientRect();return {px:parseFloat(getComputedStyle(t).fontSize)*s,top:a.top,bottom:b.bottom,h:innerHeight}})()`);
-  ok(m.px >= 11, "fill: badges stay readable after the fill (at least 11 px on screen)", String(m.px));
+  ok(evs.length === 11 && evs[0] === "1/11" && evs[10] === "11/11", "fill: reports Filling 1 of 11 ... 11 of 11", evs.join(","));
+  m = await ev(`(()=>{const a=document.querySelector('#hd').getBoundingClientRect(),b=document.querySelector('.sub').getBoundingClientRect();return {top:a.top,bottom:b.bottom,h:innerHeight}})()`);
   ok(m.top >= 0 && m.bottom <= m.h, "fill: the filled form fits on screen");
-  const tags = await ev("[...document.querySelectorAll('.tg.show')].map(e=>e.textContent)");
-  ok(tags.filter((t: string) => t === "From your profile").length === 8 && tags.includes("Yours") && tags.some((t: string) => /Only you/.test(t)), "fill: 8 from your profile, 1 Yours, 1 only you", tags.join("|"));
-  // coach: Use it is kept for the later steps
-  await open("coach");
-  ok((await ev("document.querySelector('#coachText').textContent")) === coach, "coach: the box shows the profile-only version");
-  await click("#useIt");
-  ok((await ev("localStorage.getItem('aide-demo-coach')")) === "use", "coach: Use it is kept");
-  await open("tour");
-  ok((await ev("document.querySelector('#q8 .in').textContent")) === coach && (await ev("document.querySelector('#q8 .tg').textContent")) === "Coach's version", "the kept choice shows in the tour step (called the Coach's version)");
-  ok(await ev("document.querySelectorAll('#q8 .sig').length === 0 && !!document.querySelector('#q8 .ebar .bt.new.zero')"), "the Coach's answer has no signals to mark (count 0)");
+  ok((await ev("[...document.querySelectorAll('.in')].slice(0,8).map(e=>e.textContent.trim()).join('|')")) === "Kilnbook|Booking and kiln scheduling for pottery studios|kilnbook.example|Portugal\u25be|46 paying studios|YesNo|Choose filekilnbook-demo.mp4|Choose filekilnbook-deck.pdf", "fill: the quick answers and both files are filled in");
+  ok(await ev("document.querySelector('#q7 .rd.on').textContent === 'Yes' && document.querySelectorAll('.in.fill').length === 11 && document.querySelector('.sub').disabled"), "fill: every answer is filled and Submit stays off");
   await open("dash");
   ok(await ev("!!document.querySelector('#dash.ring') && !document.querySelector('.ebar')"), "dash: the long dash is ringed and no dead Shorter / Rewrite / Sources buttons are drawn");
-  await open("coach");   // a new run starts again with the Coach undecided
-  ok((await ev("localStorage.getItem('aide-demo-coach')")) === null, "coach: a new run starts undecided");
 
   // the tour, playing over the form (the real player, muted, manual)
   await send("Target.closeTarget", { targetId });
