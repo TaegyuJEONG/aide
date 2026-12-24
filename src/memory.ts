@@ -1,6 +1,7 @@
 // Aide의 프로젝트별 기억. ChatGPT의 "프로젝트 + 주제별 대화" 구조를 로컬에 둔다.
 //   프로젝트 (예: MyProject) ─ 주제 (분석, 개발, 디자인, 마케팅, 기타) ─ 기억 (사실, 결정, 할 일)
 // 저장: data/memory.json (이 Mac에만, git 제외)
+import { L } from "./lang.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { AIDE_ROOT, CC_AIDE_DIR, CC_DIR, FILL_DIR as FILL_DIR_FN } from "./install-root.js";
@@ -53,7 +54,7 @@ export function createProject(name: string, aliases: string[] = []): Project {
 export function addNote(project: string, topic: string, text: string): Note {
   const s = load();
   const p = find(s, project);
-  if (!p) throw new Error(`"${project}" 프로젝트가 없어요. 먼저 만들어야 해요.`);
+  if (!p) throw new Error(L(`"${project}" 프로젝트가 없어요. 먼저 만들어야 해요.`, `There is no project "${project}". It has to be made first.`));
   const n: Note = { id: newId(), at: Date.now(), topic: (TOPICS as readonly string[]).includes(topic) ? topic : "기타", text: text.trim() };
   p.notes.push(n);
   save(s);

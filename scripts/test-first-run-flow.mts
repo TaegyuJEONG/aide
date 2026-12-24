@@ -1,10 +1,10 @@
-// The first run's 13-step flow (command-center/cc/welcome.html, cc/firstrun.py, cc/firstrun-steps.json, src/first-run-card.ts,
+// The first run's four-step flow (command-center/cc/welcome.html, cc/firstrun.py, cc/firstrun-steps.json, src/first-run-card.ts,
 // src/first-run-talk.ts, src/screen.ts), on a throwaway home with a real Command Center server on port 8962 (VS_TEST_PORT):
-//   - one Next walks all 13 step ids in order, then done; each step's line is the planned English line, on the page's side
+//   - one Next walks the four step ids in order, then done; each step's line is the planned English line, on the page's side
 //     (the table the page reads) and on Aide's side (the card's line and what Aide says out loud)
 //   - step 2: Restart Aide is noted, Aide coming back says "I'm back." and moves the page on by itself; Continue works too
 //   - step 3: the right Command key held shows Listening (a file only while that step is on)
-//   - Aide's line follows the Fundraising view; saying "Let's apply this" moves the example on like Next
+//   - a home stopped on a step cut from the 13-step run is at the last step
 //   - no screenshot is taken before Screen Recording is reported on (a stand-in `open` records every call)
 //   - the voice speed default is 1
 // The older first-run tests (nothing leaves the Mac without a plain yes, stop/cancel) stay in scripts/test-first-run-talk.mts.
@@ -58,29 +58,19 @@ const { getSpeed } = await import("../src/voice.ts");
 
 // The plan's lines (the user's words, exact).
 const PLAN: [string, string][] = [
-  ["voice", "Hi, I'm Aide. You talk, I do the work. Press Allow."],
-  ["see", "Turn on both, so I can see what you see. Then restart me."],
+  ["voice", "Hi, I'm Aide. You talk, I do the work. First, I need to hear you."],
+  ["see", "Next, let me see your screen, so I can help with what's in front of you."],
   ["key", "Hold the right Command key and talk. Let go to send."],
-  ["fundraising", "This is Command Center, where your projects live. I opened Fundraising, a built-in example, because applying for funding shows everything I do."],
-  ["answers", "Answers you confirm stay here. I reuse them. Confirmed means you approved it."],
-  ["apply", "On it. I'll fill it, then the Coach checks."],
-  ["fill", "Filling from your profile."],
-  ["coach", "This one is weak. Here is the Coach's version."],
-  ["dash", "I wrote this, and the long dash is a known sign of AI text. You already asked me to remove signals like that; it's in Fundraising's backlog. I'll build it now."],
-  ["roles", "This is the Command Center board. Coder and Designer are building it at the same time. Keep working, I'll call you."],
-  ["review", "Done. Tour: I'll show you what changed."],
-  ["tour", "Three AI signals in this answer."],
-  ["yours", "Your turn. Open your own project, hold right Command, and say what you need. For example: 'Fix the bug in my sign-up page.'"],
+  ["yours", "You're set. Try me on your own work: hold the right Command key and say what you need."],
 ];
 
 // ---- a fresh home starts at step 1
 let v = await get("/api/firstrun");
 ok("fresh home: the welcome is on, at the voice step", v.active && v.step === "voice", JSON.stringify(v.step));
-ok("the page's table holds the 13 steps in the planned order", JSON.stringify(v.steps.map((s: any) => s.id)) === JSON.stringify(PLAN.map((p) => p[0])));
+ok("the page's table holds the four steps in order, and nothing else", JSON.stringify(v.steps.map((s: any) => s.id)) === JSON.stringify(PLAN.map((p) => p[0])));
 ok("every step's line on the page is the planned English line", PLAN.every(([id, say], i) => v.steps[i].say === say));
-ok("the Fundraising note and the Restart step's line under are the planned ones", v.steps[3].note === "Lena and her startup are made up." && v.steps[1].under === "Accessibility lets me click and type for you. Screen Recording lets me see the screen.");
 ok("Aide's side finds the same step and line", card.step()?.step === "voice" && card.line() === PLAN[0][1]);
-ok("steps 6 to 12 are marked as an example run", v.steps.filter((s: any) => s.example).map((s: any) => s.id).join() === "apply,fill,coach,dash,roles,review,tour");
+ok("no step is an example run", !v.steps.some((s: any) => s.example || s.url));
 
 // ---- step 2: restart and continue (walk 1 -> 2 first)
 v = await post("/api/firstrun", { next: "voice" });
@@ -119,50 +109,21 @@ card.keyHeld(false);
 ok("letting go: Listening goes away", (await get("/api/firstrun")).listening === false);
 ok("the page lights the key itself too (right Command key code in welcome.html)", /MetaRight/.test(readFileSync(join(REPO, "command-center/cc/welcome.html"), "utf8")));
 
-// ---- steps 4 to 13 with the one Next
+// ---- step 4 with the one Next
 v = await post("/api/firstrun", { next: "key" });
-const order: string[] = [];
-for (let i = 3; i < 12; i++) {
-  const [id, say] = PLAN[i];
-  order.push(v.step);
-  ok(`step ${i + 1} (${id}): the page is on it, Aide's card shows its line`, v.step === id && card.line() === say, `${v.step} / ${card.line()}`);
-  ok(`  and Aide says it out loud`, await until(() => spoken.includes(say)), JSON.stringify(spoken.slice(-3)));
-  if (id === "fundraising") {
-    v = await post("/api/firstrun", { view: "programs" });
-    ok("  Aide's line follows the page to Programs", /programs/i.test(card.line() ?? "") && card.line() !== say, String(card.line()));
-    v = await post("/api/firstrun", { view: "answers" });
-    ok("  and to Answers (confirmed explained)", /Confirmed means you approved it/.test(card.line() ?? ""));
-    v = await post("/api/firstrun", { view: "" });
-    ok("  back on the profile it is the step's own line again", card.line() === say);
-  }
-  if (id === "tour") {
-    v = await post("/api/firstrun", { say: "My long dash. Each one is underlined.", key: "tour-2" });
-    ok("  a tour stop sent by the page: the card shows it and Aide says it", card.line() === "My long dash. Each one is underlined." && await until(() => spoken.includes("My long dash. Each one is underlined.")), String(card.line()));
-    ok("  the page's state carries it back", (await get("/api/firstrun")).say === "My long dash. Each one is underlined.");
-  }
-  if (id === "apply") {
-    const x = { said: [] as string[] };
-    ok("  an unrelated sentence is not taken as \"let's apply\"", T.route("What is the weather like?") === null);
-    const p = T.heard("Let's apply this", { say: (l: string) => x.said.push(l), card: () => {}, openPreview: async () => {} });
-    if (p) await p;
-    ok("  saying \"Let's apply this\" moves the example on like Next", card.step()?.step === "fill");
-    v = await get("/api/firstrun"); // fill, reached by voice: the next round checks it
-    ok("  the page is on the fill step, and Aide says its line", v.step === "fill" && await until(() => spoken.includes(PLAN[6][1])));
-    continue;
-  }
-  v = await post("/api/firstrun", { next: v.step });
-}
-order.push("(then)");
-ok("steps 4 to 12 came in order", order.join() === "fundraising,answers,apply,fill,coach,dash,roles,review,tour,(then)", order.join());
-ok("step 13: the page is on yours, with Aide's closing line", v.step === "yours" && card.line() === PLAN[12][1], v.step);
-ok("at step 13 the user's words start the first real task (the old first-run talk)", T.route("Fix the bug in my sign-up page")?.kind === "task");
-ok("  and says the closing line", await until(() => spoken.includes(PLAN[12][1])));
+ok("step 4: the page is on yours, with Aide's closing line", v.step === "yours" && card.line() === PLAN[3][1], v.step);
+ok("at step 4 the user's words start the first real task", T.route("Fix the bug in my sign-up page")?.kind === "task");
+ok("  and says the closing line", await until(() => spoken.includes(PLAN[3][1])));
 v = await post("/api/firstrun", { step: "done" });
 ok("done ends the welcome", v.active === false && v.step === "done" && card.step() === null);
 ok("Aide said every line from step 2 on exactly once (it was started at step 2)", PLAN.slice(1).every(([, say]) => spoken.filter((l) => l === say).length === 1), JSON.stringify(spoken.map((s) => s.slice(0, 20))));
 stopWatch();
 
 // ---- old ids in a home's file move to the step that took their place
+for (const id of ["fundraising", "answers", "apply", "fill", "coach", "dash", "roles", "review", "tour"]) {
+  writeFileSync(card.stateFile(), JSON.stringify({ step: id }));
+  ok(`a home stopped on the cut step "${id}" is at the last step (page and Aide agree)`, card.step()?.step === "yours" && card.line() === PLAN[3][1] && (await get("/api/firstrun")).step === "yours");
+}
 writeFileSync(card.stateFile(), JSON.stringify({ step: "welcome" }));
 ok("an old \"welcome\" file means the voice step", (await get("/api/firstrun")).step === "voice");
 writeFileSync(card.stateFile(), JSON.stringify({ step: "ask", path: "scratch" }));
@@ -207,7 +168,8 @@ ok("Aide's default speed with no saved choice is 1x", getSpeed() === 1, String(g
 
 // ---- the page itself
 const html = await (await fetch(BASE + "/welcome")).text();
-ok("/welcome serves the new page (13 steps, Restart Aide, Next, no Korean)", /Restart Aide/.test(html) && /data-next/.test(html) && !/[가-힣]/.test(html));
+ok("/welcome serves the new page (Restart Aide, Next, no Korean)", /Restart Aide/.test(html) && /data-next/.test(html) && !/[가-힣]/.test(html));
+ok("the page holds nothing of the cut tour", !/iframe|fundraising|demo\/apply|Watch again/i.test(html));
 ok("python: no first-run test debris", spawnSync("python3", ["-c", "import ast,sys;ast.parse(open(sys.argv[1]).read())", join(REPO, "command-center/cc/firstrun.py")]).status === 0);
 
 stop();

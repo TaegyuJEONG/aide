@@ -16,6 +16,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { instructions, qaFile } from "./verify.mjs";
+import { L } from "../lang.mjs";
 
 const lines = (f) => { try { return readFileSync(f, "utf8").split("\n").flatMap((l) => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { return []; } };
 export const runsFile = (h) => join(h, "work", "qa-runs.json");
@@ -148,7 +149,7 @@ export class QaRunner {
     for (const r of runs) if (r.status === "running") {
       if (r.pid && alive(r.pid)) try { (this.d.kill ?? ((p) => process.kill(p, "SIGTERM")))(r.pid); } catch {}
       r.tries = (r.tries ?? 0) + 1; delete r.pid;
-      if (r.tries >= QA_TRIES) { r.status = "failed"; r.why = `에이드가 다시 켜질 때마다 끊겨 ${r.tries}번 멈춤`; ended.push(r); continue; }
+      if (r.tries >= QA_TRIES) { r.status = "failed"; r.why = L(`에이드가 다시 켜질 때마다 끊겨 ${r.tries}번 멈춤`, `stopped ${r.tries} times, each time Aide restarted`); ended.push(r); continue; }
       r.status = "queued"; r.restarted = true;
       this.d.log?.(`  (QA 다시 시작: 에이드가 다시 켜질 때 일하던 QA · ${r.repo} ${r.shas.map((s) => s.slice(0, 7)).join(", ")})`);
     }
@@ -171,7 +172,7 @@ export class QaRunner {
     const r0 = this.update(job.id, { status: "running", session, startedAt: this.d.now?.() ?? Date.now() }) ?? { ...job, session };
     try { kid = this.d.start(r0); } catch (e) { why = String(e?.message ?? e); }
     if (!kid) {
-      const r = this.update(job.id, { status: "failed", why: why || "QA를 시작하지 못함" }) ?? { ...r0, status: "failed", why };
+      const r = this.update(job.id, { status: "failed", why: why || L("QA를 시작하지 못함", "QA did not start") }) ?? { ...r0, status: "failed", why };
       try { this.d.onEnd?.(r, { ok: false, report: "", why: r.why }); } catch {}
       return this.pump();
     }
@@ -179,7 +180,7 @@ export class QaRunner {
     this.kids.set(job.id, kid);
     try { this.d.onStart?.(r); } catch (x) { this.d.log?.(`  (QA 시작 표시 오류: ${x?.message ?? x})`); }
     let report = "", last = "", errored = "", ended = false;
-    const timer = setTimeout(() => { errored = `${Math.round(QA_MAX_MS / 60000)}분 안에 끝나지 않아 멈춤`; try { kid.kill?.(); } catch {} }, QA_MAX_MS);
+    const timer = setTimeout(() => { errored = L(`${Math.round(QA_MAX_MS / 60000)}분 안에 끝나지 않아 멈춤`, `stopped: not done within ${Math.round(QA_MAX_MS / 60000)} min`); try { kid.kill?.(); } catch {} }, QA_MAX_MS);
     timer.unref?.();
     let reading = Promise.resolve();
     if (kid.stdout) reading = new Promise((done) => {
@@ -202,7 +203,7 @@ export class QaRunner {
       if (this.stopping) return;
       const text = report || last;
       const ok = !errored && !err && !!text.trim() && !code;
-      const why = ok ? undefined : String(errored || err || (code ? `끝 코드 ${code}` : "끝 보고 없음")).slice(0, 300);
+      const why = ok ? undefined : String(errored || err || (code ? L(`끝 코드 ${code}`, `exit code ${code}`) : L("끝 보고 없음", "no end report"))).slice(0, 300);
       const done = this.update(job.id, { status: ok ? "done" : "failed", ...(why ? { why } : {}), ms: (this.d.now?.() ?? Date.now()) - (r.startedAt ?? 0) }) ?? r;
       try { this.d.onEnd?.(done, { ok, report: text, why }); } catch (x) { this.d.log?.(`  (QA 끝 처리 오류: ${x?.message ?? x})`); }
       this.pump();
@@ -210,7 +211,7 @@ export class QaRunner {
     kid.on?.("close", (code, signal) => { void reading.then(() => {
       // stopped by a signal that was not its time limit: most often Aide itself going down (a restart). Written down only if
       // Aide is still here a few seconds later; otherwise it stays "running" and the next start's boot starts it again.
-      if (signal && !errored && !report) { const t = setTimeout(() => end(code ?? 1, `신호 ${signal}로 멈춤`), this.d.signalWaitMs ?? 5000); t.unref?.(); return; }
+      if (signal && !errored && !report) { const t = setTimeout(() => end(code ?? 1, L(`신호 ${signal}로 멈춤`, `stopped by signal ${signal}`)), this.d.signalWaitMs ?? 5000); t.unref?.(); return; }
       end(code);
     }); }); // after its last line was read
     kid.on?.("error", (e) => end(1, String(e?.message ?? e)));

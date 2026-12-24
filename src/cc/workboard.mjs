@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { branchTrees, treeOf } from "./branches.mjs";
 import { gate, progress, progressLine, setSteps, MIN_STEPS, MAX_STEPS } from "./steps.mjs";
 import { isChoice } from "../choice.mjs";
+import { L } from "../lang.mjs";
 
 export const SCRIPT = fileURLToPath(import.meta.url);
 export const aideHome = (env = process.env) => resolve(String(env.AIDE_HOME || join(homedir(), ".aide")).replace(/^~(?=\/|$)/, homedir()));
@@ -63,8 +64,16 @@ const NAMES = [
   [/^src\/asks\.ts$/, "물음과 답"], [/^src\/show\.ts$/, "둘러보기"], [/^src\/tour\//, "둘러보기"], [/^src\/restart\.ts$/, "다시 켜기"],
   [/^docs\/spec\//, "스펙 문서"], [/^scripts\/test-/, "시험"],
 ];
+const NAMES_EN = {
+  "커맨드 센터 화면": "Command Center screen", "커맨드 센터 서버": "Command Center server", "기억 지도": "memory map", "화면 메뉴": "screen menu",
+  "커맨드 센터의 에이드 칸": "Aide tab of Command Center", "메인 두뇌": "main brain", "지시문": "instructions", "에이드 본체": "Aide core",
+  "누름 감지": "key press watch", "마이크": "microphone", "상자 모양": "box look", "상자 앱": "box app", "서술형 버튼 줄": "essay button bar",
+  "서술형 근거": "essay sources", "끝난 일 대기함": "finished-work inbox", "브라우저 손": "browser hand", "말 쪼개기": "speech splitting",
+  "목소리": "voice", "목소리 합성": "voice synthesis", "받아쓰기": "dictation", "작업 보드": "work board", "안전 훅": "safety hooks",
+  "보냄 판정": "sent check", "물음과 답": "questions and answers", "둘러보기": "tour", "다시 켜기": "restart", "스펙 문서": "spec docs", "시험": "tests",
+};
 export function plainName(rel) {
-  for (const [rx, n] of NAMES) if (rx.test(rel)) return n;
+  for (const [rx, n] of NAMES) if (rx.test(rel)) return L(n, NAMES_EN[n] ?? basename(rel).replace(/\.[^.]+$/, ""));
   return basename(rel).replace(/\.[^.]+$/, "");
 }
 // 가로줄 = 영역 (음성, 상자, 기억, 채우기 …). 파일로 먼저, 없으면 말과 설명의 낱말로.
@@ -80,8 +89,10 @@ const AREA_BY_WORDS = [
   [/목소리|음성|받아쓰|마이크|소리|말하기|읽어\s*주|TTS|STT/i, "음성"], [/상자|헬퍼|동그라미|자막/, "상자"],
   [/기억|메모리|일지/, "기억"], [/지원서|채우|폼|이력서|서술형|자기소개/, "채우기"], [/커맨드\s*센터|보드|화면|시안|디자인/, "커맨드 센터"],
 ];
-export function areaOfFile(rel) { for (const [rx, a] of AREA_BY_FILE) if (rx.test(rel)) return a; return ""; }
-export function areaOfWords(s) { for (const [rx, a] of AREA_BY_WORDS) if (rx.test(String(s ?? ""))) return a; return ""; }
+const AREA_EN = { 상자: "box", 음성: "voice", 기억: "memory", 채우기: "forms", "커맨드 센터": "Command Center", 두뇌: "brain" };
+const areaName = (a) => L(a, AREA_EN[a] ?? a);
+export function areaOfFile(rel) { for (const [rx, a] of AREA_BY_FILE) if (rx.test(rel)) return areaName(a); return ""; }
+export function areaOfWords(s) { for (const [rx, a] of AREA_BY_WORDS) if (rx.test(String(s ?? ""))) return areaName(a); return ""; }
 
 // ── 작은 도구 ──────────────────────────────────────────────────────────────────────────────────
 const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return d; } };
@@ -263,14 +274,14 @@ export function scanLines(text, acc) {
 function toolLabel(name, i) {
   const f = String(i.file_path ?? i.notebook_path ?? "");
   if (name === "Bash") return clip(i.description || i.command, 70);
-  if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) return `고치는 중 · ${basename(f)}`;
-  if (name === "Read") return `읽는 중 · ${basename(f)}`;
-  if (name === "Grep" || name === "Glob") return "찾는 중";
-  if (name === "WebSearch") return clip(`웹 검색 · ${i.query ?? ""}`, 70);
-  if (name === "WebFetch") return "웹 페이지 읽는 중";
-  if (/look$/.test(name)) return "화면 보는 중";
-  if (/mac_script$/.test(name)) return clip(i.what || "맥 앱 다루는 중", 70);
-  if (/read_session$/.test(name)) return "지난 대화 읽는 중";
+  if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) return `${L("고치는 중", "Editing")} · ${basename(f)}`;
+  if (name === "Read") return `${L("읽는 중", "Reading")} · ${basename(f)}`;
+  if (name === "Grep" || name === "Glob") return L("찾는 중", "Searching");
+  if (name === "WebSearch") return clip(`${L("웹 검색", "Web search")} · ${i.query ?? ""}`, 70);
+  if (name === "WebFetch") return L("웹 페이지 읽는 중", "Reading a web page");
+  if (/look$/.test(name)) return L("화면 보는 중", "Looking at the screen");
+  if (/mac_script$/.test(name)) return clip(i.what || L("맥 앱 다루는 중", "Working in a Mac app"), 70);
+  if (/read_session$/.test(name)) return L("지난 대화 읽는 중", "Reading a past conversation");
   return clip(name.replace(/^mcp__[^_]+__/, ""), 40);
 }
 
@@ -307,7 +318,7 @@ const ASKING = /[?？]|까요|해\s?주세요|눌러\s?주세요/;
 const OPEN_Q = /어느|어떤|어떻게|무엇|무슨|뭐|뭘|몇|어디|언제|누구|아니면/;
 const YES_NO = /(까요|까|래요|나요|죠|겠어요)\s*[?？]?\s*$/;
 /** 보는 법을 묻는 물음 (코드가 붙이는 '둘러보기 / 말로 설명'): 사람이 막는 일이 아니다 */
-const VIEW_Q = /둘러\s?볼까요|보여\s?드릴까요|말로\s?설명할까요/;
+const VIEW_Q = /둘러\s?볼까요|보여\s?드릴까요|말로\s?설명할까요|or just tell you\?|want a tour\?/i;
 const IF_THEN_TELL = /^[^?？]*면[^?？]*(말해|말씀해|알려)\s?주세요[.!]?\s*$/;
 /**
  * 끝 보고가 물음으로 끝나면 그 물음: 소리 부분 첫 줄의 마지막 문장(따옴표 속 물음은 아님). '§답 긍정 | 아니요'가 있으면 그 이름.
@@ -536,16 +547,16 @@ export function board(o = {}) {
       words = t.words ? [String(t.words)] : wordsOf(c.sc?.prompt);
       summary = String(t.summary ?? "");
       const pidAlive = t.aide ? alive(t.aide) : true;
-      if (t.status === "running" && !pidAlive) { status = "said"; why = "cut"; chip = "끊겼어요 · 에이드가 꺼졌을 때"; }
+      if (t.status === "running" && !pidAlive) { status = "said"; why = "cut"; chip = L("끊겼어요 · 에이드가 꺼졌을 때", "Cut off · Aide was turned off"); }
       else if (t.status === "running") {
         const w = waits.get(t.id);
         const blocker = w && tasks.find((x) => x.id === w.on);
-        if (w && (blocker?.status === "running" || String(w.on).startsWith("x-"))) { status = "waiting"; why = `on:${w.on}`; chip = "앞 일이 끝나면 시작"; }
-        else if (!(c.sc?.tools > 0)) { status = "said"; chip = "맡기는 중"; }
-        else { status = "doing"; chip = c.sc?.last?.label || "하는 중"; if (c.quietMs > STALL_MS) chip = `${Math.round(c.quietMs / 60000)}분째 조용해요 · 마지막: ${chip}`; }
+        if (w && (blocker?.status === "running" || String(w.on).startsWith("x-"))) { status = "waiting"; why = `on:${w.on}`; chip = L("앞 일이 끝나면 시작", "Starts when the earlier work ends"); }
+        else if (!(c.sc?.tools > 0)) { status = "said"; chip = L("맡기는 중", "Handing over"); }
+        else { status = "doing"; chip = c.sc?.last?.label || L("하는 중", "Working"); if (c.quietMs > STALL_MS) chip = L(`${Math.round(c.quietMs / 60000)}분째 조용해요 · 마지막: ${chip}`, `Quiet for ${Math.round(c.quietMs / 60000)} min · last: ${chip}`); }
       } else if (t.status === "failed") {
-        if (t.cut && !t.answered) { status = "said"; why = "cut"; chip = t.cut === "limit" ? "사용 한도로 끊겼어요" : t.cut === "crash" ? "도중에 멈췄어요" : "끊겼어요 · 에이드가 다시 켜질 때"; }
-        else { status = "done"; why = "stopped"; chip = "멈췄어요"; }
+        if (t.cut && !t.answered) { status = "said"; why = "cut"; chip = t.cut === "limit" ? L("사용 한도로 끊겼어요", "Cut off by the usage limit") : t.cut === "crash" ? L("도중에 멈췄어요", "Stopped partway") : L("끊겼어요 · 에이드가 다시 켜질 때", "Cut off · Aide restarted"); }
+        else { status = "done"; why = "stopped"; chip = L("멈췄어요", "Stopped"); }
       } else {
         const head = summary.split("\n")[0].trim();
         const kept = t.reply ? null : parked.get(t.id)?.ask;
@@ -555,10 +566,10 @@ export function board(o = {}) {
       }
       if (!words.length && goal) title = goal;
     } else if (c.kind === "said") {
-      role = c.n.role ?? ""; pack = c.n.pack ?? ""; goal = c.n.desc ?? ""; words = c.n.words ?? []; status = "said"; chip = "맡기는 중";
+      role = c.n.role ?? ""; pack = c.n.pack ?? ""; goal = c.n.desc ?? ""; words = c.n.words ?? []; status = "said"; chip = L("맡기는 중", "Handing over");
     } else {
-      role = "다른 Claude 창"; status = c.quietMs < QUIET_MS ? "doing" : "done"; title = c.sc.title || clip(c.sc.prompt, 80);
-      chip = status === "doing" ? (c.sc.last?.label || "하는 중") : "에이드 밖에서 고친 것";
+      role = L("다른 Claude 창", "Other Claude window"); status = c.quietMs < QUIET_MS ? "doing" : "done"; title = c.sc.title || clip(c.sc.prompt, 80);
+      chip = status === "doing" ? (c.sc.last?.label || L("하는 중", "Working")) : L("에이드 밖에서 고친 것", "Changed outside Aide");
       words = c.sc.prompt && !c.sc.prompt.startsWith("<") ? [clip(c.sc.prompt, 160)] : [];
     }
     const files = [...c.files.values()].map((f) => ({ repo: f.repo, rel: f.rel, name: plainName(f.rel), area: areaOfFile(f.rel), dirty: !!f.dirty, lines: f.lines ?? 0, how: f.how, doc: DOC.test(f.rel) }));
@@ -569,7 +580,7 @@ export function board(o = {}) {
     const left = status === "done" ? unpushedOf(c) : [];
     if (!active && !left.length && !(now - c.at < WINDOW_MS) && !(tail && now - c.at < TAIL_MS)) continue;
     const areas = files.filter((f) => !f.doc).map((f) => f.area).filter(Boolean);
-    const area = mode(areas) || areaOfWords(`${words.join(" ")} ${goal}`) || "그 밖";
+    const area = mode(areas) || areaOfWords(`${words.join(" ")} ${goal}`) || L("그 밖", "Other");
     const plan = plans.get(c.id);
     const proj = c.kind === "outside" ? projOfRepo(c.repo) : projOfPack(pack);
     // 응답 크기 (2026-12-08, 250KB·한글이라 실제 400KB 넘음): 오래된 끝난 일은 끝 보고를 빼고(칩에 첫 줄), 끝난 일의 파일은 안 담긴 것만
@@ -613,7 +624,7 @@ export function board(o = {}) {
       edge(live[i], live[j], "strong", plainName(rel), k.replace("\0", "/"));
     }
   }
-  for (const c of out) if (c.waits_on && byId.has(c.waits_on)) edge(c.id, c.waits_on, "strong", "기다림", "");
+  for (const c of out) if (c.waits_on && byId.has(c.waits_on)) edge(c.id, c.waits_on, "strong", L("기다림", "waiting"), "");
   const dirtyOwner = (repoRel) => owners.get(repoRel) ?? [];
   for (const c of out) {
     if (!c.plan || c.status === "done") continue;
@@ -623,7 +634,7 @@ export function board(o = {}) {
       for (const id of dirtyOwner(`${r}\0${rel}`)) if (id !== c.id) edge(c.id, id, "weak", plainName(rel), `${r}/${rel}`);
     }
     for (const f of c.plan.near) {
-      for (const d of out) if (d.id !== c.id && d.status !== "done" && d.files.some((x) => `${x.repo}/${x.rel}` === f)) edge(c.id, d.id, "weak", `${plainName(relative(repoOf(repos, f) ?? "/", f))}을(를) 부름`, f);
+      for (const d of out) if (d.id !== c.id && d.status !== "done" && d.files.some((x) => `${x.repo}/${x.rel}` === f)) edge(c.id, d.id, "weak", L(`${plainName(relative(repoOf(repos, f) ?? "/", f))}을(를) 부름`, `calls ${plainName(relative(repoOf(repos, f) ?? "/", f))}`), f);
     }
   }
   // 실선이 있는 쌍의 점선은 지운다
@@ -664,12 +675,12 @@ export function myTurn(b) {
 }
 /** 소리로 읽을 글 (메인이 그대로 읽는다) */
 export function turnSay(t) {
-  if (!t.n) return `지금 확인할 일은 없어요.${t.stuck ? ` 멈춘 일은 ${t.stuck}개 있어요.` : ""}`;
-  const L = [`확인 필요가 ${t.n}개예요.`];
-  for (const i of t.items.slice(0, 5)) L.push(i.need === "answer" ? `${i.role}가 물어요: ${i.question}` : `${i.role}의 '${i.what}'은 끝났는데 확인해 주세요.`);
-  if (t.n > 5) L.push(`나머지 ${t.n - 5}개는 작업 보드에 있어요.`);
-  if (t.stuck) L.push(`멈춘 일도 ${t.stuck}개 있어요.`);
-  return L.join(" ");
+  if (!t.n) return L(`지금 확인할 일은 없어요.${t.stuck ? ` 멈춘 일은 ${t.stuck}개 있어요.` : ""}`, `Nothing needs you right now.${t.stuck ? ` Stopped pieces of work: ${t.stuck}.` : ""}`);
+  const out = [L(`확인 필요가 ${t.n}개예요.`, `Things that need you: ${t.n}.`)];
+  for (const i of t.items.slice(0, 5)) out.push(i.need === "answer" ? L(`${i.role}가 물어요: ${i.question}`, `${i.role} asks: ${i.question}`) : L(`${i.role}의 '${i.what}'은 끝났는데 확인해 주세요.`, `${i.role}'s "${i.what}" is done; please check it.`));
+  if (t.n > 5) out.push(L(`나머지 ${t.n - 5}개는 작업 보드에 있어요.`, `The other ${t.n - 5} are on the work board.`));
+  if (t.stuck) out.push(L(`멈춘 일도 ${t.stuck}개 있어요.`, `Stopped pieces of work: ${t.stuck}.`));
+  return out.join(" ");
 }
 const mode = (xs) => { const m = new Map(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ""; };
 

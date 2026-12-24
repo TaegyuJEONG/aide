@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { AIDE_HOME } from "./aide-paths.js";
 import { isReply } from "./short-reply.js";
 import { userChromeAllowed } from "./v2/ab.js";
+import { L } from "./lang.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -43,7 +44,7 @@ export function viewMode(kind: ReportKind, way: Way): "show" | "tell" | "ask" | 
   if (way.by === "setting") return way.setting;
   if (way.by === "yes") return "show";
   const l = way.by === "button" ? String(way.label ?? "").trim() : "";
-  if (l === "tell" || l === TELL_LABEL || /^말로/.test(l)) return "tell";
+  if (l === "tell" || l === tellLabel() || /^(?:말로|explain|tell|read|by voice)/i.test(l)) return "tell";
   // "둘러보기", "show", and "now" from a box not rebuilt yet (its only button was "지금 듣기")
   return "show";
 }
@@ -51,30 +52,39 @@ export function viewMode(kind: ReportKind, way: Way): "show" | "tell" | "ask" | 
 /** works whose report was told in words just now: their box's answer reads "말로 설명" (cc/main.ts viewed) */
 export const toldWork = new Set<string>();
 /** the two answers' button names */
-export const SHOW_LABEL = "둘러보기", APPLY_LABEL = "적용하고 둘러보기", TELL_LABEL = "말로 설명";
+// English when the user's language is English (config/settings.json locale -> VS_LOCALE): the card shows these words.
+const en = () => String(process.env.VS_LOCALE ?? "ko").toLowerCase().startsWith("en");
+export const showLabel = () => en() ? "Tour" : "둘러보기", applyLabel = () => en() ? "Apply and tour" : "적용하고 둘러보기", tellLabel = () => en() ? "Explain by voice" : "말로 설명";
+/** the question asked by choiceQuestion (either language): its two answers are the box's buttons */
+export const isChoiceQuestion = (q: string) => /말로 설명할까요\?$|or should I explain it by voice\?$/.test(q);
+export const isApplyChoice = (q: string) => /적용하고 둘러볼까요, 말로 설명할까요\?$|Apply it and take the tour, or should I explain it by voice\?$/.test(q);
 // ready: a tour script is there. Only this is asked first; the report itself is read only for "말로 설명" (2026-12-09, the
 // user: "둘러보기가 완성됐습니다. 지금 보시겠어요? 아니면 그냥 말로 들을까요?"). It still ends "말로 설명할까요?", which the
 // box app reads to put the two answers under it (helper Overlay.swift QuickAnswers) and the work board reads as no block.
-export const choiceQuestion = (pending?: boolean, ready?: boolean) => pending ? "아직 적용 전이에요. 적용하고 둘러볼까요, 말로 설명할까요?"
-  : ready ? "둘러보기가 준비됐어요. 지금 둘러볼까요, 말로 설명할까요?" : "둘러보기로 볼까요, 말로 설명할까요?";
+export const choiceQuestion = (pending?: boolean, ready?: boolean) =>
+  pending ? L("아직 적용 전이에요. 적용하고 둘러볼까요, 말로 설명할까요?", "It is not applied yet. Apply it and take the tour, or should I explain it by voice?")
+  : ready ? L("둘러보기가 준비됐어요. 지금 둘러볼까요, 말로 설명할까요?", "The tour is ready. Want to take it now, or should I explain it by voice?")
+  : L("둘러보기로 볼까요, 말로 설명할까요?", "Want to take the tour, or should I explain it by voice?");
 
 const YESWORD = "(?:네|넵|예|응|어|그래|그래요|좋아|좋아요|오케이|ok|okay)";
 const TELL = new RegExp(`^(?:${YESWORD}[\\s,.!]*)?(?:그냥\\s*)?(?:(?:말로(?:만)?(?:\\s*설명)?|설명(?:만)?)(?:\\s*(?:으로|해\\s*줘|해\\s*주세요|해|해\\s*줄래|듣기|듣자|들을게|들을래|들려\\s*줘|부탁해))?|들려\\s*줘|들려\\s*주세요|들을게|들을래|말해\\s*줘)[\\s.!~요]*$`, "i");
+const TELL_EN = /^(?:(?:yes|yeah|ok|okay|sure)[\s,.!]*)?(?:just\s*)?(?:explain(?:\s+it)?(?:\s+by\s+voice)?|tell\s+me|read\s+it(?:\s+(?:out|aloud))?|by\s+voice|voice)(?:\s+please)?[\s.!~]*$/i;
 /** a whole short answer to "둘러보기로 볼까요, 말로 설명할까요?" said aloud */
 export function viewChoice(words: string): "show" | "tell" | null {
-  if (isReply(TELL, words)) return "tell";
-  if (isViewYes(words) || isReply(/^(?:적용하고\s*)?(?:둘러\s*보기|화면)(?:로)?(?:\s*(?:해\s*줘|해|볼게|볼래|보자|부탁해))?[\s.!~요]*$/, words)) return "show";
+  if (isReply(TELL, words) || isReply(TELL_EN, words)) return "tell";
+  if (isViewYes(words) || isReply(/^(?:apply\s+(?:it\s+)?and\s+)?(?:(?:take\s+|do\s+)?the\s+)?(?:tour|show\s+me)(?:\s+(?:please|now))?[\s.!~]*$/i, words) || isReply(/^(?:적용하고\s*)?(?:둘러\s*보기|화면)(?:로)?(?:\s*(?:해\s*줘|해|볼게|볼래|보자|부탁해))?[\s.!~요]*$/, words)) return "show";
   return null;
 }
 /** a report without its closing "둘러볼까요?" (code asks its own question) */
-export const withoutViewQuestion = (text: string) => String(text ?? "").replace(/(^|(?<=[.!?。？！]\s)|(?<=\n))[^.!?。？！\n]*(둘러\s?볼|둘러보기로|보여\s?드릴)[^.!?。？！\n]*[?？]\s*$/, "").trim();
+export const withoutViewQuestion = (text: string) => String(text ?? "").replace(/(^|(?<=[.!?。？！]\s)|(?<=\n))[^.!?。？！\n]*(둘러\s?볼|둘러보기로|보여\s?드릴|\btour\b|explain it by voice|show it to you)[^.!?。？！\n]*[?？]\s*$/i, "").trim();
 
 /** an answer button that means "show me" */
-export const isViewLabel = (label: string) => /둘러\s?보|보여\s?(줘|주)|시안\s?보|화면\s?보/.test(String(label ?? ""));
+export const isViewLabel = (label: string) => /둘러\s?보|보여\s?(줘|주)|시안\s?보|화면\s?보|^(?:apply and )?tour$|^show me/i.test(String(label ?? ""));
 
 /** a whole short yes to seeing it ("네", "들을게", "보여 줘", "둘러보자"), nothing else asked */
+const VIEW_YES_EN = /^(?:(?:yes|yeah|yep|sure|ok|okay|please)[\s,.!]*)+(?:show\s+me)?[\s.!~]*$|^show\s+me[\s.!~]*$/i;
 const VIEW_YES = /^(?:(?:네|넵|예|응|어|그래|그래요|좋아|좋아요|오케이|ok|okay)[\s,.!]*)?(?:지금\s*)?(?:(?:네|넵|예|응|어|그래|그래요|좋아|좋아요|오케이|ok|okay|들려\s*줘|들려\s*주세요|들을게|들을래|말해\s*줘|해\s*줘|보여\s*줘|보여\s*주세요|볼게|볼래|보자|같이\s*보자|둘러\s*보자|둘러\s*볼게|둘러\s*볼래|둘러\s*보기))[\s.!~요]*$/i;
-export const isViewYes = (words: string) => isReply(VIEW_YES, words);
+export const isViewYes = (words: string) => isReply(VIEW_YES, words) || isReply(VIEW_YES_EN, words);
 
 // "§대본 <path>" (prompts.ts REPORT), one line per script: the only way a report names a tour. A path anywhere else in the
 // report is not one (2026-12-10: a PM's details named the tour it was asked about, code took it as the PM's own, and the
@@ -173,7 +183,7 @@ export class TourPlayer {
     const c = spawn(process.execPath, [this.d.cmd ?? resolve(ROOT, "src/tour/tour.mjs"), script, "--front", "--open", ...(this.d.args ?? [])], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
     this.child = c;
     let started = false, buf = "", err = "";
-    const timer = setTimeout(() => { if (!started) { c.kill("SIGTERM"); fail("화면이 앞에 오지 않았어요"); } }, this.d.startMs ?? 30_000);
+    const timer = setTimeout(() => { if (!started) { c.kill("SIGTERM"); fail(L("화면이 앞에 오지 않았어요", "The screen did not come to the front")); } }, this.d.startMs ?? 30_000);
     c.stderr?.on("data", (x) => { err = (err + x).slice(-600); });
     c.stdout?.on("data", (x) => {
       buf += x;
@@ -268,7 +278,7 @@ export function present(i: Showing, d: {
     const last = String(readScript(list[k])?.steps.at(-1)?.say ?? "");
     void d.player.play(list[k], {
       onSaid: () => k + 1 < list.length ? playAt(k + 1) : d.note(`둘러보기를 마쳤어${id}. 마지막으로 한 말: "${last}". 사용자의 다음 말이 이것에 대한 것이면 그 일을 이어서 해.`),
-      onFail: () => { if (k > 0) return; unmarkSeen(keys); const body = withoutViewQuestion(i.text) || i.text; d.speak(`화면을 띄우지 못해서 말로 전할게요. ${body}`, i.task); },
+      onFail: () => { if (k > 0) return; unmarkSeen(keys); const body = withoutViewQuestion(i.text) || i.text; d.speak(`${en() ? "I could not open the screen, so I will tell you in words." : "화면을 띄우지 못해서 말로 전할게요."} ${body}`, i.task); },
     });
   };
   playAt(0);

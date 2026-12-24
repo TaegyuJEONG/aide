@@ -15,6 +15,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changing } from "./changing.mjs";
 import { mins, stepEstimate } from "./durations.mjs";
+import { L } from "../lang.mjs";
 
 export const SCRIPT = fileURLToPath(import.meta.url);
 export const aideHome = (env = process.env) => resolve(String(env.AIDE_HOME || join(homedir(), ".aide")).replace(/^~(?=\/|$)/, homedir()));
@@ -111,25 +112,26 @@ export function progress(h, task, now = Date.now()) {
   const cur = steps.find((s) => !s.end), total = steps.length, since = cur?.start ? Date.parse(cur.start) : 0;
   return { total, n: cur ? cur.n : total + 1, name: cur?.name ?? "", since, elapsedMs: since ? Math.max(0, now - since) : 0, role: list.role ?? "", steps };
 }
-const secs = (ms) => (ms < 90_000 ? `${Math.round(ms / 1000)}초째` : `${Math.round(ms / 60_000)}분째`);
+const secs = (ms) => (ms < 90_000 ? L(`${Math.round(ms / 1000)}초째`, `${Math.round(ms / 1000)}s in`) : L(`${Math.round(ms / 60_000)}분째`, `${Math.round(ms / 60_000)} min in`));
+const stepOf = (n, total) => L(`${n}/${total}단계`, `step ${n}/${total}`);
 /** "4/8단계 · 30초째" (the board), with the record's usual length of one step when there is one */
 export function progressLine(h, task, now = Date.now()) {
   const p = progress(h, task, now);
   if (!p) return "";
-  if (p.n > p.total) return `${p.total}/${p.total}단계 끝`;
+  if (p.n > p.total) return L(`${p.total}/${p.total}단계 끝`, `step ${p.total}/${p.total} done`);
   const est = stepEstimate(h, p.role, p.total);
-  return `${p.n}/${p.total}단계 · ${secs(p.elapsedMs)}${est ? ` · 보통 ${mins(est)}` : ""}`;
+  return `${stepOf(p.n, p.total)} · ${secs(p.elapsedMs)}${est ? ` · ${L("보통", "usually")} ${mins(est)}` : ""}`;
 }
 /** the role box's words for a steps command (cc/main.ts sees the call before it runs), or "" */
 export function labelOf(command, h = aideHome()) {
   const c = String(command ?? "");
   const m = /steps\.mjs["']?\s+(set|done)\b/.exec(c);
   if (!m) return "";
-  if (m[1] === "set") { const all = [...c.matchAll(/--step\s+(?:"([^"]*)"|'([^']*)'|(\S+))/g)].map((x) => x[1] ?? x[2] ?? x[3]); return all.length ? `1/${all.length}단계 · ${all[0]}` : ""; }
+  if (m[1] === "set") { const all = [...c.matchAll(/--step\s+(?:"([^"]*)"|'([^']*)'|(\S+))/g)].map((x) => x[1] ?? x[2] ?? x[3]); return all.length ? `${stepOf(1, all.length)} · ${all[0]}` : ""; }
   const task = /--task\s+["']?([\w-]+)/.exec(c)?.[1], n = Number(/--n\s+["']?(\d+)/.exec(c)?.[1]);
   const p = task && n ? progress(h, task) : null;
   if (!p) return "";
-  return n >= p.total ? `${p.total}/${p.total}단계 끝` : `${n + 1}/${p.total}단계 · ${p.steps[n].name}`;
+  return n >= p.total ? L(`${p.total}/${p.total}단계 끝`, `step ${p.total}/${p.total} done`) : `${stepOf(n + 1, p.total)} · ${p.steps[n].name}`;
 }
 
 /** Lines for a role continued after a restart (cc/main.ts resumeCut): finished steps and what each left, the step it was in,

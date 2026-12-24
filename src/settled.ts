@@ -1,3 +1,4 @@
+import { L } from "./lang.mjs";
 // What a restart must not bring back (rule: a restart carries on the state from before it, what is already over does not come back, and what is said
 // is fitted to the moment it is heard).
 //
@@ -28,7 +29,7 @@ export const RESTART_DUE = /다시\s*켜(면|야)|다시\s*켠\s*뒤|켜야\s*(�
  *  커밋하거나 다시 켜지 않아서 지금 화면에는 적용 전이에요." was read after a restart with the new line after it). After a
  *  restart these are false: the sentence goes, and the line stands where it was. */
 export const RESTART_STALE = /다시\s*켜지\s*않|안\s*켜(서|고|았)|켜기\s*전|적용\s*전이|(다시|새로)\s*켤게요|(다시|새로)\s*켜겠|재시작할게요|다시\s*켜(는|고\s*있)|(I'll|I will|going to) restart|not restarted yet|before (a|the) restart/i;
-const LINE_KO = "그 뒤에 에이드를 다시 켰어요.", LINE_EN = "Aide has been restarted since.";
+const LINE_KO = L("그 뒤에 에이드를 다시 켰어요.", "Aide was restarted after that."), LINE_EN = "Aide has been restarted since.";
 
 export type Follower = { id: string; who: string; at: number };
 export type Facts = {
@@ -77,7 +78,7 @@ export function endsAsking(text: string): boolean {
  *  (the main does it with its tool) and not "둘러볼까요?" (code shows it). */
 export function asksToDo(question: string): boolean {
   const q = String(question ?? "").trim();
-  if (!isQuestion(q) || RESTART_ASK.test(q) || /둘러\s?볼까요|보여\s?드릴까요|말로\s?설명할까요/.test(q)) return false;
+  if (!isQuestion(q) || RESTART_ASK.test(q) || /둘러\s?볼까요|보여\s?드릴까요|말로\s?설명할까요|or just tell you\?|want a tour\?/i.test(q)) return false;
   return /(맡길|맡겨도\s*될|시작할|만들|고칠|넣을|바꿀|적용할|진행할|구현할|정리할|지울|옮길|합칠|붙일|더할|뺄|쓸|적을|올릴|돌릴|할)까요/.test(q);
 }
 

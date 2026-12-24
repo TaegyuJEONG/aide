@@ -4,6 +4,7 @@
 //   - 이력서: "Upload a CV" 칸. 자동 업로드는 SAP 쪽에서 오류가 나서, 사용자가 직접 올리도록 남긴다.
 //   - 답의 출처: 사용자가 방금 답한 것(멈춘 칸만) → 저장된 답 → 이력서. 이력서·저장에 없으면 묻는다. 지어내지 않는다.
 //   - 마지막 "Apply" 버튼(제출)은 누르지 않는다.
+import { L } from "./lang.mjs";
 import { readResume } from "./judge.js";
 import { POINTER_INSTALL, activate, evaluate, send, trustedClick, trustedType, type Target } from "./cdp.js";
 import { applicant, saveAnswers, key, CONSENT, KNOCKOUT, focusField } from "./greenhouse.js";
@@ -207,14 +208,14 @@ export async function fill(t: Target, givenIn: Record<string, string> = {}, resu
         step.skipped.push(f.label);
         continue;
       }
-      const why = CONSENT.test(f.label) ? "동의 칸이라 직접 골라 주셔야 해요" : KNOCKOUT.test(f.label) ? "회사마다 조건이 달라 직접 답해 주셔야 해요" : "이력서와 저장된 답에 없어요";
+      const why = CONSENT.test(f.label) ? L("동의 칸이라 직접 골라 주셔야 해요", "This is a consent box, so you need to choose it yourself") : KNOCKOUT.test(f.label) ? "회사마다 조건이 달라 직접 답해 주셔야 해요" : "이력서와 저장된 답에 없어요";
       asked = { field: f.id, label: f.label };
       step.next = { field: f.id, label: f.label, why };
       break;
     }
     if (CONSENT.test(f.label) && v.source !== "사용자") {
       asked = { field: f.id, label: f.label };
-      step.next = { field: f.id, label: f.label, why: "동의 칸이라 직접 골라 주셔야 해요" };
+      step.next = { field: f.id, label: f.label, why: L("동의 칸이라 직접 골라 주셔야 해요", "This is a consent box, so you need to choose it yourself") };
       break;
     }
     let err: string | null | undefined;
@@ -224,7 +225,7 @@ export async function fill(t: Target, givenIn: Record<string, string> = {}, resu
     const after = (await fields(t)).find((x) => x.id === f.id);
     if (err || after?.error) {
       asked = { field: f.id, label: f.label };
-      step.next = { field: f.id, label: f.label, why: `"${v.value}"(${v.source})를 넣지 못했어요: ${err || after?.error}`, options };
+      step.next = { field: f.id, label: f.label, why: L(`"${v.value}"(${v.source})를 넣지 못했어요: ${err || after?.error}`, `Could not enter "${v.value}" (${v.source}): ${err || after?.error}`), options };
       break;
     }
     step.filled.push({ label: f.label, value: v.value, source: v.source });

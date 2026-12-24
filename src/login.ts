@@ -59,9 +59,9 @@ export class Login {
 
   /** 물음의 답 (네 · 아니요). 돌려주는 글은 기록용 */
   answer(yes: boolean): string {
-    if (!yes) { this.d.speak(this.L("알겠어요. 로그인하기 전에는 제가 일을 못 해요.", "Okay. I can't work until you log in.")); return "로그인하지 않기로 했어."; }
+    if (!yes) { this.d.speak(this.L("알겠어요. 로그인하기 전에는 제가 일을 못 해요.", "Okay. I can't work until you log in.")); return this.L("로그인하지 않기로 했어.", "Not logging in."); }
     this.open();
-    return "Claude 로그인 화면을 열었어.";
+    return this.L("Claude 로그인 화면을 열었어.", "Opened the Claude login page.");
   }
 
   private open() {

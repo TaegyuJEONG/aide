@@ -7,6 +7,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import * as memory from "../aide-memory.js";
 import { core } from "./utterance.js";
+import { L } from "../lang.mjs";
 
 export type List = { title?: string; items: string[]; selected?: number };
 /** 상자(data/ui.json)에 더하는 값. null이면 지운다. */
@@ -89,7 +90,7 @@ const SKILLS_DIR = resolve("skills");
 /** SKILL.md 머리말(--- ... ---)을 읽는다. intents는 "이름: 정규식" 줄들. */
 export function parseSkillMd(text: string): { name: string; description: string; priority: number; intents: { name: string; re: RegExp }[] } {
   const m = text.match(/^---\n([\s\S]*?)\n---/);
-  if (!m) throw new Error("SKILL.md에 머리말이 없어요");
+  if (!m) throw new Error(L("SKILL.md에 머리말이 없어요", "SKILL.md has no header"));
   const out = { name: "", description: "", priority: 50, intents: [] as { name: string; re: RegExp }[] };
   let inIntents = false;
   for (const line of m[1].split("\n")) {

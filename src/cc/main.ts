@@ -94,6 +94,8 @@ import { MAIN, MODE, SPEC, MAIN_TOOLS, ROLE_TOOLS, PERMIT_TOOL, HANDED, PASSED, 
 import { requestRestart, setSource, cutByRestart, DRAIN_SEEN, type Now as RestartNow } from "../restart.js";
 import { AIDE_ROOT } from "../install-root.js";
 import { enTitle } from "../en-guard.mjs";
+import * as ownWork from "../project-work.js"; // the user's own Claude Code projects
+import * as ownCards from "./project-cards.js";
 
 const MAIN_MODEL = process.env.VS_MAIN_MODEL ?? "sonnet";
 // When the main's model is busy (529 overloaded), Claude Code answers with this one instead (--fallback-model). 2026-12-07 the
@@ -234,7 +236,7 @@ type Entry = { title: string; did: string; not_done: string };
 const entry = (title: unknown, did?: unknown, left?: unknown): Entry => {
   const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
   const not = clean(left);
-  return { title: clean(title) || "(정리 없음)", did: clean(did), not_done: /^(없음|없어|없다|-|none)\.?$/i.test(not) ? "" : not };
+  return { title: clean(title) || L("(정리 없음)", "(no summary)"), did: clean(did), not_done: /^(없음|없어|없다|-|none)\.?$/i.test(not) ? "" : not };
 };
 type Work = {
   id: string; key: string; cwd: string; p: ChildProcess; openedAt: number;
@@ -380,6 +382,8 @@ export class Cc {
       start: (job: any) => this.qaLaunch(job), onStart: (job: any) => this.qaStarted(job),
       onTool: (job: any, name: string, input: any) => this.qaTool(job, name, input), onEnd: (job: any, r: any) => this.qaEnded(job, r) });
     if (d.qaStart !== false && d.recoverSent !== false) setTimeout(() => { try { this.qa.boot(); } catch (e: any) { this.d.log?.(`  (QA 다시 시작 실패: ${e?.message ?? e})`); } }, 8_000).unref?.();
+    ownWork.setHost(ownCards.host({ say: (t) => this.d.say(t), report: this.d.report && ((t, who, o) => this.d.report!(t, who, o)), log: this.d.log }));
+    if (d.recoverSent !== false) setTimeout(() => { try { ownCards.boot(); } catch (e: any) { this.d.log?.(`  (own projects: ${e?.message ?? e})`); } }, 8_000).unref?.();
     // the main's `question` tool on a role box's question (src/floor.ts act): a yes or an answer goes to the role by the
     // main's own SendMessage (the box closes when the role takes it up); no, skip: the box closes without the role
     floor.own("role", (a, q) => {
@@ -505,7 +509,8 @@ export class Cc {
     floor.answered(task);
     this.askState(task, how, { answer, by });
     if (!q.log || !answer) return;
-    const line = how === "skipped" ? `답: ${answer} (건너뜀)` : by.length ? `답: ${answer} → ${by.join(", ")}가 이어서` : `답: ${answer}`;
+    const line = how === "skipped" ? L(`답: ${answer} (건너뜀)`, `Answer: ${answer} (skipped)`)
+      : by.length ? L(`답: ${answer} → ${by.join(", ")}가 이어서`, `Answer: ${answer} → ${by.join(", ")} takes it`) : L(`답: ${answer}`, `Answer: ${answer}`);
     q.log = { ...q.log, summary: `${q.log.summary ?? ""}\n${line}`.trim(), reply: { question: q.question, answer, how, by, at: new Date().toISOString() } };
     try { taskLog.record(q.log); } catch {}
   }
@@ -577,7 +582,7 @@ export class Cc {
     }
     if (writer) { writer.pressed = true; writer.viewAsked = isViewLabel(label); } // what it comes back with is what the user asked for
     this.askState(task, "pending", { answer: label }); // the box reacts at once
-    void this.turn(`[답] ${q.who}: ${label}`, { answer: { task, label } });
+    void this.turn(L(`[답] ${q.who}: ${label}`, `[answer] ${q.who}: ${label}`), { answer: { task, label } });
     return true;
   }
 
@@ -598,7 +603,7 @@ export class Cc {
       const label = what === "yes" ? q.yes || L("네", "Yes") : q.no || L("아니요", "No");
       const goes = what === "yes" || !!q.either;
       const reply = { question: q.question, answer: label, how: (goes ? "handed" : "skipped") as "handed" | "skipped", by: goes ? ["Aide"] : [], at: new Date().toISOString() };
-      try { taskLog.record({ ...log, summary: `${log.summary ?? ""}\n답: ${label}${goes ? "" : " (건너뜀)"} (작업 보드)`.trim(), reply }); } catch {}
+      try { taskLog.record({ ...log, summary: `${log.summary ?? ""}\n${L(`답: ${label}${goes ? "" : " (건너뜀)"} (작업 보드)`, `Answer: ${label}${goes ? "" : " (skipped)"} (work board)`)}`.trim(), reply }); } catch {}
       if (!goes) return true;
       const same = !!log.session && log.session === this.work?.id;
       const file = existsSync(log.session_file) ? log.session_file : "";
@@ -614,7 +619,7 @@ export class Cc {
     }
     // drop
     const stopped = this.stopTask(task);
-    if (log) try { taskLog.record({ ...log, ...(log.status === "running" && !stopped ? { status: "failed" as const } : {}), answered: "dropped", summary: `${log.summary ?? ""}${log.summary ? "\n" : ""}(작업 보드에서 사용자가 그만두기로 했어요)` }); } catch {}
+    if (log) try { taskLog.record({ ...log, ...(log.status === "running" && !stopped ? { status: "failed" as const } : {}), answered: "dropped", summary: `${log.summary ?? ""}${log.summary ? "\n" : ""}${L("(작업 보드에서 사용자가 그만두기로 했어요)", "(You dropped this on the work board)")}` }); } catch {}
     return stopped || !!log;
   }
 
@@ -713,7 +718,7 @@ export class Cc {
       if (this.d.report) this.d.report(this.speakable(clean(head)), [who], { title: log.goal?.slice(0, 40), task: job.id, follows: job.coder });
       else this.d.say(this.speakable(clean(head)), REPORT_BY);
     }
-    emit({ type: "done", text: `QA 끝 (코드가 돌림): ${job.id} (${r.ok ? "completed" : "failed"})` });
+    emit({ type: "done", text: `${L("QA 끝 (코드가 돌림)", "QA ended (run by code)")}: ${job.id} (${r.ok ? "completed" : "failed"})` });
     const note = this.qaNote(job, r);
     if (note) void this.turn(L("[자동] QA 결과", "[auto] QA result"), { note });
   }
@@ -797,7 +802,7 @@ export class Cc {
     const judging = stopJudge();
     let n = 0;
     for (const w of this.works) for (const t of Cc.running(w)) { n++; t.userStop = true; this.write(w, { type: "control_request", request_id: `stop-${Date.now()}-${t.id}`, request: { subtype: "stop_task", task_id: t.id } }); }
-    return n > 0 || judging;
+    return ownWork.stop() || n > 0 || judging;
   }
 
   // ── restarts (src/restart.ts Source) ──────────────────────────────────────────────────────────────────────────────
@@ -836,7 +841,7 @@ export class Cc {
   /** Stop one role (its box's stop button). */
   stopTask(id: string): boolean {
     const w = this.works.find((x) => x.tasks.get(id)?.running);
-    if (!w) return false;
+    if (!w) return ownWork.stop(id);
     w.tasks.get(id)!.userStop = true;
     this.write(w, { type: "control_request", request_id: `stop-${Date.now()}-${id}`, request: { subtype: "stop_task", task_id: id } });
     return true;
@@ -981,7 +986,7 @@ export class Cc {
     const args = ["-p", "--model", MAIN_MODEL, ...(MAIN_FALLBACK && MAIN_FALLBACK !== MAIN_MODEL ? ["--fallback-model", MAIN_FALLBACK] : []), "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--forward-subagent-text",
       // No --tools list and no --strict-mcp-config: either one keeps the user's claude.ai connectors out (measured 2026-11-26,
       // claude 2.1.322: "Gmail을 읽을 도구가 없어서요"). snapshot off: a resumed work gets the prompt as it is now.
-      "--system-prompt", [MAIN, MODE(mode), SPEC()].filter(Boolean).join("\n\n"), "--system-prompt-snapshot", "off", "--setting-sources", "",
+      "--system-prompt", [MAIN, MODE(mode), SPEC(), ownWork.mainBlock()].filter(Boolean).join("\n\n"), "--system-prompt-snapshot", "off", "--setting-sources", "",
       "--mcp-config", JSON.stringify({ mcpServers: { aide: { type: "http", url: `${AIDE_MCP_URL}/${encodeURIComponent(key)}`, alwaysLoad: true } } }),
       "--permission-mode", "default", "--permission-prompt-tool", `mcp__aide__${PERMIT}`, "--plugin-dir", plug.root, ...(resume ? ["--resume", id] : ["--session-id", id]),
       ...[...new Set([...(cwd === Cc.SCRATCH() ? [] : [Cc.SCRATCH()]), ...plug.repos])].flatMap((r) => ["--add-dir", r]), "--allowedTools", "mcp__aide", ...BUILTIN];
@@ -1022,7 +1027,7 @@ export class Cc {
       unregisterMcp(key);
       if (!this.work) flow.close(Cc.flowDir(w));
     }));
-    registerMcp(key, [...MAIN_TOOLS, ...ROLE_TOOLS, PERMIT_TOOL], (name, a) => this.tool(w, name, a));
+    registerMcp(key, [...MAIN_TOOLS, ...ROLE_TOOLS, PERMIT_TOOL, ownWork.TOOL], (name, a) => this.tool(w, name, a));
     mkdirSync(join(mem.AIDE_HOME(), "work"), { recursive: true });
     this.work = w;
     this.saveState(w);
@@ -1272,7 +1277,7 @@ export class Cc {
       const consented = (!!t.viewAsked || again) && !t.userStop;
       t.viewAsked = false;
       const role0 = whole ? parseAsk(report) : null;
-      const viewQ = (x: Ask | null) => !!x && (isViewLabel(x.yes) || /둘러\s?볼|둘러보기로|보여\s?드릴/.test(x.question));
+      const viewQ = (x: Ask | null) => !!x && (isViewLabel(x.yes) || /둘러\s?볼|둘러보기로|보여\s?드릴|\btour\b|show it to you/i.test(x.question));
       // the setting "화면이 바뀐 일 보고" (src/settings.ts tourReport): ask (default) · show · tell
       const how = tourReport();
       let found = whole ? parseShow(report) : undefined;
@@ -1308,7 +1313,7 @@ export class Cc {
       if (!due) asks = settle(undefined);
       else {
         const scripts = found?.script ? [found.script, ...(found.more ?? [])] : [];
-        const check = scripts.length ? (this.d.checkTour ?? ((l) => checkTour(l, { log: this.d.log })))(scripts) : Promise.resolve<TourCheck>({ ok: false, failed: [], why: "대본이 없어요" });
+        const check = scripts.length ? (this.d.checkTour ?? ((l) => checkTour(l, { log: this.d.log })))(scripts) : Promise.resolve<TourCheck>({ ok: false, failed: [], why: L("대본이 없어요", "there is no tour script") });
         const back = t.tourBack ?? 0;
         const job = check.catch((err): TourCheck => ({ ok: false, failed: [], why: String(err?.message ?? err) })).then((r): boolean => {
           if (r.ok) { t.tourBack = 0; settle({ ...found!, ready: true, ...(r.url ? { url: r.url } : {}) }); return false; }
@@ -1338,7 +1343,7 @@ export class Cc {
           if (e.status === "completed" && !t.drained && !t.dismissed) void moved.then(() => this.userStep(h, t));
         }
       }
-      emit({ type: "done", text: `cc 역할 끝: ${t.who} (${e.status})` });
+      emit({ type: "done", text: L(`cc 역할 끝: ${t.who} (${e.status})`, `Role ended: ${t.who} (${e.status})`) });
       if (this.closing.has(w) && !Cc.running(w).length) this.finish(w); // the closed session's last role ended
       return;
     }
@@ -1419,7 +1424,7 @@ export class Cc {
         ms: e.duration_ms, in: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, out: u.output_tokens, costTotalUsd: e.total_cost_usd });
       // the model that answered: the fallback when MAIN_MODEL was busy this turn (model_fallback, see retryEvent)
       const usedModel = w.fellBack ?? MAIN_MODEL; w.fellBack = undefined;
-      emit({ type: "model", text: `${usedModel} (cc ${noted ? "알림" : "메인"})`, ms: e.duration_ms, firstMs: e.ttft_ms, tokens: { input: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0 } } as any);
+      emit({ type: "model", text: `${usedModel} (cc ${noted ? L("알림", "notice") : L("메인", "main")})`, ms: e.duration_ms, firstMs: e.ttft_ms, tokens: { input: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0 } } as any);
       // the main's own buttons: "§버튼 …" lines at the end of its answer (prompts.ts MAIN) go to Aide's box, not into speech
       const [said, ...tail] = String(e.result ?? "").split("§");
       const btns = e.is_error || noted ? [] : [...new Set(tail.map((l) => /^\s*버튼\s+(.{1,16}?)\s*$/.exec(l)?.[1]).filter((x): x is string => !!x))].slice(0, 3);
@@ -1500,7 +1505,7 @@ export class Cc {
       // A turn the user did not start (a role's report) ends here, with no turn() to emit its "done". Its tool calls had put
       // Aide's box on "Thinking"; without this the ring stayed on after it ended, while nothing ran (2026-12-15, the user:
       // "occupied more than maybe 15 seconds", the reports had gone to the queue, unspoken). coworker.ts goes back to idle.
-      if (noted) emit({ type: "done", text: `cc 알림 차례 끝 (${e.duration_ms ?? 0}ms)` });
+      if (noted) emit({ type: "done", text: L(`cc 알림 차례 끝 (${e.duration_ms ?? 0}ms)`, `Notice turn ended (${e.duration_ms ?? 0}ms)`) });
     }
   }
 
@@ -1573,6 +1578,10 @@ export class Cc {
       return { text: JSON.stringify(r) };
     }
     if (this.d.hands?.[name]) return this.d.hands[name](a);
+    if (name === "project_work") {
+      const said = String(w.waiters[0]?.words ?? "");
+      return { text: await ownWork.fromMain(a ?? {}, { words: said.startsWith("[") ? "" : said, front: async () => { const p = (await this.seen)?.[1], app = seenApp(p); return p ? { app: app?.app ?? p.front, window: app?.window, url: app ? undefined : p.url } : null; } }) };
+    }
     if (name === "recall") return { text: ctx.recall(a.query, a.day, new Date(), /^(yes|true|1|네|응)$/i.test(String(a.conversation ?? ""))) };
     if (name === "read_entry") return { text: ctx.readEntry(a.id) };
     if (name === "read_session") return { text: ctx.readSession(String(a.path ?? ""), String(a.query ?? "")) };
@@ -1803,7 +1812,7 @@ export class Cc {
       this.clearMainOffers();
       // the Knowledge Map comes up at once (the Tutor draws on it a moment later)
       if (KNOWMAP_OFFER.test(label)) void this.openKnowmap();
-      void this.turn(`[버튼] Aide: ${label}`);
+      void this.turn(L(`[버튼] Aide: ${label}`, `[button] Aide: ${label}`));
       return true;
     }
     // a report whose tour failed its check: "열어서 보기" only opens the page, in the user's Chrome
@@ -1990,7 +1999,7 @@ export class Cc {
     const ab = h?.wrapper ?? this.ab;
     const mine = salary.entered(page.url, w.id);
     const fillNow = (value: string, unit: string | undefined, more = "") => `FILL NOW: ${value}${unit ? ` (${unit})` : ""}. Put it in the salary field with \`${ab} fill @<ref> "${value}"\` (a dropdown: \`${ab} pick\`; the hand enters this number and no other), check it with \`${ab} fields\`, then go on with the rest of the form. Do not ask the user about it.${more}
-In your report include this sentence as it is: "연봉은 ${salary.amount(value, unit)}로 입력했어요."`;
+In your report include this sentence as it is: "${L(`연봉은 ${salary.amount(value, unit)}로 입력했어요.`, `I entered ${salary.amount(value, unit)} as the salary.`)}"`;
     const empty = (why: string, sentence: string) => `NOT ENTERED: ${why} Leave the salary field empty, go on with the rest, and include this sentence in your report as it is: "${sentence}"`;
 
     const asked = String(a?.value ?? "").trim();
@@ -2013,14 +2022,15 @@ In your report include this sentence as it is: "연봉은 ${salary.amount(value,
     let sr: any = early ? await early.result : await this.research(page, h, { ...a, note });
     if (early && sr?.error) sr = await this.research(page, h, a); // the early one failed (tab moved, no page): look again now
     const value = String(sr?.value ?? "").trim();
-    if (!value) return empty("no single number could be researched.", "연봉 칸은 넣을 숫자를 찾지 못해 비워 뒀어요.");
+    if (!value) return empty("no single number could be researched.", L("연봉 칸은 넣을 숫자를 찾지 못해 비워 뒀어요.", "I left the salary field empty because I found no number to enter."));
     const floor = salary.underFloor({ value, unit: sr.unit, eur_per_year: sr.eur_per_year, floor_rule: sr.floor_rule });
     if (floor !== null) return empty(`the researched ${value} ${sr.unit ?? ""} is under the user's floor of ${floor} EUR a year.`,
-      `연봉 칸은 조사값 ${salary.amount(value, sr.unit)}가 정해 둔 하한(연 ${floor.toLocaleString("en-US")} EUR)보다 낮아 비워 뒀어요.`);
+      L(`연봉 칸은 조사값 ${salary.amount(value, sr.unit)}가 정해 둔 하한(연 ${floor.toLocaleString("en-US")} EUR)보다 낮아 비워 뒀어요.`,
+        `I left the salary field empty: the number I found, ${salary.amount(value, sr.unit)}, is below your minimum of ${floor.toLocaleString("en-US")} EUR a year.`));
     // the grounds first: a number whose grounds could not be written does not go in
     const posting = h ? await this.postingFor(h).catch(() => "") : "";
     const kept = await essayGrounds.grounds("salary", { ...at, page: `${posting}\n${page.text}`, record: { field: String(a?.field ?? ""), value, unit: sr.unit, basis: sr.basis, range: sr.range, position: sr.position, why: sr.why, note: sr.note, links: sr.links, requirements: sr.requirements } }, 60_000);
-    if (!kept?.salary) return empty("its grounds could not be written.", "연봉 칸은 근거를 남기지 못해 비워 뒀어요.");
+    if (!kept?.salary) return empty("its grounds could not be written.", L("연봉 칸은 근거를 남기지 못해 비워 뒀어요.", "I left the salary field empty because I could not save the sources for the number."));
     salary.allow(page.url, w.id, { value, unit: sr.unit, by: "research" }, task);
     const g = kept.salary;
     act(L("연봉 근거 남김", "Salary sources kept"), { icon: "sf:doc.text.magnifyingglass", state: "done", details: [
@@ -2226,7 +2236,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
         floor.answered(q.task);
         emit({ type: "turn", text }); emit({ type: "heard", text });
         this.pressAsk(q.task, pick === "show");
-        emit({ type: "done", text: `${pick === "show" ? "둘러보기" : "말로 설명"} (${Date.now() - t0}ms)` });
+        emit({ type: "done", text: `${pick === "show" ? L("둘러보기", "Tour") : L("말로 설명", "Explain by voice")} (${Date.now() - t0}ms)` });
         return;
       }
     }
@@ -2238,7 +2248,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
           this.link = null;
           emit({ type: "turn", text }); emit({ type: "heard", text });
           this.d.tour({ task: q.task, text: q.context || q.question, show: q.show });
-          emit({ type: "done", text: `둘러보기 (${Date.now() - t0}ms)` });
+          emit({ type: "done", text: `${L("둘러보기", "Tour")} (${Date.now() - t0}ms)` });
           return;
         }
         const t = this.taskById(q.task); if (t) t.viewAsked = true;
@@ -2323,7 +2333,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
     if (this.link && this.asks.has(this.link.task)) content.push({ type: "text", text: this.askNote(this.link, !!o.answer) });
     else if (took) content.push({ type: "text", text: floor.note() }); // the question the user heard last (the main's own, an inbox's, …)
     else if (!o.answer && floor.bare(text) && this.asks.size) content.push({ type: "text", text: `[들은 물음 없음] 짧은 대답인데 사용자가 마지막으로 들은 물음이 없어. 코드는 아무것도 승인하지 않았어. 기다리는 물음: ${[...this.asks.values()].map((q) => `${q.who}(${q.task}): ${q.question}`).join(" / ")}. 어느 것의 답인지 한 번 물어.` });
-    content.push({ type: "text", text: `[지금 · 일하는 역할: ${running}${where ? " · " + where : ""}${s?.png ? "" : " · 화면 사진 없음"}]\n${yes ? `[버튼] Aide: ${yes} (사용자가 버튼 대신 말로 눌렀어: "${text}")` : text}` });
+    content.push({ type: "text", text: `[지금 · 일하는 역할: ${running}${where ? " · " + where : ""}${s?.png ? "" : " · 화면 사진 없음"}]\n${yes ? `${L("[버튼]", "[button]")} Aide: ${yes} (사용자가 버튼 대신 말로 눌렀어: "${text}")` : text}` });
     // the main is busy with something the user did not start (a role's report): the user goes first, as in the desktop app
     if (w.active && !w.waiters.length) { await this.interrupt(); if (this.work !== w) return this.hear(text, true); }
     // new words: whether the result at hand is finished is for this turn to say again
@@ -2351,7 +2361,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
     clearTimeout(clog);
     w.turns++;
     if (this.link) { this.link.said = String(e.result ?? ""); this.link.failed = !!(e.interrupted || e.is_error); }
-    if (e.interrupted) { emit({ type: "done", text: `cc 차례 끊김 (${Date.now() - t0}ms)` }); return; } // new words came: they are the next turn
+    if (e.interrupted) { emit({ type: "done", text: L(`cc 차례 끊김 (${Date.now() - t0}ms)`, `Turn cut off (${Date.now() - t0}ms)`) }); return; } // new words came: they are the next turn
     if (e.is_error) throw new Error(String(e.result ?? "error"));
     // the new session gets the aside too, and these words go into its flow record as well (they were heard before it opened)
     if (w.switchTo) { this.closeWork(w, w.switchTo); flow.add({ type: "heard", text }); return this.hear(text, true); }
@@ -2359,7 +2369,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
     const close = w.closeAfter;
     w.closeAfter = undefined;
     if (close && this.work === w && this.freeToClose(w)) this.closeWork(w, close);
-    emit({ type: "done", text: `cc 차례 끝 (${Date.now() - t0}ms)` });
+    emit({ type: "done", text: L(`cc 차례 끝 (${Date.now() - t0}ms)`, `Turn ended (${Date.now() - t0}ms)`) });
   }
 
   /** The work changed. What stays: one journal line + the conversation (main and roles) without photos, under
@@ -2399,7 +2409,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
       if (dir) try { mem.relinkSession(w.id, dir); } catch {} // lines written after the close (a role that ended later)
       const gone = dir ? sessions.drop([w.id]) : 0;
       const shots = forgetShots(w.openedAt, closedAt);
-      this.d.log?.(`  (cc 일 정리: ${dir || "대화 없음"} · ${Math.round(sessions.size(dir) / 1024)}KB 남김 · 원본 세션 ${gone}개와 사진 ${shots}장 지움)`);
+      this.d.log?.(`  (cc 일 정리: ${dir || L("대화 없음", "no conversation")} · ${Math.round(sessions.size(dir) / 1024)}KB 남김 · 원본 세션 ${gone}개와 사진 ${shots}장 지움)`);
     }).catch((e) => this.d.log?.(`  (cc 일 정리 실패: ${e?.message ?? e})`));
   }
 }

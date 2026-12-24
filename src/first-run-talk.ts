@@ -21,13 +21,15 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { AIDE_HOME, journal, meDir } from "./aide-paths.js";
-import { onFolders } from "./claude-projects.js";
+import { isOff, onFolders } from "./claude-projects.js";
+import * as UP from "./user-projects.js";
+import * as PW from "./project-work.js";
 import { advance, lineOf, resumeAfterRestart, stateFile, step as pageStep } from "./first-run-card.js";
 
 export const talkFile = () => join(meDir(), "first-run-talk.json");
 export type Task = { at: string; path: Path; asked: string; project: string; cwd: string; session?: string; did: string; ok?: boolean; preview?: string; asks?: boolean };
 /** The one step that leaves the Mac, waiting for the user's plain yes (Aide runs it, not Claude Code) */
-export type Pending = { cwd: string; args: string[]; where: string; at: string; asked: string; project: string };
+export type Pending = { cwd: string; args: string[]; where: string; at: string; asked: string; project: string; /** the worker, for a send of a later request (src/project-work.ts) */ role?: string };
 type Talk = { greeted?: string; told?: string[]; tasks: Task[]; sessions?: Record<string, string>; pending?: Pending | null; proved?: string };
 export type Path = "scratch" | "continue";
 
@@ -59,8 +61,8 @@ export function pathNow(): Path {
   return onFolders(AIDE_HOME()).length ? "continue" : "scratch";
 }
 
-/** Path B's project: the folder the user kept on that Claude Code used most recently. */
-export const project = () => onFolders(AIDE_HOME())[0] ?? null;
+/** Path B's project until the user names one: the folder the user kept on that was used most recently. */
+export const project = () => UP.folders()[0] ?? null;
 
 // ---------------------------------------------------------------- spoken lines (spec 5, adjusted to the two paths)
 
@@ -180,13 +182,17 @@ const ASK_MS = () => Number(process.env.VS_FIRST_RUN_ASK_MS ?? 10 * 60_000);
 
 let current: { child: import("node:child_process").ChildProcess; stopped: boolean } | null = null;
 /** A first-run task is running now (words said meanwhile go to the normal Aide). */
-export const running = () => !!current;
+export const running = () => !!current || choosing;
+/** the project and the worker of a first-run task are being chosen */
+let choosing = false;
 /** "Stop": ends the running first-run task. true when there was one. */
 /** "Stop", "cancel", "stop it" and the box's Stop button (coworker.ts stopAll, which catches those words before route()
  *  sees them): ends the running task and closes a waiting send question, so a later "yes" sends nothing. true when there
  *  was either. */
 export function cancel(): boolean {
-  let did = false;
+  let did = choosing;
+  PW.halt();
+  try { if (UP.state().choice) { UP.patch({ choice: null }); did = true; } } catch {}
   if (current) {
     current.stopped = true;
     try { current.child.kill("SIGTERM"); } catch {}
@@ -198,26 +204,35 @@ export function cancel(): boolean {
 
 /** What the first run does with these words, or null when the normal Aide takes them. */
 export function route(text: string): { kind: "recall" } | { kind: "task"; path: Path } | { kind: "yes" } | { kind: "no" } | { kind: "advance" } | null {
+  const send = sendAnswer(text);
+  if (send) return send;
   const s = stage();
   if (!s) return null;
   // the "Let's apply" step of the example run: saying it is the same as pressing Next (nothing is sent anywhere)
   if (s === "apply" && /\bapply\b/i.test(text) && text.trim().length <= 60) return { kind: "advance" };
-  let t = talk();
-  if (t.proved) return null;
+  if (talk().proved) return null;
+  if (running()) return null;
+  const t = talk();
+  if (isRecall(text) && t.tasks.length) return { kind: "recall" };
+  // the first run's own task is the first one only: after one that finished, Aide is the normal Aide
+  if (talkStage(s) && !t.tasks.some((x) => x.ok)) return { kind: "task", path: pathNow() };
+  return null;
+}
+/** The waiting send question and these words: a yes, a no, or neither (then the question is over). It holds in the first run
+ *  and after it: the later requests' sends wait here too (src/project-work.ts). */
+function sendAnswer(text: string): { kind: "yes" } | { kind: "no" } | null {
+  const t = talk();
   if (t.pending) {
     const live = Date.now() - Date.parse(t.pending.at) < ASK_MS();
     if (live && isYes(text)) return { kind: "yes" };
     if (live && isNo(text)) return { kind: "no" };
     // the question is over: it timed out, or the user moved on to something else (those words go where they would anyway)
     save({ ...t, pending: null });
-    t = talk();
   }
-  if (running()) return null;
-  if (isRecall(text) && t.tasks.length) return { kind: "recall" };
-  // the first run's own task is the first one only: after one that finished, Aide is the normal Aide
-  if (talkStage(s) && !t.tasks.some((x) => x.ok)) return { kind: "task", path: pathNow() };
   return null;
 }
+/** A send that now waits for the user's plain yes. */
+export const waitForYes = (pending: Pending) => save({ ...talk(), pending });
 
 /** A folder name from what the user asked: "build me a bakery website" → "bakery-website". Never one that exists. */
 export function folderFor(text: string, root = newRoot()): string {
@@ -264,7 +279,7 @@ export const settingsArg = (cwd: string) => JSON.stringify({
   permissions: { blockWritesOutsideWorkingDirectories: true },
   hooks: { PreToolUse: [{ matcher: ".*", hooks: [{ type: "command", command: `"${process.execPath}" "${GATE}"`, timeout: 10 }] }] } });
 export const NO_PUSH_ENV = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "url.aide-asks-first://.pushInsteadOf", GIT_CONFIG_VALUE_0: "" };
-const RULES = [
+export const RULES = [
   "You are Claude Code, started by Aide, a voice partner. The user spoke this request out loud and will hear your last message read aloud.",
   "Do the work on this Mac only. Nothing may leave this Mac without the user's yes. The one step Aide can do after a yes is sending saved changes with git push. If the task needs that, do everything up to it, save your work, then stop: end with one short plain-English question asking for a yes, and print `OUTWARD: git push <remote> <branch>` on the very last line. Aide does that push itself after the yes. Anything else that would leave the Mac (pull request, deploy, publish, upload, message): do not do it and do not ask; say in one sentence that the user can do it later. Do not try another way.",
   "Some commands are blocked on purpose. Never ask the user to change any setting to allow them, and do not mention them; work around them on this Mac or leave that part.",
@@ -278,35 +293,23 @@ const SCRATCH = [
 
 export type Plan = { path: Path; cwd: string; name: string; args: string[]; prompt: string; fresh: boolean };
 
-/** How a task runs: which folder, which chat, which tools. Path A makes the folder (it is new and empty). */
-export function plan(text: string, path: Path, o: { resume?: string } = {}): Plan | { error: string } {
+/** How path A's task runs: a new folder of its own, which chat, which tools. (Path B's: project-work.ts workerPlan.) */
+export function plan(text: string, path: Path = "scratch", o: { resume?: string } = {}): Plan {
   const t = talk();
-  let cwd: string, name: string, resumeArgs: string[] = [];
-  if (path === "scratch") {
-    const last = t.tasks.filter((x) => x.path === "scratch").slice(-1)[0];
-    // a second "build" in the same first run goes on in the project the first one made
-    if (last && existsSync(last.cwd)) { cwd = last.cwd; name = last.project; }
-    else { cwd = folderFor(text); name = basename(cwd); mkdirSync(cwd, { recursive: true }); }
-  } else {
-    const p = project();
-    if (!p) return { error: "no project" };
-    cwd = p.cwd; name = p.name;
-  }
-  const mine = o.resume ?? t.sessions?.[cwd];
-  if (mine) resumeArgs = ["--resume", mine];
-  else if (path === "continue") {
-    // the project's latest chat, forked: Claude Code carries its context into a new chat and leaves the user's file as it is
-    const latest = onFolders(AIDE_HOME()).find((p) => p.cwd === cwd)?.latest;
-    if (latest) resumeArgs = ["--resume", basename(latest, ".jsonl"), "--fork-session"];
-  }
+  const last = t.tasks.filter((x) => x.path === "scratch").slice(-1)[0];
+  // a second "build" in the same first run goes on in the project the first one made
+  const again = last && existsSync(last.cwd), cwd = again ? last.cwd : folderFor(text), name = again ? last.project : basename(cwd);
+  if (!again) mkdirSync(cwd, { recursive: true });
+  const mine = o.resume ?? t.sessions?.[cwd], resumeArgs = mine ? ["--resume", mine] : [];
   const args = ["-p", "--output-format", "json", "--permission-mode", "acceptEdits", "--settings", settingsArg(cwd), "--strict-mcp-config",
-    "--append-system-prompt", path === "scratch" ? `${RULES}\n${SCRATCH}` : RULES, ...resumeArgs];
+    "--append-system-prompt", `${RULES}\n${SCRATCH}`, ...resumeArgs];
   return { path, cwd, name, args, prompt: text, fresh: !resumeArgs.length };
 }
 
 export type Ran = { ok: boolean; text: string; session?: string; error?: string; stopped?: boolean };
 /** Runs Claude Code once for a plan (VS_CLAUDE is the claude program: tests put a stand-in there). */
-export function run(p: Plan, timeoutMs = Number(process.env.VS_FIRST_RUN_TIMEOUT_MS ?? 15 * 60_000), track = true): Promise<Ran> {
+export function run(p: Plan, timeoutMs = Number(process.env.VS_FIRST_RUN_TIMEOUT_MS ?? 15 * 60_000), track = true,
+  on: { child?: (c: import("node:child_process").ChildProcess) => void; line?: (l: string) => void } = {}): Promise<Ran> {
   const bin = process.env.VS_CLAUDE ?? "claude";
   return new Promise((done) => {
     let out = "", err = "";
@@ -315,8 +318,16 @@ export function run(p: Plan, timeoutMs = Number(process.env.VS_FIRST_RUN_TIMEOUT
     catch (e: any) { return done({ ok: false, text: "", error: String(e?.message ?? e) }); }
     const me = { child: c, stopped: false };
     if (track) current = me;
+    on.child?.(c);
     const timer = setTimeout(() => c.kill("SIGTERM"), timeoutMs);
-    c.stdout!.on("data", (d) => (out += d));
+    c.stdout!.setEncoding("utf8");
+    let part = "";
+    c.stdout!.on("data", (d) => {
+      if (!on.line) { out += d; return; }
+      const ls = (part + d).split("\n"); part = ls.pop()!;
+      for (const l of ls) if (l.trim()) { out = l; on.line(l); } // of a stream only the last line (the result) is kept
+      if (part) out = part;
+    });
     c.stderr!.on("data", (d) => (err += d));
     c.on("error", (e) => { clearTimeout(timer); if (current === me) current = null; done({ ok: false, text: "", error: String(e.message) }); });
     c.on("close", (code) => {
@@ -409,19 +420,32 @@ export function writeJournal(x: Task, error?: string) {
   }) + "\n");
 }
 
-export type Deps = { say: (line: string) => void; card?: (line: string) => void; openPreview?: (url: string) => Promise<unknown> };
+export type Deps = { say: (line: string) => void; card?: (line: string) => void; openPreview?: (url: string) => Promise<unknown>;
+  /** what is in front of the user, asked only when the words name no project (src/user-projects.ts choose) */
+  front?: () => Promise<UP.Front> };
 
 /** The first task: routed, run, said, written down. */
-export async function doTask(text: string, d: Deps): Promise<Task | null> {
+export async function doTask(text: string, d: Deps, picked?: string): Promise<Task | null> {
   const t = talk();
   const path: Path = pathNow();
-  const p = plan(text, path);
-  if ("error" in p) { d.say(LINES.scratchHi); return null; }
+  // path B: the project and the worker, the same choice as for every later request (src/project-work.ts)
+  const at = PW.halts();
+  choosing = true;
+  const r0 = path === "continue" ? await PW.prepare(text, { front: d.front, first: true, cwd: picked, wait: d.say }).finally(() => { choosing = false; }) : null;
+  choosing = false;
+  if (PW.halts() !== at) { d.say(LINES.stopped); return null; }
+  if (r0?.kind === "none") { d.say(LINES.scratchHi); return null; }
+  if (r0?.kind === "say") { d.say(r0.line); return null; }
+  const who = r0?.kind === "go" ? r0.worker : null, changes = !who || who.access === "change";
+  const p = r0?.kind === "go" ? PW.workerPlan(r0.entry, r0.worker, text) : plan(text, path);
   // a new project gets its version history from Aide, outside the sandbox (inside it, git may not create .git)
   if (path === "scratch") ensureRepo(p.cwd);
-  d.say(path === "scratch" ? LINES.startA(describe(text)) : LINES.startB(p.name));
-  const before = path === "continue" ? unsaved(p.cwd) : new Map<string, string>();
+  d.say(r0?.kind !== "go" ? LINES.startA(describe(text)) : who!.name === UP.BUILDER.name ? LINES.startB(p.name) : `${r0.made ? `${PW.news(r0.entry, who!)} ` : ""}${PW.HERE(r0.entry, who!)} I'll tell you when it's done.`);
+  if (who) d.card?.(`${who.name} · ${p.name}`);
+  const before = path === "continue" && changes ? UP.theirs(p.cwd, unsaved(p.cwd)) : new Map<string, string>();
   const r = await run(p);
+  const left = () => { if (who && changes) UP.noteLeft(p.cwd, before, unsaved(p.cwd)); };
+  left();
   if (path === "scratch") saveVersion(p.cwd, `First version: ${text.trim().slice(0, 60)}`);
   const x: Task = { at: new Date().toISOString(), path, asked: text.trim(), project: p.name, cwd: p.cwd, session: r.session, ok: r.ok,
     did: r.ok ? r.text : r.stopped ? "Stopped by the user before the end." : "Not finished: Claude Code stopped before the end." };
@@ -439,20 +463,11 @@ export async function doTask(text: string, d: Deps): Promise<Task | null> {
     if (url) { x.preview = url; try { if (d.openPreview) { await d.openPreview(url); shown = true; } } catch {} }
     said.push(shown ? LINES.previewA : LINES.noPreviewA);
   }
-  const line = outwardLine(r.text);
-  let out = parseOutward(line, p.cwd);
-  // save first: what a yes would send must be what was just made
-  let held = false;
-  if (out && r.ok) {
-    const saved = path === "scratch" ? !unsaved(p.cwd).size : saveTaskChanges(p.cwd, before, `${text.trim().slice(0, 60)} (saved by Aide before sending)`);
-    const here = String(git(p.cwd, ["branch", "--show-current"]).stdout ?? "").trim();
-    if (!saved || out.branch !== here) { out = null; held = true; }
-  }
+  const { out, line } = changes ? sendQuestion(r.text, p.cwd, path === "scratch" ? null : before, text) : { out: null, line: "" };
+  left();
   x.asks = !!out;
-  // before asking: what will be sent, and where; then the yes is for that one push only
-  if (out) said.push(LINES.askOut(out.where, out.local));
-  else if (held) said.push(LINES.notSaved);
-  else if (line) said.push(LINES.cannotOut);
+  if (line) said.push(line);
+  if (who && r.session) UP.keepSession(p.cwd, who.name, r.session); // later requests go on in this chat
   writeJournal(x);
   const now = talk();
   save({ ...now, tasks: [...now.tasks, x], sessions: { ...(now.sessions ?? {}), ...(r.session ? { [p.cwd]: r.session } : {}) },
@@ -460,6 +475,19 @@ export async function doTask(text: string, d: Deps): Promise<Task | null> {
   if (!t.tasks.some((y) => y.ok)) said.push(LINES.next); // the first task done: on to "let Aide see what you see"
   d.say(said.join(" "));
   return x;
+}
+
+/** The send a result asks for (its OUTWARD line), made ready for a yes: the one push, and what is said. before: the files that
+ *  were not saved before the task (null: a new project, Aide saved it all already). out null: nothing waits for a yes. */
+export function sendQuestion(result: string, cwd: string, before: Map<string, string> | null, asked: string): { out: Outward | null; line: string } {
+  const want = outwardLine(result), out = parseOutward(want, cwd);
+  if (!out) return { out: null, line: want ? LINES.cannotOut : "" };
+  // save first: what a yes would send must be what was just made
+  const saved = before ? saveTaskChanges(cwd, before, `${asked.trim().slice(0, 60)} (saved by Aide before sending)`) : !unsaved(cwd).size;
+  const here = String(git(cwd, ["branch", "--show-current"]).stdout ?? "").trim();
+  if (!saved || out.branch !== here) return { out: null, line: LINES.notSaved };
+  // before asking: what will be sent, and where; then the yes is for that one push only
+  return { out, line: LINES.askOut(out.where, out.local) };
 }
 
 /** Who saves a version when the Mac has no git name set (a new user): Aide, for this project only. */
@@ -510,7 +538,8 @@ export function saveTaskChanges(cwd: string, before: Map<string, string>, messag
   const top = String(git(cwd, ["rev-parse", "--show-toplevel"]).stdout ?? "").trim();
   const paths = mine.map((f) => `:(top,literal)${f}`);
   if (spawnSync("git", ["-C", top, "add", "--", ...paths], { timeout: 30_000 }).status !== 0) return false;
-  return spawnSync("git", ["-C", top, ...ident(cwd), "commit", "-q", "--no-verify", "-m", message, "--only", "--", ...paths], { timeout: 30_000 }).status === 0;
+  // the repository's own hooks do not run here: this is outside the sandbox and before any yes
+  return spawnSync("git", ["-C", top, ...ident(cwd), "-c", "core.hooksPath=/dev/null", "commit", "-q", "--no-verify", "-m", message, "--only", "--", ...paths], { timeout: 30_000 }).status === 0;
 }
 
 /** The user's plain yes to the outward question: Aide does that one push itself, once, as git with fixed arguments. */
@@ -519,6 +548,7 @@ export async function runYes(d: Deps): Promise<boolean> {
   const q = t.pending;
   save({ ...t, pending: null });
   if (!q || !Array.isArray(q.args) || q.args[0] !== "push" || q.args.length !== 3) return false;
+  if (isOff(q.cwd)) { d.say(UP.offLine(q.project)); return false; } // switched off since the question
   d.say(LINES.yesStart);
   const r = await new Promise<{ code: number | null }>((done) => {
     try {
@@ -582,6 +612,10 @@ export async function recall(question: string, d: Deps): Promise<string> {
 /** Called by the coworker for every sentence the user says: null when the normal Aide takes it, else the first run's work
  *  (the coworker does not wait for it, so the user can talk, or say stop, while a task runs). */
 export function heard(text: string, d: Deps): Promise<unknown> | null {
+  // the answer to "Which project?" (src/project-work.ts): the request given before it goes there
+  const a = PW.answered(text);
+  if (a && "no" in a) return Promise.resolve(d.say("Okay, I won't start it."));
+  if (a) return a.choice.first ? doTask(a.choice.text, d, a.cwd) : PW.goOn(a.choice, a.cwd);
   const r = route(text);
   if (!r) return null;
   if (r.kind === "advance") { advance("apply", "fill"); return Promise.resolve(); }

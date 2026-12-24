@@ -5,6 +5,7 @@
 //   3. 더하기·고치기·지우기 제안을 me/instr-proposals.json에 쌓는다. 받기·버리기는 커맨드 센터(cc/instr.py)에서 사용자가 한다.
 //   코드를 고치는 역할은 따로 저장소 지침 원본을 받는다 (rawBlock, cc/packs.ts).
 //   사용자 Claude Code 설정(settings.json)은 보지 않는다.
+import { L } from "./lang.mjs";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -65,7 +66,7 @@ export function units(text: string): InstrUnit[] {
 export function sources(): Source[] {
   const byFile = new Map<string, { id: string; name: string }[]>();
   for (const p of mem.packs() as any[]) {
-    if (p.id === "me") continue;
+    if (p.id === "me" || p.made_from === "claude-code") continue; // the user's own project: its workers get the originals (project-work.ts)
     const m = PF.on() ? PF.manifestOf(p) : null;
     const repos = [...new Set([...(m ? PF.repos(m) : []), ...((p.repos ?? []) as string[])])];
     for (const r of repos) for (const n of NAMES) {
@@ -125,12 +126,12 @@ async function one(c: Change, deps: { ask?: (s: string, p: string, sc: object) =
     answered.add(l.id);
     const u = it.kind === "update" ? added.get(it.unit) : undefined;
     const name = (mem.pack(l.pack) as any)?.name ?? l.pack;
-    if (u && it.line) out.push({ id: pid(), at, status: "open", kind: "update", file, h: u.h, pack: l.pack, packName: l.pack === "me" ? "나" : name, line: it.line, before: l.text, target: l.id, why: it.why, unitText: u.text });
-    else out.push({ id: pid(), at, status: "open", kind: "delete", file, h: l.h, pack: l.pack, packName: l.pack === "me" ? "나" : name, line: "", before: l.text, target: l.id, why: it.why || "원본에서 그 문단이 사라졌어요" });
+    if (u && it.line) out.push({ id: pid(), at, status: "open", kind: "update", file, h: u.h, pack: l.pack, packName: l.pack === "me" ? L("나", "Me") : name, line: it.line, before: l.text, target: l.id, why: it.why, unitText: u.text });
+    else out.push({ id: pid(), at, status: "open", kind: "delete", file, h: l.h, pack: l.pack, packName: l.pack === "me" ? L("나", "Me") : name, line: "", before: l.text, target: l.id, why: it.why || L("원본에서 그 문단이 사라졌어요", "That paragraph is gone from the original file") });
   }
   for (const l of lines) if (!answered.has(l.id)) {
-    const name = l.pack === "me" ? "나" : (mem.pack(l.pack) as any)?.name ?? l.pack;
-    out.push({ id: pid(), at, status: "open", kind: "delete", file, h: l.h, pack: l.pack, packName: name, line: "", before: l.text, target: l.id, why: "원본에서 그 문단이 사라졌어요" });
+    const name = l.pack === "me" ? L("나", "Me") : (mem.pack(l.pack) as any)?.name ?? l.pack;
+    out.push({ id: pid(), at, status: "open", kind: "delete", file, h: l.h, pack: l.pack, packName: name, line: "", before: l.text, target: l.id, why: L("원본에서 그 문단이 사라졌어요", "That paragraph is gone from the original file") });
   }
   return out;
 }

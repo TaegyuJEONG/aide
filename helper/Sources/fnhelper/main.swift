@@ -196,7 +196,7 @@ let vocabPaths: [String] = {
     let data = env["AIDE_HOME"] ?? (env["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path) + "/.aide"
     return [projectDir + "/config/vocabulary.json", data + "/config/vocabulary.json"]
 }()
-let locale = Locale(identifier: ProcessInfo.processInfo.environment["VS_LOCALE"] ?? "ko-KR")
+let locale = Locale(identifier: ProcessInfo.processInfo.environment["VS_LOCALE"] ?? "en-US")
 
 func transcribe(_ url: URL, done: @escaping (String?, String?) -> Void) {
     guard let rec = SFSpeechRecognizer(locale: locale), rec.isAvailable else {
@@ -651,7 +651,7 @@ InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
 let keyCode = UInt32(ProcessInfo.processInfo.environment["VS_HOTKEY_CODE"] ?? "") ?? UInt32(kVK_F18)
 let hotKeyID = EventHotKeyID(signature: OSType(0x56535448), id: 1) // 'VSTH'
 if RegisterEventHotKey(keyCode, UInt32(ProcessInfo.processInfo.environment["VS_HOTKEY_MODS"] ?? "") ?? 0, hotKeyID, GetApplicationEventTarget(), 0, &hotKeyRef) != noErr {
-    fail("말하기 키(F18)를 등록하지 못했어요 (다른 앱이 쓰고 있을 수 있어요).")
+    fail(L.t("말하기 키(F18)를 등록하지 못했어요 (다른 앱이 쓰고 있을 수 있어요).", "Could not register the talk key (F18). Another app may be using it."))
 }
 
 // 동료가 상태를 쓰는 파일: --ui <path> (기본: 프로젝트의 data/ui.json)

@@ -3,6 +3,7 @@
 //   들었든 한 곳(정리 단계)을 거쳐 의미별 칸에 들어가고, 바뀐 값은 덧붙이지 않고 바꿔 쓴다.
 //   읽고 쓰는 코드는 command-center/aide/applicant.py 하나다 (지원서 엔진 answer.py·fill.js도 같은 코드를 쓴다). 여기는 그 창구.
 //   시험으로 정한 구조: command-center/aide/memeval/RESULTS.md
+import { L } from "./lang.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -110,7 +111,7 @@ function runAsync(args: string[], input: unknown, timeout = 900_000): Promise<Fi
     p.on("error", (e) => { clearTimeout(timer); resolve({ error: String(e.message) }); });
     p.on("close", (code) => {
       clearTimeout(timer);
-      try { resolve(code === 0 ? (JSON.parse(out) as Filed) : { error: err.trim().slice(-300) || `exit ${code}` }); } catch { resolve({ error: "정리 결과를 읽지 못했어요" }); }
+      try { resolve(code === 0 ? (JSON.parse(out) as Filed) : { error: err.trim().slice(-300) || `exit ${code}` }); } catch { resolve({ error: L("정리 결과를 읽지 못했어요", "Could not read the sorted result") }); }
     });
     p.stdin.end(JSON.stringify(input));
   });

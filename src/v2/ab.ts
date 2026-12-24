@@ -3,6 +3,7 @@
 // mouse, never follows the tab the user switches to; a gone tab fails with tab_gone instead of acting elsewhere.
 // Binding to an existing tab opens nothing. Only the very first creation of the session opens a fresh tab
 // (agent-browser's rule), after that the binding is remembered across restarts.
+import { L } from "../lang.mjs";
 import { execFile, spawn } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, chmodSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -45,9 +46,9 @@ export function ensureUserChrome(): Promise<string | null> {
   if (!userChromeAllowed()) return Promise.resolve(NOT_THE_USERS);
   return connecting ??= (async () => {
     const ws = userChromeWs();
-    if (!ws) return "크롬의 원격 디버깅이 꺼져 있어요 (chrome://inspect/#remote-debugging)";
+    if (!ws) return L("크롬의 원격 디버깅이 꺼져 있어요 (chrome://inspect/#remote-debugging)", "Remote debugging is off in Chrome (chrome://inspect/#remote-debugging)");
     const r = await run(["--session", SESSION, "--idle-timeout", "0", "connect", ws], 120_000);
-    return r.code === 0 && alive() ? null : `크롬에 연결하지 못했어요: ${r.out.trim().slice(0, 160)}`;
+    return r.code === 0 && alive() ? null : L(`크롬에 연결하지 못했어요: ${r.out.trim().slice(0, 160)}`, `Could not connect to Chrome: ${r.out.trim().slice(0, 160)}`);
   })().finally(() => { connecting = null; });
 }
 
@@ -65,7 +66,7 @@ export async function bind(url: string): Promise<{ ok: boolean; why?: string }> 
   const { out } = await ab(["tab", "list"]);
   const lines = out.split("\n").filter((l) => /\[t\d+\]/.test(l));
   const hit = lines.find((l) => l.trimEnd().endsWith(want)) ?? lines.find((l) => l.includes(want.split("?")[0]));
-  if (!hit) return { ok: false, why: "그 탭을 찾지 못했어요" };
+  if (!hit) return { ok: false, why: L("그 탭을 찾지 못했어요", "Could not find that tab") };
   const ref = hit.match(/\[(t\d+)\]/)![1];
   await rest(); // the tab the hand leaves goes back to Chrome's normal background throttling
   const r = await ab(["tab", ref]);
@@ -155,7 +156,7 @@ const SETTINGS_FILE = new URL("../../config/settings.json", import.meta.url).pat
 const inUserChrome = () => { try { return Number(JSON.parse(readFileSync(SETTINGS_FILE, "utf8")).applyInUserChrome ?? 0) === 1; } catch { return false; } };
 /** May Aide connect to the user's own Chrome at all? Only when the user switched applications to it. */
 export const userChromeAllowed = (): boolean => process.env.AIDE_APPLY_IN === "user" || (process.env.AIDE_APPLY_IN !== "dedicated" && inUserChrome());
-const NOT_THE_USERS = "사용자 크롬에는 붙지 않아요 (에이드 전용 크롬을 써요)";
+const NOT_THE_USERS = L("사용자 크롬에는 붙지 않아요 (에이드 전용 크롬을 써요)", "I do not work in your own Chrome (I use Aide's Chrome)");
 export const applyWhere = (): Where => (process.env.AIDE_APPLY_IN === "user" || process.env.AIDE_APPLY_IN === "dedicated"
   ? process.env.AIDE_APPLY_IN : CDP ? "dedicated" : inUserChrome() ? "user" : "dedicated");
 const DEDI_CDP = process.env.AIDE_DEDICATED_CDP ?? process.env.VS_CDP_PORT ?? "9444";
@@ -247,7 +248,7 @@ export function ensureMux(conn: Conn = applyConn()): Promise<string | null> {
       const busy = hands().some((h) => (h.mux ?? MUX_PORT) === MUX_PORT && handAlive(h.name));
       const did = await rehideDedicatedChrome(Number(CDP), DEDI_PROFILE, busy).catch(() => "");
       if (did) { console.log(`  (에이드 크롬: 앞에 띄운 뒤 숨김이 풀려 있어 숨은 채 다시 켬)`); for (let i = 0; i < 20 && (await muxUp(MUX_PORT)); i++) await sleep(250); } // its old connection goes with it
-      try { await launchDedicatedChrome(Number(CDP), DEDI_PROFILE); } catch (e: any) { return `Aide의 크롬을 켜지 못했어요 (${String(e?.message ?? e).slice(0, 80)})`; }
+      try { await launchDedicatedChrome(Number(CDP), DEDI_PROFILE); } catch (e: any) { return L(`Aide의 크롬을 켜지 못했어요 (${String(e?.message ?? e).slice(0, 80)})`, `Could not start Aide's Chrome (${String(e?.message ?? e).slice(0, 80)})`); }
     }
     if (await muxUp(MUX_PORT)) {
       // a connection started before the send guard (or an older one) is replaced once no hand works on it: the guard lives in it.
@@ -267,7 +268,7 @@ export function ensureMux(conn: Conn = applyConn()): Promise<string | null> {
         const a = await chromeAddress();
         if ("ws" in a) { upstream = a.ws; break; }
         if (asked !== a.need) { asked = a.need; onNeed?.(a.need); await openFor(a.need); } // each need asked once, then waited for
-        if (Date.now() > until) return a.need === "disk" ? "Aide에 전체 디스크 접근 권한이 없어서 크롬에 붙지 못했어요" : "크롬의 원격 디버깅이 꺼져 있어요 (chrome://inspect/#remote-debugging)";
+        if (Date.now() > until) return a.need === "disk" ? L("Aide에 전체 디스크 접근 권한이 없어서 크롬에 붙지 못했어요", "Aide has no Full Disk Access, so it could not connect to Chrome") : L("크롬의 원격 디버깅이 꺼져 있어요 (chrome://inspect/#remote-debugging)", "Remote debugging is off in Chrome (chrome://inspect/#remote-debugging)");
         await sleep(2000);
       }
       onNeed?.("allow");
@@ -277,10 +278,10 @@ export function ensureMux(conn: Conn = applyConn()): Promise<string | null> {
     p.unref();
     for (let i = 0; i < 240; i++) {
       if (await muxUp(MUX_PORT)) return null;
-      if (p.exitCode !== null) return p.exitCode === 2 ? "크롬이 연결을 받지 않았어요 (허용 창에서 거절했거나 크롬이 다시 켜졌어요)" : `크롬 연결이 끊겼어요 (${p.exitCode})`;
+      if (p.exitCode !== null) return p.exitCode === 2 ? L("크롬이 연결을 받지 않았어요 (허용 창에서 거절했거나 크롬이 다시 켜졌어요)", "Chrome did not accept the connection (it was denied, or Chrome restarted)") : L(`크롬 연결이 끊겼어요 (${p.exitCode})`, `The connection to Chrome was lost (${p.exitCode})`);
       await sleep(500);
     }
-    return "크롬 연결을 기다리다 멈췄어요 (크롬의 허용 창을 확인해 주세요)";
+    return L("크롬 연결을 기다리다 멈췄어요 (크롬의 허용 창을 확인해 주세요)", "Gave up waiting for Chrome (please check for its Allow window)");
   })().finally(() => { muxStarting.delete(MUX_PORT); });
   muxStarting.set(MUX_PORT, p);
   return p;
@@ -337,13 +338,13 @@ export async function openHand(url: string, title = "", o: { where?: Where; kind
   const why = await ensureMux(conn); if (why) return { ok: false, why };
   const name = `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`;
   const made = await fetch(`${MUX}/mux/create?hand=${name}&url=${encodeURIComponent(url)}`, { method: "POST" }).then((r) => r.json()).catch((e) => ({ error: String(e?.message ?? e) }));
-  if (!made?.targetId) return { ok: false, why: `탭을 열지 못했어요: ${made?.error ?? "?"}` };
+  if (!made?.targetId) return { ok: false, why: L(`탭을 열지 못했어요: ${made?.error ?? "?"}`, `Could not open the tab: ${made?.error ?? "?"}`) };
   const c = await run(["--session", name, "--idle-timeout", "0", "connect", `ws://127.0.0.1:${MUX_PORT}/devtools/browser/${name}`], 60_000);
   if (c.code !== 0 || !handAlive(name)) { // no orphan tab is left in the user's Chrome
     try { process.kill(Number(readFileSync(join(homedir(), ".agent-browser", `${name}.pid`), "utf8").trim()), "SIGTERM"); } catch {}
     await fetch(`${MUX}/mux/drop?hand=${name}`, { method: "POST" }).catch(() => null);
     await fetch(`${MUX}/mux/close?target=${made.targetId}`, { method: "POST" }).catch(() => null);
-    return { ok: false, why: `손을 붙이지 못했어요: ${c.out.trim().slice(0, 160)}` };
+    return { ok: false, why: L(`손을 붙이지 못했어요: ${c.out.trim().slice(0, 160)}`, `Could not connect to the tab: ${c.out.trim().slice(0, 160)}`) };
   }
   await handAb(name, ["tab", "keep", "live"], 15_000);
   for (let i = 0; i < 40; i++) { // the page loads in the background (frames run: the tab is kept live)
@@ -489,7 +490,7 @@ export async function raise(target: string, port = portOf(target)): Promise<{ ok
   // Aide's own Chrome: its window comes to the screen the user works on, if it is minimized or not on that screen
   const scr = cdp ? await userScreen() : "";
   const a = await fetch(`${muxAt(port)}/mux/activate?target=${target}${scr ? `&screen=${scr}` : ""}`, { method: "POST" }).then((r) => r.json()).catch((e) => ({ error: String(e?.message ?? e) }));
-  if (!a?.ok) return { ok: false, why: a?.error ?? "탭이 닫혔어요", gone: !a?.error || /target|not found/i.test(String(a.error)) };
+  if (!a?.ok) return { ok: false, why: a?.error ?? L("탭이 닫혔어요", "the tab is closed"), gone: !a?.error || /target|not found/i.test(String(a.error)) };
   // Chrome itself comes in front (the window with that tab). Which Chrome: the one this connection is to.
   const pick = cdp ? `grep -- "--remote-debugging-port=${cdp}"` : `grep "Google Chrome.app/Contents/MacOS/Google Chrome" | grep -v -- "--remote-debugging-port"`;
   const pid = await new Promise<string>((res) => execFile("sh", ["-c", `ps -axo pid=,command= | ${pick} | grep -v -- "--type=" | grep -v grep | awk '{print $1}' | head -1`], (_e, o) => res(String(o ?? "").trim())));

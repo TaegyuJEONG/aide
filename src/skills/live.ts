@@ -11,6 +11,7 @@ import { activate, aideClick, CLICK_JS, evaluate, findTarget, newBackgroundTab, 
 import { launchDedicatedChrome } from "../dedicated.js";
 import { markerOf, noteMail, noteTask, purgeMailOn, type Undo } from "../rehearsal.js";
 import { AIDE_ROOT } from "../install-root.js";
+import { L } from "../lang.mjs";
 
 // 커맨드 센터 주소: VS_COMMAND_CENTER > 서랍의 cc.json (데모 서랍은 8801 가짜 데이터) > 8800
 function ccConfig(): { url: string; start?: string } {
@@ -90,7 +91,7 @@ async function playInAgentChrome(url: string, volume?: number) {
       }
     } else await wait(300);
   }
-  throw new Error("에이드 Chrome에서 재생이 시작되지 않았어요");
+  throw new Error(L("에이드 Chrome에서 재생이 시작되지 않았어요", "Playback did not start in Aide's Chrome"));
 }
 
 async function setVolume(match: (u: string) => boolean, pct: number) {
@@ -104,7 +105,7 @@ async function setVolume(match: (u: string) => boolean, pct: number) {
 
 async function need(match: (u: string) => boolean, what: string): Promise<Target> {
   const t = await findTarget(match);
-  if (!t) throw new Error(`${what} 탭이 없어요`);
+  if (!t) throw new Error(L(`${what} 탭이 없어요`, `There is no ${what} tab`));
   return t;
 }
 
@@ -158,7 +159,7 @@ export function liveEffects(withBrowser: WithBrowser, log: (s: string) => void):
         if (c && (await evaluate(c, `!!document.getElementById("movie_player")?.playVideo`).catch(() => false))) t = c;
         else await wait(250);
       }
-      if (!t) throw new Error("유튜브 플레이어가 안 떴어요");
+      if (!t) throw new Error(L("유튜브 플레이어가 안 떴어요", "The YouTube player did not appear"));
       await evaluate(t, `(() => { const p = document.getElementById("movie_player"); p.mute(); p.playVideo(); })()`);
       await waitFor(t, `document.querySelector("video")?.currentTime > 0.5`, 10_000, 300);
       await evaluate(t, `(() => { const p = document.getElementById("movie_player"); p.pauseVideo(); p.seekTo(0, true); p.unMute(); p.setVolume(${volume}); return true; })()`);
@@ -167,9 +168,9 @@ export function liveEffects(withBrowser: WithBrowser, log: (s: string) => void):
     // 지금 나오는 음악의 유튜브 플레이어 볼륨을 비율로 바꾼다 (맥 소리는 그대로). 0.8 = 20% 낮춤.
     async scaleMusicVolume(factor) {
       const t = await findTarget(isYouTube);
-      if (!t) throw new Error("음악 탭이 없어요");
+      if (!t) throw new Error(L("음악 탭이 없어요", "There is no music tab"));
       const v = await evaluate(t, `(() => { const p = document.getElementById("movie_player"); if (!p?.setVolume) return null; const n = Math.round(p.getVolume() * ${factor}); p.setVolume(n); return n; })()`);
-      if (v == null) throw new Error("유튜브 플레이어가 없어요");
+      if (v == null) throw new Error(L("유튜브 플레이어가 없어요", "There is no YouTube player"));
       return v as number;
     },
 
@@ -206,7 +207,7 @@ export function liveEffects(withBrowser: WithBrowser, log: (s: string) => void):
         const p = spawn("npx", ["tsx", "src/layout.ts", left, right], { stdio: ["ignore", "ignore", "pipe"] });
         let err = "";
         p.stderr.on("data", (d) => (err += d));
-        p.on("close", (code) => (code === 0 ? res() : rej(new Error(err.trim() || "창 배치 실패"))));
+        p.on("close", (code) => (code === 0 ? res() : rej(new Error(err.trim() || L("창 배치 실패", "Could not place the window")))));
       });
     },
 
@@ -218,14 +219,14 @@ export function liveEffects(withBrowser: WithBrowser, log: (s: string) => void):
       await withBrowser((b) => bringTab(b, thread, isGmail, true));
       await window("show");
       const t = await need(isGmail, "Gmail");
-      if (!(await waitFor(t, `!!(${G.reply})`, 12_000))) throw new Error("메일 스레드가 안 열렸어요");
+      if (!(await waitFor(t, `!!(${G.reply})`, 12_000))) throw new Error(L("메일 스레드가 안 열렸어요", "The mail thread did not open"));
     },
 
     async mailDraft(text) {
       const t = await need(isGmail, "Gmail");
       if (!(await evaluate(t, `!!(${G.body})`))) {
         await aideClick(t, G.reply);
-        if (!(await waitFor(t, `!!(${G.body})`, 8_000))) throw new Error("답장 칸이 안 열렸어요");
+        if (!(await waitFor(t, `!!(${G.body})`, 8_000))) throw new Error(L("답장 칸이 안 열렸어요", "The reply box did not open"));
       }
       // 답장 칸이 막 열렸을 땐 Gmail이 아직 커서를 옮기는 중이다: 잠깐 기다렸다가
       // 지난 리허설에서 남은 글을 지우고, 커서를 맨 앞에 둔 뒤 쓴다 (안 그러면 첫 낱말이 끝으로 밀린다)
@@ -240,8 +241,8 @@ export function liveEffects(withBrowser: WithBrowser, log: (s: string) => void):
     async mailSend(thread, text) {
       const marker = markerOf(text);
       const t = await need(isGmail, "Gmail");
-      if (!(await aideClick(t, G.send))) throw new Error("보내기 버튼을 못 찾았어요");
-      if (!(await waitFor(t, `!(${G.body})`, 10_000))) throw new Error("보내기가 끝나지 않았어요");
+      if (!(await aideClick(t, G.send))) throw new Error(L("보내기 버튼을 못 찾았어요", "Could not find the Send button"));
+      if (!(await waitFor(t, `!(${G.body})`, 10_000))) throw new Error(L("보내기가 끝나지 않았어요", "Sending did not finish"));
       noteMail(thread, marker);
     },
 
@@ -276,7 +277,7 @@ export function liveEffects(withBrowser: WithBrowser, log: (s: string) => void):
     },
 
     async deploy(target, onStep) {
-      if (target === "prod") throw new Error("운영 배포는 이 데모 스킬에서 하지 않아요.");
+      if (target === "prod") throw new Error(L("운영 배포는 이 데모 스킬에서 하지 않아요.", "This demo skill does not publish to production."));
       // 데모 서랍(deploy.json)의 steps를 하나씩 보여 주고 url을 돌려준다 (연출용 배포 단계). 서랍에 없으면 못 한다.
       const cfg = ((): { url?: string; steps?: { icon: string; run: string; done: string; ms: number }[] } => {
         try {
@@ -285,7 +286,7 @@ export function liveEffects(withBrowser: WithBrowser, log: (s: string) => void):
           return {};
         }
       })();
-      if (!cfg.url || !cfg.steps?.length) throw new Error("서랍에 deploy.json(url, steps)이 없어요.");
+      if (!cfg.url || !cfg.steps?.length) throw new Error(L("서랍에 deploy.json(url, steps)이 없어요.", "There is no deploy.json (url, steps) in the drawer."));
       const steps: { text: string; state: "run" | "done" | "fail"; icon?: string }[] = [];
       for (const st of cfg.steps) {
         steps.push({ icon: icon(st.icon), text: st.run, state: "run" });
@@ -304,15 +305,15 @@ export function undoEffects(log: (s: string) => void): Undo {
   return {
     async deleteTask(id) {
       const r = await fetch(`${ccUrl()}/api/tasks/${id}/delete`, { method: "POST" });
-      if (!r.ok && r.status !== 404) throw new Error(`할 일 지우기 ${r.status}`);
+      if (!r.ok && r.status !== 404) throw new Error(L(`할 일 지우기 ${r.status}`, `Could not delete the task (${r.status})`));
     },
     async trashSentReplies(thread, marker) {
       let t = await findTarget(isGmail);
-      if (!t) throw new Error("Gmail 탭이 없어요");
+      if (!t) throw new Error(L("Gmail 탭이 없어요", "There is no Gmail tab"));
       // 스레드로 이동 (창은 숨긴 채)
       await evaluate(t, `location.href = ${JSON.stringify(thread)}; true`);
       t = await need(isGmail, "Gmail");
-      if (!(await waitFor(t, `!!(${G.reply})`, 12_000))) throw new Error("스레드가 안 열렸어요");
+      if (!(await waitFor(t, `!!(${G.reply})`, 12_000))) throw new Error(L("스레드가 안 열렸어요", "The thread did not open"));
       // 보내지 않고 남은 초안이 있으면 버린다
       if (await evaluate(t, `!!(${G.discard})`).catch(() => false)) {
         await evaluate(t, CLICK_JS(G.discard));
@@ -328,7 +329,7 @@ export function undoEffects(log: (s: string) => void): Undo {
         if (!opened) break;
         await wait(400);
         const del = await evaluate(t, CLICK_JS(`[...document.querySelectorAll('[role=menuitem]')].find(e => /^(delete|delete this message|삭제|이 메일 삭제)$/i.test(e.textContent.trim()) && e.offsetParent)`));
-        if (!del) throw new Error("삭제 메뉴를 못 찾았어요");
+        if (!del) throw new Error(L("삭제 메뉴를 못 찾았어요", "Could not find the delete menu"));
         n++;
         await wait(1500);
       }
@@ -358,7 +359,7 @@ export function undoEffects(log: (s: string) => void): Undo {
         await wait(1500);
         const left = await evaluate(t, notice);
         log(`  (리허설 되돌리기: 휴지통의 답장 영구 삭제${left ? ` 실패 — ${left}` : ""})`);
-        if (left) throw new Error(`영구 삭제가 안 됐어요: ${left}`);
+        if (left) throw new Error(L(`영구 삭제가 안 됐어요: ${left}`, `Permanent delete failed: ${left}`));
       }
       return n;
     },

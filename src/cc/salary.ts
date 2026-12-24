@@ -9,6 +9,7 @@
 // The user's floors (profile compensation) are kept in code for a researched number.
 // One file holds what the hand may enter, <AIDE_HOME>/pending-salary.json (the file v2 uses):
 // { [posting key]: { value, ok, unit, by, at, session, task? } }.
+import { isEn } from "../lang.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as mem from "../aide-memory.js";
@@ -86,5 +87,9 @@ export function amount(value: string, unit?: string): string {
   const tax = /gross|brut|세전/i.test(u) ? "세전 " : /\bnet\b|세후/i.test(u) ? "세후 " : "";
   const cur = (u.match(/\b(EUR|USD|GBP|PLN|CHF|KRW|CZK|SEK|NOK|DKK|HUF|RON|CAD|AUD|SGD|JPY)\b|[€$£]/i) ?? [])[0] ?? "";
   const n = /^\d{4,}$/.test(value) ? Number(value).toLocaleString("en-US") : value;
+  if (isEn()) { // "63,000 EUR a year before tax"
+    const perEn = ({ "월 ": " a month", "연 ": " a year", "일 ": " a day", "시간당 ": " an hour" } as Record<string, string>)[per] ?? "", taxEn = tax === "세전 " ? " before tax" : tax ? " after tax" : "";
+    return `${n}${cur ? ` ${cur.toUpperCase()}` : ""}${perEn}${taxEn}`;
+  }
   return `${tax}${per}${n}${cur ? ` ${cur.toUpperCase()}` : ""}`;
 }

@@ -14,6 +14,7 @@ import * as profile from "./profile.js";
 import { act } from "./act.js";
 import { emit } from "./events.js";
 import { claudeJson } from "./claude.js";
+import { L } from "./lang.mjs";
 
 export const GATE_MODEL = "opus"; // 환경 변수로도 바꾸지 않는다: "무조건 오퍼스"
 const TIMEOUT_MS = Number(process.env.VS_GATE_TIMEOUT_MS ?? 60_000);
@@ -60,7 +61,7 @@ const SCHEMA = {
     role: { type: "string", description: "그 팩의 역할 이름. 팩 공통이거나 나면 빈 글" },
     line: { type: "string", description: "저장할 한 줄 (code면 코드로 만들 규칙 한 줄)" },
     replaces: { type: "array", items: { type: "string" }, description: "새 줄이 대신하는 기존 줄의 번호" },
-    why: { type: "string", description: "판단 이유, 쉬운 한국어 한 문장" },
+    why: { type: "string", description: L("판단 이유, 쉬운 한국어 한 문장", "The reason, one sentence in plain English") },
   },
   required: ["kind", "pack", "role", "line", "replaces", "why"],
 };
@@ -131,7 +132,7 @@ function writeHeld(rows: Held[]) {
   writeFileSync(f, rows.map((r) => JSON.stringify(r) + "\n").join(""));
 }
 
-const secs = (ms: number) => `${(ms / 1000).toFixed(1)}초`;
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)}${L("초", "s")}`;
 const q = (s: string, n = 200) => `"${s.length > n ? s.slice(0, n) + "…" : s}"`;
 
 /** Opus의 답을 서랍에 맞춘다: 있는 팩·역할만. 부른 쪽이 새 팩 이름을 댄 때만 새 팩이 생긴다 (전과 같이) */
@@ -163,21 +164,21 @@ async function write(req: Req, v: Verdict, known: Known[], ms: number, deps: Dep
   const head = `Opus 판단 (${secs(ms)})`, why = v.why.trim();
   let where = [d.name, d.role].filter(Boolean).join(" · ");
   if (v.kind === "code")
-    return out("code", "코드", line, ms,
+    return out("code", L("코드", "code"), line, ms,
       `${head}: 기억이 아니라 코드로 만들 동작 규칙이라 저장하지 않았어요.\n규칙: ${q(line)}\n이유: ${why}\n너(메인)는 그 일을 맡는 Coder에게 사용자 말 그대로 맡겨(에이드의 동작이면 Aide 프로젝트의 Coder). 사용자에게는 "기억이 아니라 코드로 넣을 일이라 코더에게 맡길게요"처럼 한 문장으로 말해. 역할이면 끝 보고에 적어. 같은 말을 remember로 다시 부르지 마.`,
-      "이건 기억이 아니라 코드로 넣을 일이라 저장하지 않았어요.");
+      L("이건 기억이 아니라 코드로 넣을 일이라 저장하지 않았어요.", "I didn't save this: it belongs in code, not in memory."));
   if (v.kind === "same")
-    return out("same", where, line, ms, `${head}: 같은 뜻이 이미 있어 저장하지 않았어요. ${why}\n사용자에게 한 문장으로 이미 적혀 있다고 말해.`, "이미 적혀 있어요.");
+    return out("same", where, line, ms, `${head}: 같은 뜻이 이미 있어 저장하지 않았어요. ${why}\n사용자에게 한 문장으로 이미 적혀 있다고 말해.`, L("이미 적혀 있어요.", "That is already saved."));
   if (v.kind === "skip")
-    return out("skip", where, line, ms, `${head}: 오래 남길 것이 아니라 저장하지 않았어요. ${why}\n사용자에게 한 문장으로 그렇게 말해.`, "이건 따로 남기지 않았어요.");
+    return out("skip", where, line, ms, `${head}: 오래 남길 것이 아니라 저장하지 않았어요. ${why}\n사용자에게 한 문장으로 그렇게 말해.`, L("이건 따로 남기지 않았어요.", "I didn't keep this one."));
 
   let filed: profile.Filed | undefined, note = "", replaced: string[] = [];
   if (req.answers) {
     filed = await (deps.fileAnswers ?? profile.fileAnswers)(req.answers);
-    where = "지원자 프로필";
+    where = L("지원자 프로필", "your applicant profile");
     if (filed.error && filed.filed === undefined) throw new Error(`프로필 정리 실패: ${filed.error}`);
   } else if (req.edit) {
-    if (!mem.edit(req.edit.pack, req.edit.index, line)) return out("failed", where, line, ms, "그 기억을 못 찾았어요. recall로 pack과 index를 확인하세요.", "그 기억을 못 찾았어요.");
+    if (!mem.edit(req.edit.pack, req.edit.index, line)) return out("failed", where, line, ms, "그 기억을 못 찾았어요. recall로 pack과 index를 확인하세요.", L("그 기억을 못 찾았어요.", "I couldn't find that memory."));
     where = mem.findPack(req.edit.pack)?.name ?? req.edit.pack;
   } else if (d.pack === "jobsearch") {
     // 구직에 관한 것은 지원자 프로필로 (판단과 지원서가 같은 것을 읽는다). 칸 정리는 applicant.py가 한다
@@ -188,7 +189,7 @@ async function write(req: Req, v: Verdict, known: Known[], ms: number, deps: Dep
       mem.retain("JobSearch", line, { role: d.role || undefined, source: failed ? "프로필 정리 실패: 메모로 남김" : req.source });
       note = failed ? " (프로필에 정리하지 못해 메모로 남겼어요)" : "";
     } else {
-      where = filed.procedure ? `JobSearch · ${filed.procedure.role ?? "공통"}` : "JobSearch (지원자 프로필)";
+      where = filed.procedure ? `JobSearch · ${filed.procedure.role ?? L("공통", "shared")}` : L("JobSearch (지원자 프로필)", "JobSearch (applicant profile)");
       if (filed.filed === false) note = " (프로필 칸에 아직 정리 전, 그대로 읽혀요)";
     }
     replaced = drop("jobsearch", v.replaces, known, line);
@@ -199,7 +200,7 @@ async function write(req: Req, v: Verdict, known: Known[], ms: number, deps: Dep
   }
   const old = replaced.length ? `\n바꾼 옛 줄: ${replaced.map((t) => q(t, 120)).join(", ")}` : "";
   return out("saved", where, line, ms, `${head}: ${where}에 기억했어요${note}.\n적은 줄: ${q(line)}${old}\n사용자에게 어디에 적었는지 한 문장으로 말해.`,
-    `${where}에 기억했어요.`, { replaced, filed });
+    L(`${where}에 기억했어요.`, `Saved to ${where === "나" ? "your personal notes" : where}.`), { replaced, filed });
 }
 
 async function once(req: Req, deps: Deps): Promise<Result> {
@@ -224,24 +225,24 @@ async function once(req: Req, deps: Deps): Promise<Result> {
     ms ||= Date.now() - t0;
     const error = String(e?.message ?? e).replace(/\s+/g, " ").slice(0, 160);
     record({ status: "held", ms, source: req.source, asked: req.drawer, text: req.text, error });
-    return out("held", "대기함", req.text, ms,
+    return out("held", L("대기함", "the waiting list"), req.text, ms,
       `Opus 확인을 못 해서(${secs(ms)}, ${error}) 아직 기억에 넣지 않았어요. 대기함에 뒀고, 다음에 기억할 때 함께 다시 물어요.\n말: ${q(req.text)}\n사용자에게 "지금은 확인을 못 해서 대기함에 뒀어요"라고 한 문장으로 말해.`,
-      "지금은 확인을 못 해서 대기함에 뒀어요.");
+      L("지금은 확인을 못 해서 대기함에 뒀어요.", "I couldn't check it just now, so it is waiting in the queue."));
   }
 }
 
 const TITLE: Record<Result["status"], (r: Result) => string> = {
-  saved: (r) => `기억함 · ${r.where}`, code: () => "저장 안 함 · 코드로 넣을 일", same: () => "저장 안 함 · 이미 있음",
-  skip: () => "저장 안 함 · 남길 것 아님", held: () => "대기함 · Opus 확인 못 함", failed: () => "기억하지 못함",
+  saved: (r) => L(`기억함 · ${r.where}`, `Saved · ${r.where}`), code: () => L("저장 안 함 · 코드로 넣을 일", "Not saved · belongs in code"), same: () => L("저장 안 함 · 이미 있음", "Not saved · already there"),
+  skip: () => L("저장 안 함 · 남길 것 아님", "Not saved · nothing to keep"), held: () => L("대기함 · Opus 확인 못 함", "Waiting · Opus could not check"), failed: () => L("기억하지 못함", "Not saved"),
 };
 
 async function shown(req: Req, deps: Deps): Promise<Result> {
   const cut = req.text.replace(/\s+/g, " ").slice(0, 40);
-  const chip = act(`Opus에게 확인 중: ${cut}`, { icon: "sf:brain", details: [req.text.slice(0, 200)] });
+  const chip = act(`${L("Opus에게 확인 중", "Checking with Opus")}: ${cut}`, { icon: "sf:brain", details: [req.text.slice(0, 200)] });
   const r = await once(req, deps);
   const title = `${TITLE[r.status](r)} (Opus ${secs(r.ms)})`;
-  (r.status === "held" || r.status === "failed" ? chip.fail : chip.done)(title, [r.line.slice(0, 200), ...r.replaced.map((t) => `바꾼 옛 줄: ${t.slice(0, 120)}`)]);
-  if (r.status === "saved") emit({ type: "memory", title: `기억함 · ${r.where}`, text: `${r.where}: ${r.line}`, count: 1, notes: [{ pack: r.where, index: -1, text: r.line, role: null }] } as any);
+  (r.status === "held" || r.status === "failed" ? chip.fail : chip.done)(title, [r.line.slice(0, 200), ...r.replaced.map((t) => `${L("바꾼 옛 줄", "Replaced line")}: ${t.slice(0, 120)}`)]);
+  if (r.status === "saved") emit({ type: "memory", title: L(`기억함 · ${r.where}`, `Saved · ${r.where}`), text: `${r.where}: ${r.line}`, count: 1, notes: [{ pack: r.where, index: -1, text: r.line, role: null }] } as any);
   return r;
 }
 
@@ -295,7 +296,7 @@ const INSTR_SCHEMA = {
           target: { type: "string", description: "고치거나 지울 에이드 줄의 번호 (update·delete). add면 빈 글" },
           pack: { type: "string", description: "'나' 또는 주어진 프로젝트 이름" },
           line: { type: "string", description: "에이드 기억에 들어갈 한 줄 (delete면 빈 글)" },
-          why: { type: "string", description: "쉬운 한국어 한 문장" },
+          why: { type: "string", description: L("쉬운 한국어 한 문장", "One sentence in plain English") },
         },
         required: ["kind", "unit", "target", "pack", "line", "why"],
       },
@@ -361,7 +362,7 @@ export function answered(answers: Record<string, string>, deps: Deps = {}): Prom
   if (!deps.fileAnswers) profile.saveAnswers(answers); // 다음 채우기가 곧 읽는다
   const text = Object.entries(answers).map(([k, v]) => `Q: ${k}\nA: ${v}`).join("\n");
   const job = keep({ drawer: "JobSearch", text, answers, source: "지원서 답" }, deps).then((r): profile.Filed =>
-    r.filed ?? { saved: Object.keys(answers).length, changed: [], error: r.status === "held" ? "Opus 확인을 못 해 대기함에 뒀어요" : null });
+    r.filed ?? { saved: Object.keys(answers).length, changed: [], error: r.status === "held" ? L("Opus 확인을 못 해 대기함에 뒀어요", "Opus could not check it, so it is in the waiting list") : null });
   profile.until(job); // 판단·지원서는 이 정리가 끝난 뒤에 프로필을 읽는다
   return job;
 }

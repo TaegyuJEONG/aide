@@ -3,7 +3,7 @@
 //   npm run coworker -- --text  # 글자로 대화 (테스트용). 한 줄 입력 = 한 턴
 //   VS_MUTE=1                    # 대답을 소리로 읽지 않음
 import "./lang-env.js"; // 맨 먼저: 설정의 언어를 VS_LOCALE로
-import { english, translate, isEn, needsEn, cached } from "./lang.mjs";
+import { english, translate, isEn, needsEn, cached, L, UNAVAILABLE } from "./lang.mjs";
 import { enOnly, enOnlyDeep } from "./en-guard.mjs";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -58,6 +58,7 @@ import { Archive, due, gone } from "./box-tidy.js";
 import { followersOf, nowText, type Facts as SettleFacts } from "./settled.js";
 import { follow as followFirstRun, keyHeld as firstRunKeyHeld } from "./first-run-card.js";
 import * as firstRunTalk from "./first-run-talk.js";
+import { frontNow } from "./cc/page.js";
 import { waitForPort } from "./port-wait.js";
 import { asksToSend, revoke as revokeSendYes } from "./cc/sendgate.mjs";
 import { launchDedicatedChrome } from "./dedicated.js";
@@ -224,7 +225,7 @@ const inbox = new Inbox({
   // 다시 켠 뒤와 읽기 직전: 지금 상태로 견준다 (src/settled.ts)
   settle: (i) => {
     const r = nowText(i, settleFacts());
-    return { text: r.text, why: r.over ? (r.over.why === "followed" ? `${r.over.by ?? ""}에게 이어서 맡김`.trim() : "그 뒤 다시 켬") : undefined };
+    return { text: r.text, why: r.over ? (r.over.why === "followed" ? L(`${r.over.by ?? ""}에게 이어서 맡김`, `handed on to ${r.over.by ?? "another role"}`).trim() : L("그 뒤 다시 켬", "restarted since")) : undefined };
   },
   parentOf: (task) => followsOf().get(task),
 });
@@ -264,7 +265,7 @@ const takeCodeTalk = () => codeTalk.take();
 const CODE_BY: Record<string, string> = { [INBOX_BY]: "끝난 일 대기함이 물음", [RESUME_BY]: "끊긴 일 이어하기가 물음", [REPORT_BY]: "끝난 일 보고를 읽음", [BRIEF_BY]: "다시 켜진 뒤 첫 인사를 함", [LOGIN_BY]: "Claude 로그인이 끝나서 코드가 말함" };
 function say(text: string, spoken = false, by?: string, direct = false, task?: string, translated = false) {
   // 영어: 코드에 적힌 한국어 말은 번역을 먼저 받아 온다. 대기함·미룬 말에는 원문이 남고, 영어는 말할 때만 쓴다
-  const toEn = isEn() && !koreanAsked && needsEn(text);
+  const toEn = isEn() && !(koreanAsked && !by) && needsEn(text);
   if (toEn && !translated && cached(text) === null) { void translate([text]).then(() => say(text, spoken, by, direct, task, true)); return; }
   // 끝난 일 보고가 끊겨 미뤄졌다가 돌아온 것: 바로 말하지 않고 대기열로 (사용자가 고른다). 대기열이 묻던 말은 버린다 (다시 묻지 않는다)
   if (!spoken && !direct && by === REPORT_BY) { inbox.putBack(text); return; }
@@ -288,9 +289,13 @@ function say(text: string, spoken = false, by?: string, direct = false, task?: s
     // 읽는 보고의 카드는 펼친다 (src/box-tidy.ts: 듣는 것만 펼침)
     uiPatch({ reading: task ?? null } as any);
   }
-  if (toEn) text = cached(text) ?? text;
+  if (toEn) {
+    const known = cached(text);
+    // no translation: what is English in it, else one honest sentence (code's own lines never get here, they are written with L)
+    text = known !== null && known !== UNAVAILABLE ? known : enOnly(text, "") || "I have something to tell you, but I couldn't put it into English.";
+  }
   // the lock (src/en-guard.mjs): a failed translation is never said in Korean; only what is left in English is said
-  if (isEn() && !koreanAsked) text = enOnly(text, "");
+  if (isEn() && !(koreanAsked && !by)) text = enOnly(text, "");
   if (!spoken && !text.trim()) return;
   // 설계: 역할 상자는 작게, 말은 Aide 상자에서. every word is shown in Aide's box. `by` (a role, or REPORT_BY
   // for the main retelling a role's report) still decides when it may be said (held above) and is kept per sentence, so an
@@ -334,7 +339,7 @@ let spokenSoFar: string[] = [];
 const forVoice = (t: string) => t.replace(/[*_`#]/g, "").trim(); // voice.ts의 enqueue가 하는 손질과 같다
 function speakLine(text: string, by?: string) {
   // the lock's last line before the voice (src/en-guard.mjs): every sentence, streamed or whole, passes here
-  if (isEn() && !koreanAsked) text = enOnly(text, "");
+  if (isEn() && !(koreanAsked && !by)) text = enOnly(text, "");
   const c = forVoice(text);
   if (!c) return;
   queued.push(c);
@@ -512,8 +517,8 @@ function stopAll(o: { roles: boolean; /** the spoken stop, bare or not, also sto
   const wasSpeaking = isSpeaking();
   stopSpeaking();
   if (!wasBusy) {
-    ui("idle", "멈췄어요.");
-    if (wasSpeaking) emit({ type: "stopped", text: "말하기 멈춤" });
+    ui("idle", L("멈췄어요.", "Stopped."));
+    if (wasSpeaking) emit({ type: "stopped", text: L("말하기 멈춤", "Stopped talking") });
   }
   console.log(o.roles ? "(멈춤: 역할까지)" : "(멈춤: 말과 앞일만, 역할은 그대로)");
   return wasBusy || wasSpeaking || frStopped;
@@ -588,6 +593,8 @@ console.log(`대시보드: ${startDashboard({
 // 활동 상자: 이번 말에서 쓴 도구와 기억. 같은 것은 한 줄로 묶고(×N), 펼치면 상세(주소·경로·미리 보기)가 보인다.
 // 비개발자도 알 수 있는 말로 쓰고, 더 깊게는 커맨드 센터의 그 대화에서 본다.
 type Note = { pack: string; index: number; text: string; role?: string | null; key?: string | null; title?: string; readonly?: boolean };
+/** a row title within 60 characters: a list ("a 1 · b 2") is cut between its parts, not inside a word */
+const clipTitle = (t: string) => { if (t.length <= 60) return t; const cut = t.lastIndexOf(" · ", 58); return cut > 20 ? `${t.slice(0, cut)} …` : t.slice(0, 60); };
 type Activity = { id: string; kind: "tool" | "memory" | "action" | "ladder"; icon: string; title: string; count: number; details: string[]; link?: string; state: "run" | "done" | "fail"; notes?: Note[] };
 let activity: Activity[] = [];
 let turnAt = 0;
@@ -605,26 +612,26 @@ function describeTool(e: any): Omit<Activity, "id" | "count" | "state"> {
   const n = String(e.tool ?? "").replace(/^mcp__.*?__/, "");
   const a = e.args ?? {};
   // 래퍼(cc): Claude가 실제로 쓴 도구에 에이드가 붙인 이름을 그대로 보여 준다 (지도 부르기, 칸 채우기 …)
-  if (e.label) return { kind: "tool", icon: String(e.icon ?? "sf:wrench.and.screwdriver.fill"), title: String(e.label).slice(0, 60), details: Array.isArray(e.details) ? e.details.map(String) : [e.role ? String(e.role) : "", String(e.detail ?? "")].filter(Boolean) };
+  if (e.label) return { kind: "tool", icon: String(e.icon ?? "sf:wrench.and.screwdriver.fill"), title: clipTitle(String(e.label)), details: Array.isArray(e.details) ? e.details.map(String) : [e.role ? String(e.role) : "", String(e.detail ?? "")].filter(Boolean) };
   if (e.tool === "skill") return { kind: "tool", icon: "sf:bolt.fill", title: String(e.text ?? "").replace(/^코드:\s*/, "").replace(/\s*\(.*\)\s*$/, ""), details: (String(e.text).match(/\((.*)\)\s*$/) ?? [])[1] ? [(String(e.text).match(/\((.*)\)\s*$/) as any)[1]] : [] };
   if (n === "Read") {
     const p = tilde(a.file_path);
     const mine = /^~\/\.aide\/|resume/i.test(p); // 내 기억·자료 서랍이면 기억으로 본다
-    return { kind: mine ? "memory" : "tool", icon: mine ? "sf:brain" : "sf:doc.text", title: `${mine ? "자료" : "파일 읽기"} · ${base(p)}`, details: [p], link: String(a.file_path ?? "") };
+    return { kind: mine ? "memory" : "tool", icon: mine ? "sf:brain" : "sf:doc.text", title: `${mine ? L("자료", "My files") : L("파일 읽기", "Read file")} · ${base(p)}`, details: [p], link: String(a.file_path ?? "") };
   }
-  if (n === "Grep" || n === "Glob") return { kind: "tool", icon: "sf:magnifyingglass", title: "파일 찾기", details: [String(a.pattern ?? "")] };
-  if (n === "WebFetch") return { kind: "tool", icon: "sf:globe", title: `웹 읽기 · ${host(a.url)}`, details: [String(a.url ?? "")], link: String(a.url ?? "") };
-  if (n === "WebSearch") return { kind: "tool", icon: "sf:globe", title: "웹 검색", details: [String(a.query ?? "")] };
-  if (n === "recall") return { kind: "memory", icon: "sf:brain", title: `기억 찾기${a.pack ? ` · ${a.pack}` : ""}`, details: [String(a.query ?? "")] };
-  if (n === "remember") return { kind: "memory", icon: "sf:square.and.pencil", title: `기억 남기기 · ${a.pack ?? ""}${a.role ? ` › ${a.role}` : ""}`, details: [String(a.text ?? "").slice(0, 120)] };
-  if (n === "page_text") return { kind: "tool", icon: "sf:safari", title: "브라우저 탭 읽기", details: [] };
-  if (n === "look") return { kind: "tool", icon: "sf:eye", title: "화면 보기", details: [] };
-  if (n === "open") return { kind: "tool", icon: "sf:safari", title: `열기 · ${host(a.url)}`, details: [String(a.url ?? "")], link: String(a.url ?? "") };
-  if (e.tool === "source") return { kind: "tool", icon: "sf:link", title: `출처 · ${String(a.title || host(a.url)).slice(0, 40)}`, details: [String(a.url ?? "")], link: String(a.url ?? "") };
-  if (n === "tab_run") return { kind: "tool", icon: "sf:chevron.left.forwardslash.chevron.right", title: "탭에서 코드 실행", details: [String(a.why ?? ""), String(a.code ?? "").slice(0, 300)] };
-  if (n === "salary_lookup") return { kind: "tool", icon: "sf:magnifyingglass", title: "연봉 찾기", details: [] };
-  if (n === "apply_fill") return { kind: "tool", icon: "sf:square.and.pencil", title: "지원서 채우기", details: a.url ? [String(a.url)] : [] };
-  if (n === "Bash") return { kind: "tool", icon: "sf:terminal", title: "명령 실행", details: [String(a.command ?? "").slice(0, 160)] };
+  if (n === "Grep" || n === "Glob") return { kind: "tool", icon: "sf:magnifyingglass", title: L("파일 찾기", "Find files"), details: [String(a.pattern ?? "")] };
+  if (n === "WebFetch") return { kind: "tool", icon: "sf:globe", title: L(`웹 읽기 · ${host(a.url)}`, `Read web page · ${host(a.url)}`), details: [String(a.url ?? "")], link: String(a.url ?? "") };
+  if (n === "WebSearch") return { kind: "tool", icon: "sf:globe", title: L("웹 검색", "Web search"), details: [String(a.query ?? "")] };
+  if (n === "recall") return { kind: "memory", icon: "sf:brain", title: L(`기억 찾기${a.pack ? ` · ${a.pack}` : ""}`, `Search memory${a.pack ? ` · ${a.pack}` : ""}`), details: [String(a.query ?? "")] };
+  if (n === "remember") return { kind: "memory", icon: "sf:square.and.pencil", title: L(`기억 남기기 · ${a.pack ?? ""}${a.role ? ` › ${a.role}` : ""}`, `Remember · ${a.pack ?? ""}${a.role ? ` › ${a.role}` : ""}`), details: [String(a.text ?? "").slice(0, 120)] };
+  if (n === "page_text") return { kind: "tool", icon: "sf:safari", title: L("브라우저 탭 읽기", "Read browser tab"), details: [] };
+  if (n === "look") return { kind: "tool", icon: "sf:eye", title: L("화면 보기", "Look at screen"), details: [] };
+  if (n === "open") return { kind: "tool", icon: "sf:safari", title: L(`열기 · ${host(a.url)}`, `Open · ${host(a.url)}`), details: [String(a.url ?? "")], link: String(a.url ?? "") };
+  if (e.tool === "source") return { kind: "tool", icon: "sf:link", title: L(`출처 · ${String(a.title || host(a.url)).slice(0, 40)}`, `Source · ${String(a.title || host(a.url)).slice(0, 40)}`), details: [String(a.url ?? "")], link: String(a.url ?? "") };
+  if (n === "tab_run") return { kind: "tool", icon: "sf:chevron.left.forwardslash.chevron.right", title: L("탭에서 코드 실행", "Run code in tab"), details: [String(a.why ?? ""), String(a.code ?? "").slice(0, 300)] };
+  if (n === "salary_lookup") return { kind: "tool", icon: "sf:magnifyingglass", title: L("연봉 찾기", "Find salary"), details: [] };
+  if (n === "apply_fill") return { kind: "tool", icon: "sf:square.and.pencil", title: L("지원서 채우기", "Fill application"), details: a.url ? [String(a.url)] : [] };
+  if (n === "Bash") return { kind: "tool", icon: "sf:terminal", title: L("명령 실행", "Run command"), details: [String(a.command ?? "").slice(0, 160)] };
   return { kind: "tool", icon: "sf:wrench.and.screwdriver.fill", title: String(e.text ?? n).replace(/:.*$/, "").slice(0, 60), details: e.text ? [String(e.text).slice(0, 160)] : [] };
 }
 function addActivity(d: Omit<Activity, "id" | "count" | "state"> & { count?: number }, state: "run" | "done") {
@@ -777,7 +784,7 @@ function morning() {
   say(q, false, "aide:cleanup");
 }
 qfloor.own("cleanup", (a) => {
-  if (a !== "yes") return "보관함의 물음은 커맨드 센터의 확인 필요에 그대로 뒀어.";
+  if (a !== "yes") return L("보관함의 물음은 커맨드 센터의 확인 필요에 그대로 뒀어.", "The old questions stay under Needs review in Command Center.");
   const ids = closing; closing = [];
   for (const id of ids) {
     brain.dismiss(id, archive.get(id)?.title);
@@ -785,7 +792,7 @@ qfloor.own("cleanup", (a) => {
     try { boardNote(memory.AIDE_HOME(), { kind: "seen", task: id, how: "cleanup" }); } catch {}
     unpark(id);
   }
-  return `${ids.length}개를 닫았어. 기록에는 남아 있어.`;
+  return L(`${ids.length}개를 닫았어. 기록에는 남아 있어.`, `Closed ${ids.length}. They are still in the record.`);
 });
 // Claude 로그인이 끝남 (src/login.ts): 코드가 알아보고 묻는다. "네"면 로그인 화면을 열고, 되면 메인과 받아쓰기를 다시 연다
 const claudeEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("CLAUDE_"))) as Record<string, string>;
@@ -998,16 +1005,16 @@ bus.on("event", (e: any) => {
   if (e.type === "done" || e.type === "stopped" || e.type === "error") settleActivity();
   // 역할이 말없이 끝났으면 (실패, 멈춤) 여기서 쉬는 중으로 돌아간다
   if (e.type === "done" && lastMode === "thinking" && !stillWorking() && !isSpeaking()) ui("idle");
-  if (e.type === "stopped") ui("idle", "멈췄어요.");
+  if (e.type === "stopped") ui("idle", L("멈췄어요.", "Stopped."));
 });
 
 // "멈춰", "그만", "stop" 같은 말이면 멈추기만 한다 (src/stop-words.ts, D100): 맨 "stop"은 에이드가 앞에서 하던 것만,
 // "stop the coders", "다 멈춰"처럼 역할을 말했을 때나 "뒤의 코더도 멈출까요?"에 "네"일 때만 역할까지
 const runningRoles = () => [...roles.values()].filter((r) => r.state === "run").length;
 qfloor.own("stoproles", (a) => {
-  if (a !== "yes") return "뒤에서 일하는 역할은 그대로 둬.";
+  if (a !== "yes") return L("뒤에서 일하는 역할은 그대로 둬.", "The roles at work go on.");
   stopAll({ roles: true });
-  return "뒤에서 일하던 역할도 멈췄어.";
+  return L("뒤에서 일하던 역할도 멈췄어.", "The roles at work are stopped too.");
 });
 
 let busy = false;
@@ -1103,7 +1110,7 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
     // First run (src/first-run-talk.ts): while the welcome page is on, its two paths take the words (a task, the answer to
     // a task's question, "where were we?"). On a home where the first run is over this is null at once and nothing changes.
     // The work runs on without holding the turn: the user can talk (to the normal Aide) or say stop while it runs.
-    const fr = o.plain ? null : firstRunTalk.heard(text, { say: (l) => say(l), card: (l) => ui("thinking", l), openPreview: openInAideChrome });
+    const fr = o.plain ? null : firstRunTalk.heard(text, { say: (l) => say(l), card: (l) => ui("thinking", l), openPreview: openInAideChrome, front: frontNow });
     if (fr) {
       emit({ type: "turn", text });
       emit({ type: "heard", text });

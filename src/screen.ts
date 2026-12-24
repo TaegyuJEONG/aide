@@ -1,4 +1,5 @@
 // 화면 전체 캡처: 헬퍼 앱(Aide)에 맡긴다. 화면 기록 권한이 Aide에 붙어서 한 번만 허용하면 된다.
+import { L } from "./lang.mjs";
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
@@ -34,7 +35,7 @@ export function captureScreen(maxWidth = 1600, mark?: { x: number; y: number }):
     });
     const timer = setTimeout(() => {
       p.kill();
-      rej(new Error("화면 캡처가 너무 오래 걸려요"));
+      rej(new Error(L("화면 캡처가 너무 오래 걸려요", "The screen capture is taking too long")));
     }, 10_000);
     p.on("exit", () => {
       clearTimeout(timer);

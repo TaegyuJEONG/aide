@@ -1,6 +1,7 @@
 // 에이드의 뇌: 사용자 맥에 깔린 Claude Code를 그대로 실행한다 (구독 기본 사용량, 아키텍처 11절).
 //   ClaudeSession  한 번 띄워 두고 계속 말을 주고받는 세션 (stream-json). 앞단(Haiku)과 역할 세션(Sonnet/Opus)이 쓴다.
 //   claudeModel    Stagehand가 화면에서 요소를 찾을 때 부르는 generate() 어댑터 (한 번 실행, JSON 스키마).
+import { L } from "./lang.mjs";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -168,7 +169,7 @@ export class ClaudeSession {
     });
     p.on("exit", (code) => {
       if (this.p === p) { this.p = null; this.input = null; }
-      this.waiting?.({ type: "result", is_error: true, result: `Claude Code가 끝났어요 (코드 ${code}) ${errOf().trim().slice(-300)}` });
+      this.waiting?.({ type: "result", is_error: true, result: L(`Claude Code가 끝났어요 (코드 ${code}) ${errOf().trim().slice(-300)}`, `Claude Code ended (code ${code}) ${errOf().trim().slice(-300)}`) });
     });
   }
 
@@ -243,12 +244,12 @@ export function claudeJson(system: string, prompt: Content, schema: object, mode
     });
     p.on("close", () => {
       clearTimeout(timer);
-      if (!result || result.is_error) return reject(new Error(`Claude 호출 실패: ${result?.result ?? "응답 없음"}`));
+      if (!result || result.is_error) return reject(new Error(`${L("Claude 호출 실패", "The call to Claude failed")}: ${result?.result ?? L("응답 없음", "no answer")}`));
       if (result.structured_output) return resolve(result.structured_output);
       try {
         resolve(JSON.parse(String(result.result).replace(/^```(json)?|```$/g, "").trim()));
       } catch {
-        reject(new Error(`JSON이 아니에요: ${String(result.result).slice(0, 200)}`));
+        reject(new Error(L(`JSON이 아니에요: ${String(result.result).slice(0, 200)}`, `Not JSON: ${String(result.result).slice(0, 200)}`)));
       }
     });
     p.stdin!.write(JSON.stringify({ type: "user", message: { role: "user", content: prompt } }) + "\n");

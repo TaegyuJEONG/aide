@@ -485,7 +485,7 @@ async function run(tabId: string, question: string, instruction: string) {
     const cur = (await targets()).find((x) => x.id === tabId);
     if (!cur) return done(false, t("탭을 못 찾았어요", "Tab not found"));
     const r = await rewriteAnswer(cur, question, instruction);
-    const ok = /^고쳐 썼어요/.test(r);
+    const ok = /^(고쳐 썼어요|Rewritten)/.test(r);
     done(ok, ok ? "" : r.split("\n")[0]);
   } catch (e: any) {
     done(false, t("고치지 못했어요", "Could not rewrite"));
@@ -702,7 +702,7 @@ export async function handle(io: Io, raw: string) {
   if (io.rewrite) { // the Apple Events tab: the rewrite it always had (fill.js puts it in); grounds follow when the answer is saved
     await io.eval(STATE_JS({ state: "busy" }));
     const r = await io.rewrite(req.question, instruction).catch(() => "");
-    const ok = /^고쳐 썼어요/.test(r);
+    const ok = /^(고쳐 썼어요|Rewritten)/.test(r);
     await io.eval(STATE_JS({ state: ok ? "done" : "fail", text: ok ? "" : r.split("\n")[0] || t("고치지 못했어요", "Could not rewrite") }));
     return;
   }

@@ -6,6 +6,7 @@
 //             when the session closes, the line is relinked to the kept folder (aide-memory.relinkSession)
 //   record  = the role's own conversation file (gone when the session is tidied; the kept folder has a copy then)
 //   work    = the work session's id, so the relink finds the lines; task = the role's id, so one end is one line
+import { L } from "../lang.mjs";
 import { existsSync } from "node:fs";
 import * as mem from "../aide-memory.js";
 import * as sessions from "../v2/sessions.js";
@@ -23,11 +24,11 @@ export function alreadyLogged(rows: { at: string; pack?: string; role?: string; 
 }
 
 export function endLine(t: { id: string; pack?: string; role: string; goal: string; session_file?: string; requests?: string[] }, work: string, head: string, ok: boolean) {
-  const title = one(t.goal, 80) || "(제목 없음)", did = one(head, 400) || (ok ? "" : "끝 보고 없이 멈춤");
-  const result = ok ? "끝남" : "실패";
+  const title = one(t.goal, 80) || L("(제목 없음)", "(no title)"), did = one(head, 400) || (ok ? "" : L("끝 보고 없이 멈춤", "stopped without an end report"));
+  const result = ok ? L("끝남", "done") : L("실패", "failed");
   const main = sessions.sessionPath(work);
   return { pack: t.pack, role: t.role, title, did, result, kind: "role-end", source: "aide:cc", task: t.id, work,
-    text: `${ok ? "" : "[실패] "}${title}${did ? ` · 한 일: ${did}` : ""}`,
+    text: `${ok ? "" : L("[실패] ", "[failed] ")}${title}${did ? L(` · 한 일: ${did}`, ` · Did: ${did}`) : ""}`,
     // the user's requests this work did (request-journal.ts). A report that ends asking ("…맡길까요?") only proposed: the
     // request stays listed until a work started from the yes ends (D85)
     ...(ok && t.requests?.length && !endsAsking(head) ? { requests: t.requests } : {}),

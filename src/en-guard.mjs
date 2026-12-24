@@ -24,7 +24,7 @@ export function englishMode(env = process.env) {
   // tests (scripts/test-*) do not follow the user's language, like src/settings.ts: their expected text is Korean
   if (/\/scripts\/test-/.test(process.argv[1] ?? "")) return false;
   if (fileLocale === undefined) {
-    try { fileLocale = String(JSON.parse(readFileSync(resolve(HERE, "../config/settings.json"), "utf8")).locale ?? ""); } catch { fileLocale = ""; }
+    try { fileLocale = String(JSON.parse(readFileSync(resolve(HERE, "../config/settings.json"), "utf8")).locale ?? "en-US"); } catch { fileLocale = "en-US"; } // no setting: English
   }
   return fileLocale.toLowerCase().startsWith("en");
 }

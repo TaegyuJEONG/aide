@@ -25,6 +25,7 @@ import { AIDE_HOME } from "./aide-memory.js";
 import * as taskLog from "./tasks.js";
 import * as floor from "./floor.js";
 import { bus } from "./events.js";
+import { L } from "./lang.mjs";
 
 /** the marker on this question (the inbox does not ask over it, and it does not ask over the inbox's) */
 export const RESUME_BY = "aide:resume";
@@ -128,13 +129,13 @@ export async function findCut(o: { procs?: Proc[]; jobs?: { name: string; file: 
   const items: CutItem[] = [];
   for (const t of taskLog.latest()) {
     if (t.answered) continue;
-    if (t.runner === "qa") continue; // a QA run by code (cc/qa-run.mjs): its boot starts it again, nobody is asked
+    if (t.runner) continue; // a QA run by code (cc/qa-run.mjs): its boot starts it again, nobody is asked
     if (t.status === "running") {
       // the Aide that ran it decides when it is known (this Aide: at work; another still running: at work; gone: cut);
       // an older line without it: a Claude Code process still holding its session (a terminal's claude --resume)
       const byAide = aideAlive(procs, t.aide, o.self);
       if (byAide ?? sessionAlive(procs, t.session ?? t.id, o.self, o.selfAge)) continue;
-      const cut: taskLog.Task = { ...t, status: "failed", cut: "restart", summary: t.summary || "에이드가 다시 켜지며 끊겼어요." };
+      const cut: taskLog.Task = { ...t, status: "failed", cut: "restart", summary: t.summary || L("에이드가 다시 켜지며 끊겼어요.", "Cut off when Aide restarted.") };
       try { taskLog.record(cut); } catch {}
       items.push({ kind: "role", task: cut });
     } else if (t.status === "failed" && t.cut) items.push({ kind: "role", task: t });
@@ -226,10 +227,10 @@ export class Resume {
     // does the same with its `question` tool for other words ("나중에", "끊긴 일 이어서 해 줘" with nothing asked)
     floor.own("resume", (a, q, how) => {
       const only: CutItem[] | undefined = q.data?.items; // a yes or no is about what the question named
-      if (!this.items.length) { if (a !== "yes" && a !== "now") return false; void this.lookAgain(how); return "끊긴 일을 다시 찾아 이어서 해."; }
-      if (a === "yes" || a === "now") { this.go(how, only); return "끊긴 일을 이어서 맡겼어."; }
-      if (a === "later") { this.snooze(); return "상자에 남겨 뒀어."; }
-      this.drop(only); return "끊긴 일을 그만두기로 적었어.";
+      if (!this.items.length) { if (a !== "yes" && a !== "now") return false; void this.lookAgain(how); return L("끊긴 일을 다시 찾아 이어서 해.", "Looking for the cut-off work again to continue it."); }
+      if (a === "yes" || a === "now") { this.go(how, only); return L("끊긴 일을 이어서 맡겼어.", "The cut-off work goes on."); }
+      if (a === "later") { this.snooze(); return L("상자에 남겨 뒀어.", "It stays in the box."); }
+      this.drop(only); return L("끊긴 일을 그만두기로 적었어.", "The cut-off work is dropped.");
     });
     // the role's box appears with this event (coworker.ts); the main's turn for the resume ends with the other (cc/main.ts)
     bus.on("event", (e: any) => { if (e?.type === "role" && e.task) this.roleStarted(e); });
@@ -272,7 +273,7 @@ export class Resume {
     if (again.length) {
       for (const i of again) {
         this.failed.delete(cutKey(i));
-        if (i.kind === "role") try { taskLog.record({ ...i.task, answered: "dropped", auto: undefined, summary: `${i.task.summary ?? ""}${i.task.summary ? "\n" : ""}(이어서 하기를 다시 눌렀지만 메인이 맡기지 않아 끊긴 일 목록에서 뺐어요)` }); } catch {}
+        if (i.kind === "role") try { taskLog.record({ ...i.task, answered: "dropped", auto: undefined, summary: `${i.task.summary ?? ""}${i.task.summary ? "\n" : ""}${L("(이어서 하기를 다시 눌렀지만 메인이 맡기지 않아 끊긴 일 목록에서 뺐어요)", "(Picked up twice but never started again, so it left the list of cut-off work)")}` }); } catch {}
         else answerJob(i.name, i.key, this.d.home);
       }
       this.items = this.items.filter((i) => !again.includes(i));
@@ -324,7 +325,7 @@ export class Resume {
     const s = splitAuto(found, { autoOk: this.d.autoOk, home: this.d.home, now: this.d.now?.(), on: this.d.auto ? this.d.auto() : true, planned: this.d.planned?.() ?? false });
     // the same work cut twice: the older one is answered with the newer (never started twice)
     for (const i of s.folded) {
-      if (i.kind === "role") try { taskLog.record({ ...i.task, answered: "continued", summary: `${i.task.summary ?? ""}${i.task.summary ? "\n" : ""}(같은 일의 더 최근 끊김과 함께 다뤄요)` }); } catch {}
+      if (i.kind === "role") try { taskLog.record({ ...i.task, answered: "continued", summary: `${i.task.summary ?? ""}${i.task.summary ? "\n" : ""}${L("(같은 일의 더 최근 끊김과 함께 다뤄요)", "(Handled together with a newer cut of the same work)")}` }); } catch {}
       else answerJob(i.name, i.key, this.d.home);
     }
     this.items = s.ask; this.autoItems = s.auto;
@@ -414,7 +415,7 @@ export class Resume {
   drop(only?: CutItem[]) {
     const l = this.take(only);
     for (const i of l) {
-      if (i.kind === "role") try { taskLog.record({ ...i.task, answered: "dropped", summary: `${i.task.summary ?? ""}${i.task.summary ? "\n" : ""}(끊긴 뒤 사용자가 그만두기로 했어요)` }); } catch {}
+      if (i.kind === "role") try { taskLog.record({ ...i.task, answered: "dropped", summary: `${i.task.summary ?? ""}${i.task.summary ? "\n" : ""}${L("(끊긴 뒤 사용자가 그만두기로 했어요)", "(You chose to stop it after it was cut off)")}` }); } catch {}
       else answerJob(i.name, i.key, this.d.home);
     }
     this.d.speak(this.ko() ? "네, 그만둘게요." : "Okay, dropped.", "");

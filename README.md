@@ -67,7 +67,8 @@ bash install/uninstall.sh
 ```
 
 This removes the background services, the Aide app and the talk-key mapping. Your data in `~/.aide` and the cloned
-folder stay; delete them yourself if you want them gone.
+folder stay; delete them yourself if you want them gone. The certificate the installer made to sign the app stays too, so a
+later install keeps the same macOS switches; it is in `~/Library/Application Support/AideSigning`.
 
 ## License
 

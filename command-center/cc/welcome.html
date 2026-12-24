@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Welcome to Aide</title>
-<!-- First run (cc/firstrun.py, aide docs/first-version-spec.md 3 and 8.5-8.6). Shown at "/" until it is done (13 steps: cc/firstrun-steps.json).
+<!-- First run (cc/firstrun.py, aide docs/first-version-spec.md 3 and 8.5-8.6). Shown at "/" until it is done (four steps: cc/firstrun-steps.json).
      Every value on this page is read from the Mac: the folders Claude Code worked in, what macOS allowed Aide (written by
      Aide's helper app), the journal. English only: the first downloadable version is English. -->
 <style>
-  :root{--bg:#fff;--pane:#faf9f5;--line:#e8e5dc;--ink:#171717;--mute:#73716b;--faint:#a19e96;--clay:#c96442;--ok:#3d8a5a;--warn:#b7791f;--sel:#efece3}
+  :root{--bg:#fff;--line:#e4e4e4;--ink:#171717;--mute:#6f6f6f;--faint:#9d9d9d;--sel:#efefef}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
   .serif{font-family:ui-serif,Georgia,serif;font-weight:500}
@@ -19,9 +19,7 @@
   header .cc{font-weight:600;font-size:13px;color:#3a3936}
   header .sp{flex:1}
   header a{color:var(--mute);font-size:13px}
-  .wrap{display:flex;min-height:calc(100vh - 52px)}
-  main{flex:1;min-width:0;padding:36px 44px 60px;max-width:820px}
-  aside{width:340px;flex:none;border-left:1px solid var(--line);background:var(--pane);padding:26px 22px}
+  main{max-width:820px;margin:0 auto;padding:20px 24px 40px}
   h1{font-size:34px;margin:0 0 10px;line-height:1.15}
   h2{font-size:26px;margin:0 0 8px}
   p{margin:0 0 12px}
@@ -33,54 +31,30 @@
   .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
   .link{background:none;border:0;padding:0;color:var(--mute);text-decoration:underline;font-size:13.5px}
   .row-btns{display:flex;gap:12px;align-items:center;margin-top:22px;flex-wrap:wrap}
-  .chip{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#555;background:#f1efe8;border-radius:99px;padding:4px 12px;margin:6px 0 18px}
+  .chip{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#555;background:#f3f3f3;border-radius:99px;padding:4px 12px;margin:6px 0 18px}
   .chip .bar{width:90px;height:5px;border-radius:3px;background:rgba(0,0,0,.1);overflow:hidden}
   .chip .bar i{display:block;height:100%;background:#222}
-  .chip.ok{background:#e4f1e8;color:var(--ok)}
-  .chip.bad{background:#fbf0dc;color:var(--warn)}
-  .big-ring{width:64px;height:64px;border-radius:50%;border:6px solid #222;border-right-color:transparent;transform:rotate(-30deg);margin:0 0 20px}
-  .note{border-left:3px solid var(--clay);padding:4px 0 4px 12px;margin:18px 0;color:#3a3936}
+  .chip.ok{background:var(--sel);color:var(--ink)}
+  .chip.bad{background:var(--ink);color:#fff}
   .rows{border:1px solid var(--line);border-radius:12px;margin-top:14px}
   .row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--line)}
   .row:first-child{border-top:0}
   .row .l{flex:1;min-width:0}
   .row .l b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .row .d{color:var(--mute);font-size:12.5px}
-  .row .g{color:var(--warn);font-size:12.5px}
+  .row .g{color:var(--ink);font-size:12.5px}
   .row.off .l b{color:var(--faint)}
-  .sw{width:40px;height:24px;border-radius:99px;background:#d9d6cc;position:relative;flex:none;border:0;padding:0;transition:background .2s}
+  .sw{width:40px;height:24px;border-radius:99px;background:#d6d6d6;position:relative;flex:none;border:0;padding:0;transition:background .2s}
   .sw::after{content:"";position:absolute;left:2px;top:2px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .2s}
-  .sw[aria-checked="true"]{background:#34a853}
+  .sw[aria-checked="true"]{background:var(--ink)}
   .sw[aria-checked="true"]::after{left:18px}
-  .sw:focus-visible{outline:2px solid var(--clay);outline-offset:2px}
-  .ask{background:linear-gradient(155deg,#2f2d2a,#4a3f38);color:#fff;border-radius:18px;padding:44px 40px;text-align:center}
-  .ask .ring{width:104px;height:104px;border-radius:50%;border:11px solid #fff;border-right-color:transparent;transform:rotate(-30deg);margin:0 auto 20px;animation:breathe 2.4s ease-in-out infinite}
-  @keyframes breathe{50%{transform:rotate(-30deg) scale(1.06)}}
-  .ask h2{font-size:32px;margin:0 0 8px}
-  .ask p{margin:0;opacity:.95}
-  .kc{display:inline-block;border:1.5px solid currentColor;border-radius:7px;padding:0 8px;margin:0 2px;font-size:14px}
-  .perm{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:14px}
-  .perm h3{margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:10px}
-  .perm ol{margin:8px 0 0;padding-left:20px;font-size:14px}
-  .perm li{margin:3px 0}
-  .st{font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;background:#f0eee6;color:var(--mute)}
-  .st.on{background:#e4f1e8;color:var(--ok)}
-  .perm .row-btns{margin-top:12px}
-  aside h3{margin:0 0 2px;font-size:17px}
-  .journal{border-left:3px solid var(--clay);padding:2px 0 2px 12px;margin-top:14px}
-  .journal div{padding:5px 0;font-size:13.5px}
-  .journal .tm{color:var(--faint);font-size:12px;margin-right:6px}
-  .journal .did{color:var(--mute);font-size:12.5px;display:block}
-  .journal .new{animation:pop 1.6s ease}
-  @keyframes pop{from{background:#fff3c4}to{background:transparent}}
-  .card-hint{margin-top:26px;font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:14px}
-  .err{color:var(--warn);font-size:13.5px;margin-top:10px}
+  .sw:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .err{color:var(--ink);font-size:13.5px;margin-top:10px}
   [hidden]{display:none!important}
-  @media (max-width:900px){.wrap{flex-direction:column}aside{width:auto;border-left:0;border-top:1px solid var(--line)}main{padding:28px 22px}}
 
-  /* the 13 steps (look copied from docs/aide-look/onboarding-a2-guided.html): black, white, grey */
+  /* the four steps: black, white, grey */
   :root{--g1:rgba(23,23,26,.58);--g2:rgba(23,23,26,.36);--g3:rgba(23,23,26,.13);--g4:rgba(23,23,26,.06)}
-  .center{min-height:calc(100vh - 52px - 40px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+  .center{min-height:calc(100vh - 52px - 60px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
   .sayline{font-size:21px;line-height:1.4;max-width:560px;margin:0 auto 10px}
   .under{color:var(--g1);font-size:14px;max-width:520px;margin:0 auto 18px}
   .panel{background:#fff;border:1px solid var(--g3);border-radius:12px;padding:12px 18px;width:400px;max-width:100%;text-align:left}
@@ -102,15 +76,6 @@
   .listen{height:24px;font-weight:600;font-size:14px;color:var(--ink)}
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);margin-right:7px;animation:blink 1.2s infinite}
   @keyframes blink{50%{opacity:.25}}
-  #stage{display:flex;flex-direction:column;height:calc(100vh - 52px)}
-  #stage iframe{flex:1;min-height:0;width:100%;border:0;background:#f4f4f6}
-  #bar{display:flex;align-items:center;gap:18px;padding:12px 24px;border-top:1px solid var(--line);background:#fff}
-  #bar .who{flex:none;width:30px;height:30px;border-radius:50%;border:4px solid var(--ink);border-right-color:transparent;transform:rotate(-30deg)}
-  #bar .txt{flex:1;min-width:0}
-  #bar .say{font-size:16px;line-height:1.4}
-  #bar .sub{font-size:13px;color:var(--g1);margin-top:2px}
-  .ex{display:inline-block;font-size:11px;font-weight:600;background:#fff4e5;color:#8a5300;border-radius:6px;padding:1px 8px;margin-right:8px;vertical-align:1px}
-  .btn.pri{background:var(--ink)}
   .bigbtns{display:flex;gap:14px;justify-content:center;margin-top:12px}
   .perm-note{font-size:12.5px;color:var(--g1);margin:10px auto 0;max-width:440px}
 </style>
@@ -118,18 +83,12 @@
 <body>
 <header><div class="logo"></div><span class="nm serif">Aide</span><span class="cc">Command Center</span><span class="sp"></span>
   <span id="stepof" class="small"></span></header>
-<main id="main" aria-live="polite"><p class="mute" style="padding:36px 44px">Loading…</p></main>
-<div id="stage" hidden>
-  <iframe id="fr" title="Command Center"></iframe>
-  <div id="bar"><span class="who"></span><div class="txt"><div class="say" id="b-say"></div><div class="sub" id="b-sub"></div></div>
-    <button class="btn pri" id="b-next" data-next="1">Next</button></div>
-</div>
+<main id="main" aria-live="polite"><p class="mute" style="text-align:center;padding-top:40px">Loading…</p></main>
 <script>(() => {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const S = { v: null, err: "", asked: {}, held: false, side: "", restartFailed: false, frUrl: "" };
-// the steps shown over a Command Center page (the words are in cc/firstrun-steps.json, sent by /api/firstrun)
-const STAGE = new Set(["fundraising", "answers", "apply", "fill", "coach", "dash", "roles", "review", "tour"]);
+// seq: an answer that was asked for before the last button press is out of date and is dropped
+const S = { v: null, err: "", asked: {}, held: false, side: "", restartFailed: false, restartSince: 0, seq: 0, polling: false };
 
 async function api(body) {
   const r = await fetch("/api/firstrun", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
@@ -137,18 +96,14 @@ async function api(body) {
   return r.json();
 }
 async function go(body) {
-  S.err = "";
-  try { S.v = await api(body); } catch (e) { S.err = "That didn't work. Please try again."; }
+  S.err = ""; const seq = ++S.seq;
+  try { const v = await api(body); if (seq === S.seq) S.v = v; } catch (e) { S.err = "That didn't work. Please try again."; }
   draw();
 }
 const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).then(r => r.json().catch(() => ({}))).catch(() => ({}));
 const openPane = pane => post("/api/open-settings", { pane });
 const askMac = what => post("/api/firstrun/ask", { ask: what });
-// the example run's board cards (cc/demo): put in on the roles step, moved on the review step, taken away at the end
-const board = phase => post("/api/demo/board", { phase });
-
 const words = id => ((S.v && S.v.steps) || []).find(x => x.id === id) || {};
-const sayOf = (id, view) => { const w = words(id); return (view && w.views && w.views[view]) || w.say || ""; };
 
 // ---------- the voice (speech model) download, shown only when it is real ----------
 function voiceChip(v) {
@@ -165,22 +120,24 @@ function voiceChip(v) {
 }
 
 // ---------- steps 1 to 3 (real: the Mac's own answers) ----------
+// The download's progress changes all the time: it has its own box, filled by draw(), so the buttons are never rebuilt
+// under the pointer (a rebuilt button loses the click).
 function voice(v) {
   const p = v.perms || { seen: false }, m = p.microphone;
   const on = m === "authorized", off = m === "denied" || m === "restricted";
   const status = !p.seen ? `<div class="chip">Waiting for Aide to check your Mac…</div>`
     : on ? `<div class="chip ok">Microphone is on</div>`
     : off ? `<div class="chip bad">Microphone is off</div>`
-    : `<div class="chip">Your Mac is asking. Press Allow.</div>`;
+    : `<div class="chip">When your Mac asks, choose Allow.</div>`;
   return `<div class="center"><div class="ring-ico"><div></div></div>
     <p class="sayline serif">${esc(words("voice").say)}</p>
     ${status}
     ${off ? `<p class="perm-note">Aide works by voice. Turn on Aide under Microphone in System Settings.</p>
         <div class="row-btns" style="margin-top:8px"><button class="btn ghost mini" data-pane="microphone">Open System Settings</button></div>` : ""}
-    ${on && p.speech === "notDetermined" ? `<p class="perm-note">Your Mac may ask once more, to turn your speech into words. Press Allow.</p>` : ""}
-    ${voiceChip(v.voice)}
+    ${on && p.speech === "notDetermined" ? `<p class="perm-note">Your Mac may ask once more, to turn your speech into words.</p>` : ""}
+    <div id="vchip"></div>
     <div class="row-btns"><button class="btn pri" data-next="1" ${on ? "" : "disabled"}>Next</button>
-      ${on ? "" : `<button class="link" data-next="1">${off ? "Go on without the microphone" : "Skip"}</button>`}</div></div>`;
+      ${on ? "" : `<button class="link" data-next="1">${off ? "Go on without the microphone" : "Skip for now"}</button>`}</div></div>`;
 }
 
 function see(v) {
@@ -188,23 +145,29 @@ function see(v) {
   const both = ax && sc;
   const sw = (title, sub, on, what) => `<div class="line"><div class="t">${title}<small>${sub}</small></div>
       ${on ? "" : `<button class="btn ghost mini" data-ask="${what}">Show me</button>`}<span class="tsw ${on ? "on" : ""}" aria-label="${title} ${on ? "on" : "off"}"></span></div>`;
-  const btn = v.restarting ? `<button class="btn pri" disabled>Restarting…</button>`
+  // a failed restart wins over "Restarting…": Aide said no, or it did not come back within a minute
+  if (!v.restarting) S.restartSince = 0;
+  else if (!S.restartSince) S.restartSince = Date.now();
+  else if (Date.now() - S.restartSince > RESTART_WAIT_MS) S.restartFailed = true;
+  const waiting = v.restarting && !S.restartFailed;
+  const btn = waiting ? `<button class="btn pri" disabled>Restarting…</button>`
     : both ? `<button class="btn pri" data-next="1">Continue</button>`
     : `<button class="btn pri" data-restart="1" ${ax ? "" : "disabled"}>Restart Aide</button>`;
-  const small = v.restarting ? "Aide is restarting. This page moves on by itself."
-    : S.restartFailed ? "I couldn't restart myself here. Quit Aide from the menu bar and open it again."
+  const small = waiting ? "Aide is restarting. This page moves on by itself."
+    : S.restartFailed ? "I couldn't restart myself here. Quit Aide from the menu bar and open it again, or skip for now."
     : both ? "Both are on. No restart needed."
     : !p.seen ? "Aide hasn't checked your Mac yet. It does so a few seconds after it starts."
-    : ax ? "Screen Recording turns on after a restart." : "Turn on both first.";
+    : ax ? "Screen Recording turns on after a restart." : "Turn on both, then restart Aide.";
   return `<div class="center"><p class="sayline serif">${esc(words("see").say)}</p>
     <p class="under">${esc(words("see").under)}</p>
     <div class="panel">
-      ${sw("Accessibility", "Click and type for you", ax, "accessibility")}
       ${sw("Screen Recording", "See the screen", sc, "screen")}
+      ${sw("Accessibility", "Click and type for you", ax, "accessibility")}
       <div class="line"><div class="t"><small>${esc(small)}</small></div>${btn}</div>
     </div>
-    <p class="perm-note">Find <b>Aide</b> in each list and turn it on. Your Mac may ask for your password.</p>
-    ${v.restarting || both ? "" : `<div class="row-btns" style="margin-top:6px"><button class="link" data-next="1">Continue without restarting</button></div>`}</div>`;
+    <p class="perm-note">Find <b>Aide</b> in each list and turn it on. Your Mac may ask for your password.
+      If it already looks on but not here, remove Aide from the list with the minus button, then add it again.</p>
+    ${both ? "" : `<div class="row-btns" style="margin-top:6px"><button class="link" data-next="1">Skip for now</button></div>`}</div>`;
 }
 
 const KEYS = (() => {
@@ -227,18 +190,19 @@ function key(v) {
     <div class="row-btns"><button class="btn pri" data-next="1">Next</button></div></div>`;
 }
 
-// ---------- step 13 ----------
+// ---------- step 4: the first request, in the user's own project ----------
 function yours(v) {
-  return `<div class="center"><h2 class="serif" style="font-size:28px">Your turn.</h2>
-    <p class="sayline serif">${esc(words("yours").say.replace(/^Your turn\.\s*/, ""))}</p>
+  const none = !v.projects.some(p => p.on);
+  return `<div class="center"><p class="sayline serif">${esc(words("yours").say)}</p>
+    <p class="under">${esc(none ? "No project yet? Ask for something small and I'll start one. For example: 'Make a one-page New Year countdown.'" : words("yours").under)}</p>
     ${KEYS}
     <div class="listen" id="listen">${holding(v) ? `<span class="dot"></span>Listening` : ""}</div>
-    <div class="bigbtns"><button class="btn pri" data-open="1">Open Command Center</button><button class="btn ghost" data-again="1">Watch again</button></div>
+    <div class="row-btns"><button class="btn pri" data-open="1">Open Command Center</button></div>
     <p class="small" style="margin-top:22px"><button class="link" data-side="projects">Change which projects Aide may see</button></p>
-    <p class="small" style="margin-top:6px">Aide reads your Claude Code projects to pick up where you left off. It all stays on this Mac, and you can switch any project off.</p></div>`;
+    <p class="small" style="margin-top:6px">Aide reads your Claude Code projects to pick up where you left off. What it remembers stays on this Mac, and you can switch any project off.</p></div>`;
 }
 
-// ---------- off the 13 steps: which Claude Code folders Aide may read (the old welcome's switches) ----------
+// ---------- off the four steps: which Claude Code folders Aide may read (the old welcome's switches) ----------
 function projectsSide(v) {
   const rows = v.projects.map(p => `<div class="row ${p.on ? "" : "off"}">
       <div class="l"><b>${esc(p.name)}</b><div class="d">${esc(p.detail)}</div>
@@ -259,74 +223,28 @@ function draw() {
   const step = v.active ? v.step : "done";
   if (step === "done" && !S.side) { location.replace("/?all"); return; }
   const i = (v.steps || []).findIndex(x => x.id === step);
-  $("stepof").textContent = i >= 0 ? `Step ${i + 1} of 13` : "";
-  const staged = STAGE.has(step) && !S.side;
-  $("stage").hidden = !staged; $("main").hidden = staged;
-  if (staged) return drawStage(v, step);
+  $("stepof").textContent = i >= 0 ? `Step ${i + 1} of ${v.steps.length}` : "";
   const html = (S.side === "projects" ? projectsSide(v) : step === "voice" ? voice(v) : step === "see" ? see(v) : step === "key" ? key(v) : yours(v)) + (S.err ? `<p class="err" style="text-align:center">${esc(S.err)}</p>` : "");
   // redraw only when something changed, so a polled refresh does not move the focus or the scroll
   if (lastPlain !== html) { const f = document.activeElement?.dataset?.cwd; $("main").innerHTML = html; lastPlain = html; if (f) document.querySelector(`.sw[data-cwd="${CSS.escape(f)}"]`)?.focus(); }
+  const chip = $("vchip"); if (chip) { const c = voiceChip(v.voice); if (chip.dataset.c !== c) { chip.innerHTML = c; chip.dataset.c = c; } }
   if (step === "voice" && v.perms?.seen && v.perms.microphone === "notDetermined" && !S.asked.mic) { S.asked.mic = true; askMac("microphone"); }
-  if (step === "yours" && !S.asked.clear) { S.asked.clear = true; board("clear"); }
 }
-
-function drawStage(v, step) {
-  const w = words(step);
-  const line = step === "tour" && v.say ? v.say : sayOf(step, step === "fundraising" ? v.view : "");
-  $("b-say").innerHTML = `${w.example ? '<span class="ex">Example</span>' : ""}${esc(line)}`;
-  const count = step === "tour" && S.tour && S.tour.total ? `${S.tour.n} of ${S.tour.total}. ` : "";
-  $("b-sub").textContent = count + (w.under || "") + (w.under && w.note ? " " : "") + (step === "fundraising" ? (w.note || "") : "");
-  // the page shows where Aide says it is: it loads (or moves within) the address that step names
-  if (w.url && S.frUrl !== w.url) {
-    const was = S.frUrl; S.frUrl = w.url;
-    const fr = $("fr"), same = was && was.split("#")[0] === w.url.split("#")[0] && !w.url.startsWith("/demo");
-    if (same && fr.contentWindow) { try { fr.contentWindow.location.hash = w.url.split("#")[1] || ""; } catch (_) { fr.src = w.url; } } else fr.src = w.url;
-  }
-  if (step === "roles" && !S.asked.run) { S.asked.run = true; board("run"); }
-  if (step === "review" && !S.asked.review) { S.asked.review = true; board("review"); }
-}
-
-// Aide's line follows the page inside the Fundraising step (Programs, Shortlist, Answers). The page never moves Aide's cursor.
-function followFrame() {
-  const v = S.v; if (!v || v.step !== "fundraising" || $("stage").hidden) return;
-  let h = ""; try { h = $("fr").contentWindow.location.hash || ""; } catch (_) { return; }
-  const m = /svc=fundraising\/(programs|shortlist|material)(?:\/(profile|answers))?/.exec(h);
-  if (!m) return;
-  const view = m[1] === "material" ? (m[2] === "answers" ? "answers" : "") : m[1];
-  if (view !== (v.view || "")) { v.view = view; drawStage(v, "fundraising"); post("/api/firstrun", { view }); }
-}
-
-// ---------- step 12: the tour runs inside the demo page (cc/demo) and tells this page where it is ----------
-// {type:"tour-stop", n, total, say}: Aide's card says that stop and the bar shows the one counter. {type:"tour-done"}: on to step 13.
-// The one Next sends {type:"tour-next"} to the page (it is loaded with auto=0) once the tour has started.
-window.addEventListener("message", e => {
-  if (e.origin !== location.origin || !e.data || !S.v) return;
-  const d = e.data;
-  if (d.type === "tour-stop" && S.v.step === "tour") {
-    S.tour = { n: Number(d.n) || 1, total: Number(d.total) || 0, say: String(d.say || "") };
-    post("/api/firstrun", { say: S.tour.say, key: "tour-" + S.tour.n });
-    S.v.say = S.tour.say; drawStage(S.v, "tour");
-  } else if (d.type === "tour-done" && S.v.step === "tour") { S.tour = null; go({ next: "tour" }); }
-});
-// A's Tour button on the example Needs-review card (fired inside the board frame) goes to step 12
-$("fr").addEventListener("load", () => {
-  try { $("fr").contentWindow.addEventListener("demo-tour", () => { if (S.v && S.v.step === "review") go({ next: "review" }); }); } catch (_) {}
-});
 
 document.addEventListener("click", async e => {
   const t = e.target;
   const n = t.closest("[data-next]");
-  if (n && !n.disabled && S.v.step === "tour" && S.tour) { try { $("fr").contentWindow.postMessage({ type: "tour-next" }, location.origin); } catch (_) {} return; }
-  if (n && !n.disabled) { S.asked = { mic: S.asked.mic, clear: S.asked.clear }; return go({ next: S.v.step }); }
+  if (n && !n.disabled) return go({ next: S.v.step });
   const r = t.closest("[data-restart]");
   if (r && !r.disabled) {
-    S.restartFailed = false; await post("/api/firstrun", { restart: true });
+    S.restartFailed = false; S.restartSince = 0; await post("/api/firstrun", { restart: true });
     const out = await post(RESTART_URL, {});
-    if (out && out.restarting === false) S.restartFailed = true;
+    // no answer or an error counts as failed too; "asked" means Aide is asking out loud first, so the page waits
+    if (!out.restarting && !out.asked) S.restartFailed = true;
     return tick();
   }
-  if (t.closest("[data-open]")) { await post("/api/firstrun", { step: "done" }); await board("clear"); location.href = "/?all"; return; }
-  if (t.closest("[data-again]")) { S.asked = { mic: S.asked.mic }; S.frUrl = ""; await board("clear"); return go({ step: "fundraising" }); }
+  // (the board call takes away example cards a home may still have from the earlier first run)
+  if (t.closest("[data-open]")) { await post("/api/firstrun", { step: "done" }); await post("/api/demo/board", { phase: "clear" }); location.href = "/?all"; return; }
   const sd = t.closest("[data-side]"); if (sd) { S.side = sd.dataset.side; lastPlain = ""; return draw(); }
   const w = t.closest(".sw[data-cwd]"); if (w) return go({ project: w.dataset.cwd, on: w.getAttribute("aria-checked") !== "true" });
   // Aide's helper asks macOS (that puts Aide in the list), and the right Settings page opens, so the switch is in view
@@ -335,15 +253,20 @@ document.addEventListener("click", async e => {
 });
 // the right Command key held on this page lights Listening at once (the Mac side comes from Aide through the state file)
 const RESTART_URL = "/api/" + "aide/restart";
+const RESTART_WAIT_MS = 60000;
 const keyEl = () => document.getElementById("rcmd");
 const setHeld = on => { S.held = on; keyEl()?.classList.toggle("hold", on || !!(S.v && S.v.listening)); const l = $("listen"); if (l) l.innerHTML = on || (S.v && S.v.listening) ? '<span class="dot"></span>Listening' : ""; };
 document.addEventListener("keydown", e => { if (e.code === "MetaRight") setHeld(true); });
 document.addEventListener("keyup", e => { if (e.code === "MetaRight") setHeld(false); });
 window.addEventListener("blur", () => setHeld(false));
 
-async function tick() { try { S.v = await api(); draw(); keyEl()?.classList.toggle("hold", holding(S.v)); } catch (_) {} }
+async function tick() {
+  if (S.polling) return; S.polling = true; const seq = S.seq;
+  try { const v = await api(); if (seq === S.seq) { S.v = v; draw(); keyEl()?.classList.toggle("hold", holding(S.v)); } } catch (_) {}
+  S.polling = false;
+}
 tick();
-setInterval(() => { if (!document.hidden) { tick(); followFrame(); } }, 700);
+setInterval(() => { if (!document.hidden) tick(); }, 700);
 window.__firstrun = S;
 })();</script>
 </body>

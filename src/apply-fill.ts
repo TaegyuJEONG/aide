@@ -23,6 +23,7 @@ import { salaryLookup, salaryText, type Salary } from "./salary.js";
 import { activate, evaluate, findUserTarget, openTabSafe, POINTER_INSTALL, send, setFiles, trustedClick, trustedType, userChromeConnected, userChromeReady, waitFor, type Target } from "./cdp.js";
 import { userChromeAllowed } from "./v2/ab.js";
 import { AIDE_ROOT, CC_AIDE_DIR, CC_DIR, FILL_DIR as FILL_DIR_FN } from "./install-root.js";
+import { L } from "./lang.mjs";
 
 const FILL_DIR = FILL_DIR_FN();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -126,7 +127,7 @@ function remember(answers: Record<string, string>) {
   if (!keep.length) return;
   void gate.answered(Object.fromEntries(keep.map(([q, v]) => [q.trim(), String(v)]))).then((r) => {
     if (r.error) console.log(`  (지원서 답을 프로필에 정리하지 못했어요: ${r.error})`);
-    else if (r.changed?.length) emit({ type: "memory", text: `지원자 프로필: ${r.summary || r.changed.join(", ")}` } as any);
+    else if (r.changed?.length) emit({ type: "memory", text: `${L("지원자 프로필", "Applicant profile")}: ${r.summary || r.changed.join(", ")}` } as any);
   });
 }
 
@@ -177,7 +178,7 @@ function engine(): string {
 export async function runFill(t: Target, P: any): Promise<any> {
   const expression = `(async () => { ${POINTER_INSTALL}\n${engine()}\n return await run(${JSON.stringify(P)}); })()`;
   const [r] = await send(t, [{ method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true } }], 180_000);
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split("\n")[0] ?? "페이지 오류");
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split("\n")[0] ?? L("페이지 오류", "Page error"));
   return r.result?.value;
 }
 
@@ -328,7 +329,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
       return { text: askLogin(at), report: { login: true, filled: [], failed: [], emptyRequired: [] }, open: [] };
     }
     const email = String(profile({}).email ?? "");
-    const acc = await signInOrCreate({ ...t, url: at }, email, step, !!opts.quiet).catch((e: any) => ({ ok: false, text: `로그인 중 오류: ${String(e?.message ?? e).slice(0, 120)}`, created: false }));
+    const acc = await signInOrCreate({ ...t, url: at }, email, step, !!opts.quiet).catch((e: any) => ({ ok: false, text: `${L("로그인 중 오류", "Error while signing in")}: ${String(e?.message ?? e).slice(0, 120)}`, created: false }));
     logRun({ at: new Date().toISOString(), via: opts.via ?? "voice", url: at, login: acc.ok ? (acc.created ? "created" : "signed-in") : "failed" });
     if (!acc.ok) return { text: acc.text, report: { login: true, filled: [], failed: [], emptyRequired: [] }, open: [] };
     accountNote = acc.text;
@@ -339,7 +340,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   const wentUp = (() => { try { const a = new URL(opts.startUrl ?? t.url), b = new URL(nowUrl); return a.host === b.host && b.pathname.replace(/\/$/, "").length < a.pathname.replace(/\/$/, "").length && a.pathname.startsWith(b.pathname.replace(/\/$/, "")); } catch { return false; } })();
   if (!(await evaluate<boolean>(t, HAS_FORM).catch(() => false)) && (wentUp || (await evaluate<boolean>(t, CLOSED).catch(() => false)))) {
     logRun({ at: new Date().toISOString(), via: opts.via ?? "voice", url: await evaluate<string>(t, "location.href").catch(() => ""), closed: true });
-    return { text: "이 공고는 닫혔어요 (지원 받지 않음).", report: { closed: true, filled: [], failed: [], emptyRequired: [] }, open: [] };
+    return { text: L("이 공고는 닫혔어요 (지원 받지 않음).", "This posting is closed (no applications)."), report: { closed: true, filled: [], failed: [], emptyRequired: [] }, open: [] };
   }
   // The form may still be rendering (a modal, a lazy step): wait until the number of visible fields stops changing.
   {
@@ -350,7 +351,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   const url = await evaluate<string>(t, "location.href").catch(() => "");
   const jd = await evaluate<string>(t, "document.body.innerText.slice(0, 8000)").catch(() => "");
 
-  step("이력서 올리는 중", "Uploading the resume");
+  step(L("이력서 올리는 중", "Uploading your resume"), "Uploading the resume");
   // 2. 이력서: 공고 언어에 맞는 파일(프랑스어 공고 -> 프랑스어 CV). 비었거나 다른 파일이 들어 있으면 넣는다.
   //    넣은 뒤 사이트의 이력서 읽기(자동 채우기)를 기다린다.
   const resume = chooseResume(jd, opts.resume);
@@ -376,7 +377,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   }
 
   // 3. 규칙으로 채우기
-  step("프로필로 칸 채우는 중", "Filling fields from your profile");
+  step(L("프로필로 칸 채우는 중", "Filling fields from your profile"), "Filling fields from your profile");
   const P = profile(given);
   let R = await runFill(t, P);
   // "Only US/Canada" seen on any pass sticks: a later pass with a model answer must not hide it.
@@ -401,7 +402,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   let llm = 0;
   let llmGot: Record<string, string> = {};
   if (pend.length && opts.llm !== false) {
-    step(`남은 질문 ${pend.length}개 답 쓰는 중`, `Writing answers for ${pend.length} questions`);
+    step(L(`남은 질문 ${pend.length}개 답 쓰는 중`, `Writing answers for ${pend.length} more questions`), `Writing answers for ${pend.length} questions`);
     const got = llmAnswers(key, { title: opts.title ?? "", company: new URL(url || "http://x").host, url, jd, pending: pend });
     llm = Object.keys(got).length;
     llmGot = got;
@@ -443,7 +444,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
     const slot = (await evaluate<{ i: number; kind: string; has: string; req: boolean }[]>(t, FILE_SLOTS).catch(() => []))
       .find((x) => x.kind === "cover" && !x.has && (x.req || R.emptyRequired.some((l: string) => /cover|motivation|anschreiben|lettre/i.test(l))));
     if (slot) {
-      step("커버레터 쓰는 중", "Writing the cover letter");
+      step(L("커버레터 쓰는 중", "Writing the cover letter"), "Writing the cover letter");
       const got = llmAnswers(key + "-cover", { title: opts.title ?? "", company: new URL(url || "http://x").host, url, jd,
         pending: [{ label: "Cover letter (a full letter, 200-300 words, addressed to this company's hiring team)", kind: "essay" }] });
       const text = Object.values(got)[0];
@@ -501,20 +502,20 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   // Knockout questions: a truthful answer (e.g. "No" to "eligible to work in Canada?") closes the form.
   const knockout = await evaluate<string>(t, `(() => { const m = (document.body ? document.body.innerText : '').match(/(you (have|need) to meet these requirements[^.\\n]*|unfortunately,? (you|we) (are|do) not (eligible|meet)[^.\\n]*|you are not eligible[^.\\n]*|cannot proceed with (your|this) application[^.\\n]*)/i); return m ? m[0].slice(0, 120) : ''; })()`).catch(() => "");
   if (knockout) {
-    return { text: `이 공고는 자격 조건에서 막혀요: "${knockout}". 지원 대상이 아니에요.`, report: { ...R, notEligible: "knockout" }, open: [] };
+    return { text: L(`이 공고는 자격 조건에서 막혀요: "${knockout}". 지원 대상이 아니에요.`, `This posting stops at a requirement: "${knockout}". You are not eligible.`), report: { ...R, notEligible: "knockout" }, open: [] };
   }
   noteUs();
   if (usOnlySeen.size) R.usOnly = [...usOnlySeen];
   if (R.usOnly?.length) {
-    return { text: `북미(미국·캐나다) 거주자만 받는 공고예요 (선택지가 북미뿐이에요: ${R.usOnly[0].slice(0, 60)}). 지원 대상이 아니에요.`, report: { ...R, notEligible: "us-only" }, open: [] };
+    return { text: L(`북미(미국·캐나다) 거주자만 받는 공고예요 (선택지가 북미뿐이에요: ${R.usOnly[0].slice(0, 60)}). 지원 대상이 아니에요.`, `This posting takes only people in North America (the only choices are: ${R.usOnly[0].slice(0, 60)}). You are not eligible.`), report: { ...R, notEligible: "us-only" }, open: [] };
   }
   const lines = [
-    autofill?.changed ? `사이트가 이력서를 읽어 채운 칸을 검토했어요 (${Math.round(autofill.ms / 1000)}초 기다림).` : "",
-    `지원서 채움: ${written.length}칸 (그대로 둔 칸 ${R.filled.length - written.length})` + (llm ? `, 답을 쓴 질문 ${llm}개` + (reused ? ` (이전 답 그대로 ${reused}개, 마음에 안 들면 고쳐 쓰기)` : "") : ""),
-    fixed.length ? `고친 칸: ${fixed.map((f: any) => `${f.label} ${f.corrected}→${f.value}`).join("; ")}` : "",
-    R.review?.length ? `확인할 값: ${R.review.map((x: any) => `${x.label.slice(0, 40)} = ${x.value}`).join("; ")}` : "",
-    open.length ? `아직 빈 필수 칸 ${open.length}개 (사용자에게 하나씩 물어 answers로 다시 부를 것): ${open.map((o: any) => o.label.slice(0, 80) + (o.options?.length ? ` [${o.options.slice(0, 8).join(" / ")}]` : "") + (o.ask ? ` (물어볼 것: ${String(o.ask).slice(0, 120)})` : "")).join(" | ")}`
-      : "빈 필수 칸 없음. 제출은 사용자가 직접.",
+    autofill?.changed ? L(`사이트가 이력서를 읽어 채운 칸을 검토했어요 (${Math.round(autofill.ms / 1000)}초 기다림).`, `I checked the fields the site filled from your resume (waited ${Math.round(autofill.ms / 1000)}s).`) : "",
+    L(`지원서 채움: ${written.length}칸 (그대로 둔 칸 ${R.filled.length - written.length})`, `Application filled: ${written.length} fields (${R.filled.length - written.length} left as they were)`) + (llm ? L(`, 답을 쓴 질문 ${llm}개`, `, ${llm} questions answered`) + (reused ? L(` (이전 답 그대로 ${reused}개, 마음에 안 들면 고쳐 쓰기)`, ` (${reused} reused from before; rewrite any you don't like)`) : "") : ""),
+    fixed.length ? `${L("고친 칸", "Corrected")}: ${fixed.map((f: any) => `${f.label} ${f.corrected}→${f.value}`).join("; ")}` : "",
+    R.review?.length ? `${L("확인할 값", "Please check")}: ${R.review.map((x: any) => `${x.label.slice(0, 40)} = ${x.value}`).join("; ")}` : "",
+    open.length ? `${L(`아직 빈 필수 칸 ${open.length}개 (사용자에게 하나씩 물어 answers로 다시 부를 것)`, `Required fields still empty: ${open.length} (ask the user one at a time, then call again with answers)`)}: ${open.map((o: any) => o.label.slice(0, 80) + (o.options?.length ? ` [${o.options.slice(0, 8).join(" / ")}]` : "") + (o.ask ? ` (${L("물어볼 것", "to ask")}: ${String(o.ask).slice(0, 120)})` : "")).join(" | ")}`
+      : L("빈 필수 칸 없음. 제출은 사용자가 직접.", "No required field is empty. You submit it yourself."),
   ].filter(Boolean);
   if (accountNote) lines.unshift(accountNote);
   return { text: lines.join("\n"), report: R, open };
@@ -567,7 +568,7 @@ export async function findSalary(url: string, question?: { label: string; option
   const jd = await ae.evalIn(url, "document.body.innerText.slice(0, 8000)");
   const s = await salaryLookup({ company: String(facts.company ?? ""), title: String(facts.title ?? ""), location: String(facts.location ?? ""), url, jd, hints: String(facts.hints ?? ""),
     question: question?.label, options: question?.options, compensation: (() => { try { return JSON.parse(readFileSync(AP.profile(), "utf8")).compensation; } catch { return applicant().salary_policy; } })() });
-  for (const x of s?.sources ?? []) emit({ type: "tool", tool: "source", args: { url: x.url, title: x.title }, text: `출처: ${x.title}` } as any);
+  for (const x of s?.sources ?? []) emit({ type: "tool", tool: "source", args: { url: x.url, title: x.title }, text: `${L("출처", "Source")}: ${x.title}` } as any);
   return { s, text: salaryText(s) };
 }
 
@@ -617,7 +618,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
   const startUrl = url;
   tabChip.done(`${tr("탭", "Tab")}: ${hostOf(url)}`, [url]);
   const off = await ae.ready(url);
-  if (off) return none(`오류: ${off}`);
+  if (off) return none(`${L("오류", "Error")}: ${off}`);
   await wait(600); // 폼을 나중에 그리는 페이지
 
   const P = profile(given);
@@ -773,13 +774,13 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
         }
       } else {
         const here = (await ae.evalIn(url, "location.href")) || url;
-        return { ...none(`이 화면에서 지원서를 찾지 못했어요. 코드가 해 본 것: ${tried.join(" / ") || "없음"}. Opus도 못 찾음: ${r.why ?? r.how ?? ""}. 아무것도 채우지 않았어요. 탭: ${here}`), tab: here };
+        return { ...none(L(`이 화면에서 지원서를 찾지 못했어요. 코드가 해 본 것: ${tried.join(" / ") || "없음"}. Opus도 못 찾음: ${r.why ?? r.how ?? ""}. 아무것도 채우지 않았어요. 탭: ${here}`, `I found no application form on this screen. Code tried: ${tried.join(" / ") || "nothing"}. Opus found none either: ${r.why ?? r.how ?? ""}. Nothing was filled. Tab: ${here}`)), tab: here };
       }
     } else if (usedWay) usedSite(startUrl, true);
     if (reread) scan = await fill({ ...P, scan: true }, undefined, "scan");
     if (!(await isForm())) {
       const here = (await ae.evalIn(url, "location.href")) || url;
-      return { ...none(`이 화면에는 지원서가 없어요. 아무것도 채우지 않았어요. 탭: ${here}`), tab: here };
+      return { ...none(L(`이 화면에는 지원서가 없어요. 아무것도 채우지 않았어요. 탭: ${here}`, `There is no application form on this screen. Nothing was filled. Tab: ${here}`)), tab: here };
     }
     const auth = await ae.evalIn(url, AUTH_STATE);
     const at = (await ae.evalIn(url, "location.href")) || url;
@@ -943,7 +944,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       resume_action: R.resume?.action ?? (already ? "skipped (uploaded earlier in this application)" : "none"), resume_field: R.resume ? `${R.resume.field} (${R.resume.kind})` : null,
       rule_filled: ruleFilled, filled: written.length, kept, corrected: fixes.length, answered, steps, salary: salary?.s ?? null,
       answerer: lastMetaHere, failed: R.failed?.length ?? 0, failed_labels: (R.failed ?? []).map((f: any) => f.label), empty_required: open.map((o: any) => o.label) });
-    if (R.usOnly?.length) return { text: `북미(미국·캐나다) 거주자만 받는 공고예요 (선택지가 북미뿐이에요: ${String(R.usOnly[0]).slice(0, 60)}). 지원 대상이 아니에요.`, report: { ...R, notEligible: "us-only" }, open: [], tab: at };
+    if (R.usOnly?.length) return { text: tr(`북미(미국·캐나다) 거주자만 받는 공고예요 (선택지가 북미뿐이에요: ${String(R.usOnly[0]).slice(0, 60)}). 지원 대상이 아니에요.`, `This posting only takes people living in North America (the only choices are there: ${String(R.usOnly[0]).slice(0, 60)}). You are not eligible.`), report: { ...R, notEligible: "us-only" }, open: [], tab: at };
     const salaryField = salQ ? String(salQ.label).slice(0, 60) : "";
     // 한 일(칸 수, 연 탭, 누른 버튼)은 상자의 칩에 이미 보인다. 앞단에는 숫자를 주지 않는다: 말이 칩을 되풀이하지 않게.
     // 남은 일(빈 칸, 못 넣은 답, 연봉 근거, 확인할 값)만 말할 거리로 준다.
@@ -963,7 +964,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     ].filter(Boolean);
     return { text: lines.join("\n"), report: R, open, tab: at };
   } catch (e: any) {
-    return none(`오류: ${String(e?.message ?? e).slice(0, 300)}`);
+    return none(`${L("오류", "Error")}: ${String(e?.message ?? e).slice(0, 300)}`);
   }
 }
 
@@ -1003,9 +1004,9 @@ export async function rewriteAnswerChrome(url: string, question: string, instruc
   const c = act(`${tr("서술형 고쳐 쓰기", "Rewrite answer")}: ${question.slice(0, 50)}`, { icon: "sf:pencil.line", details: [instruction] });
   const found = await ae.runAsync(url, findQuestionBody(question), undefined, "findq", 30_000);
   const f = found.ok ? (found.result as { label: string; value: string } | null) : null;
-  if (!f) { c.fail(tr("그 질문 칸을 못 찾음", "Field not found")); return `그 질문 칸을 못 찾았어요: "${question.slice(0, 60)}"`; }
+  if (!f) { c.fail(tr("그 질문 칸을 못 찾음", "Field not found")); return L(`그 질문 칸을 못 찾았어요: "${question.slice(0, 60)}"`, `I couldn't find that question: "${question.slice(0, 60)}"`); }
   const next = rewriteText(f, instruction, url);
-  if (!next) { c.fail(tr("다시 쓰지 못함", "Could not rewrite")); return "다시 쓰지 못했어요. 잠시 뒤 다시 해 주세요."; }
+  if (!next) { c.fail(tr("다시 쓰지 못함", "Could not rewrite")); return L("다시 쓰지 못했어요. 잠시 뒤 다시 해 주세요.", "I couldn't rewrite it. Please try again in a moment."); }
   const put = await ae.runAsync(url, `${POINTER_INSTALL}\n${engine()}\nreturn await run(${JSON.stringify({ ...profile({ [f.label]: next }), only: [f.label] })});`, undefined, "rewrite", 60_000);
   if (!put.ok) { c.fail(tr("칸에 넣지 못함", "Could not put it in"), [put.why]); return "다시 쓴 답을 칸에 넣지 못했어요."; }
   // 실제로 칸이 바뀌었는지 다시 읽어 확인한다 ("고쳤어요"라고 하고 그대로인 일이 없게)
@@ -1014,16 +1015,16 @@ export async function rewriteAnswerChrome(url: string, question: string, instruc
   const key = (x: string) => x.replace(/\s+/g, " ").trim().slice(0, 60);
   if (key(nowVal) !== key(next)) { c.fail(tr("칸이 바뀌지 않음", "The field did not change")); return "다시 썼지만 칸이 바뀌지 않았어요."; }
   c.done(`${tr("고쳐 씀", "Rewritten")}: ${f.label.slice(0, 50)}`, [next.replace(/\s+/g, " ").slice(0, 200)]);
-  return `고쳐 썼어요 (${f.label.slice(0, 50)}):\n${next}`;
+  return `${L("고쳐 썼어요", "Rewritten")} (${f.label.slice(0, 50)}):\n${next}`;
 }
 
 /** "이 질문 답을 이렇게 고쳐 써 줘": 지금 답 + 지시 + 공고 + 포트폴리오로 다시 쓰고 그 칸만 바꾼다. 고친 답은 Q&A에 사용자 버전으로 남는다. */
 export async function rewriteAnswer(t: Target, question: string, instruction: string): Promise<string> {
   const f = await findQuestion(t, question);
-  if (!f) return `그 질문 칸을 못 찾았어요: "${question.slice(0, 60)}"`;
+  if (!f) return L(`그 질문 칸을 못 찾았어요: "${question.slice(0, 60)}"`, `I couldn't find that question: "${question.slice(0, 60)}"`);
   const url = await evaluate<string>(t, "location.href").catch(() => "");
   const next = rewriteText(f, instruction, url);
-  if (!next) return "다시 쓰지 못했어요. 잠시 뒤 다시 해 주세요.";
+  if (!next) return L("다시 쓰지 못했어요. 잠시 뒤 다시 해 주세요.", "I couldn't rewrite it. Please try again in a moment.");
   await runFill(t, { ...profile({ [f.label]: next }), only: [f.label] });
-  return `고쳐 썼어요 (${f.label.slice(0, 50)}):\n${next}`;
+  return `${L("고쳐 썼어요", "Rewritten")} (${f.label.slice(0, 50)}):\n${next}`;
 }

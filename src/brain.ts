@@ -3,6 +3,7 @@
 //   역할  = 팩 저장소 폴더에서 여는 Claude Code(Sonnet/Opus). 앞단이 delegate 도구로 부른다. 사용자의 MCP(Gmail, GA, GitHub…)를 그대로 쓴다.
 //   손    = 이 데몬 안의 도구(브라우저·데스크톱·기억). /mcp 창구로 앞단과 역할 세션 모두에게 열려 있다.
 // 돈이 나가거나 되돌리기 어려운 행동은 도구 안에서 막는다: 사용자가 바로 전에 "응"이라고 한 턴에만 confirmed=true가 통한다.
+import { L } from "./lang.mjs";
 import type { Show, Showing } from "./show.js";
 import * as P from "./aide-paths.js";
 import { spawnSync } from "node:child_process";
@@ -370,39 +371,39 @@ const TOOLS: McpTool[] = [
 
 function describe(name: string, a: any): string {
   const t: Record<string, () => string> = {
-    look: () => "화면 보기",
-    page_text: () => "페이지 읽기",
-    open: () => `열기: ${a.url}`,
-    act: () => `브라우저: ${a.instruction}`,
-    clickables: () => "누를 곳 목록",
-    type_text: () => `입력: ${String(a.text).slice(0, 30)}`,
-    sapsf_fill: () => "지원서 채우기: SAP",
-    greenhouse_fill: () => `지원서 채우기: ${String(a.url || "지금 탭").slice(0, 60)}`,
-    apply_fill: () => `지원서 한 번에 채우기: ${String(a.url || "지금 탭").slice(0, 60)}`,
-    salary_lookup: () => "연봉 찾기",
-    tab_run: () => `탭에서 코드 실행: ${String(a.why || "").slice(0, 60)}`,
-    rewrite_answer: () => `답 고쳐 쓰기: ${String(a.question || "").slice(0, 40)}`,
-    upload_file: () => `파일 올리기: ${String(a.path || "이력서").split("/").pop()}`,
-    find: () => `찾기: ${a.query}`,
-    go: () => `이동: ${a.query}`,
-    click: () => `클릭: ${a.what ?? `#${a.index}`}`,
-    app: () => `앱 열기: ${a.name}`,
-    layout: () => `창 배치: ${a.left} | ${a.right}`,
-    desktop_elements: () => `요소 읽기${a.app ? `: ${a.app}` : ""}`,
-    desktop_click: () => `클릭: ${a.what}`,
-    desktop_scroll: () => `스크롤 ${a.direction}`,
-    desktop_type: () => `입력: ${String(a.text).slice(0, 30)}`,
-    desktop_key: () => `키: ${a.keys}`,
+    look: () => L("화면 보기", "Look at screen"),
+    page_text: () => L("페이지 읽기", "Read page"),
+    open: () => L(`열기: ${a.url}`, `Open: ${a.url}`),
+    act: () => L(`브라우저: ${a.instruction}`, `Browser: ${a.instruction}`),
+    clickables: () => L("누를 곳 목록", "List what can be clicked"),
+    type_text: () => L(`입력: ${String(a.text).slice(0, 30)}`, `Type: ${String(a.text).slice(0, 30)}`),
+    sapsf_fill: () => L("지원서 채우기: SAP", "Fill application: SAP"),
+    greenhouse_fill: () => L(`지원서 채우기: ${String(a.url || "지금 탭").slice(0, 60)}`, `Fill application: ${String(a.url || "this tab").slice(0, 60)}`),
+    apply_fill: () => L(`지원서 한 번에 채우기: ${String(a.url || "지금 탭").slice(0, 60)}`, `Fill the whole application: ${String(a.url || "this tab").slice(0, 60)}`),
+    salary_lookup: () => L("연봉 찾기", "Find salary"),
+    tab_run: () => L(`탭에서 코드 실행: ${String(a.why || "").slice(0, 60)}`, `Run code in tab: ${String(a.why || "").slice(0, 60)}`),
+    rewrite_answer: () => L(`답 고쳐 쓰기: ${String(a.question || "").slice(0, 40)}`, `Rewrite answer: ${String(a.question || "").slice(0, 40)}`),
+    upload_file: () => L(`파일 올리기: ${String(a.path || "이력서").split("/").pop()}`, `Upload file: ${String(a.path || "resume").split("/").pop()}`),
+    find: () => L(`찾기: ${a.query}`, `Find: ${a.query}`),
+    go: () => L(`이동: ${a.query}`, `Go to: ${a.query}`),
+    click: () => L(`클릭: ${a.what ?? `#${a.index}`}`, `Click: ${a.what ?? `#${a.index}`}`),
+    app: () => L(`앱 열기: ${a.name}`, `Open app: ${a.name}`),
+    layout: () => L(`창 배치: ${a.left} | ${a.right}`, `Arrange windows: ${a.left} | ${a.right}`),
+    desktop_elements: () => L(`요소 읽기${a.app ? `: ${a.app}` : ""}`, `Read window items${a.app ? `: ${a.app}` : ""}`),
+    desktop_click: () => L(`클릭: ${a.what}`, `Click: ${a.what}`),
+    desktop_scroll: () => L(`스크롤 ${a.direction}`, `Scroll ${a.direction}`),
+    desktop_type: () => L(`입력: ${String(a.text).slice(0, 30)}`, `Type: ${String(a.text).slice(0, 30)}`),
+    desktop_key: () => L(`키: ${a.keys}`, `Key: ${a.keys}`),
     command: () => `${a.name} ${a.arg ?? ""}`.trim(),
-    recall: () => `🧠 찾기: ${a.query}`,
-    remember: () => `🧠 기억: ${[a.pack, a.role].filter(Boolean).join(" · ")}`,
-    log: () => `🧠 일지: ${String(a.text).slice(0, 30)}`,
-    edit_memory: () => `🧠 고치기 ${a.pack}#${a.index}`,
-    todo_add: () => `할 일: ${a.title}`,
+    recall: () => L(`🧠 찾기: ${a.query}`, `🧠 Search: ${a.query}`),
+    remember: () => L(`🧠 기억: ${[a.pack, a.role].filter(Boolean).join(" · ")}`, `🧠 Remember: ${[a.pack, a.role].filter(Boolean).join(" · ")}`),
+    log: () => L(`🧠 일지: ${String(a.text).slice(0, 30)}`, `🧠 Journal: ${String(a.text).slice(0, 30)}`),
+    edit_memory: () => L(`🧠 고치기 ${a.pack}#${a.index}`, `🧠 Edit ${a.pack}#${a.index}`),
+    todo_add: () => L(`할 일: ${a.title}`, `To-do: ${a.title}`),
     delegate: () => `${a.pack ?? ""} ${a.role} · ${a.weight ?? "normal"}`.trim(),
-    start_task: () => `작업 맡기기: ${String(a.goal ?? "").slice(0, 60)}`,
-    task_status: () => "맡긴 작업 확인",
-    permission_prompt: () => `작업 승인 묻기: ${a.tool_name}`,
+    start_task: () => L(`작업 맡기기: ${String(a.goal ?? "").slice(0, 60)}`, `Hand off work: ${String(a.goal ?? "").slice(0, 60)}`),
+    task_status: () => L("맡긴 작업 확인", "Check handed-off work"),
+    permission_prompt: () => L(`작업 승인 묻기: ${a.tool_name}`, `Ask to allow: ${a.tool_name}`),
   };
   return t[name]?.() ?? name;
 }
@@ -575,7 +576,7 @@ export class Brain {
   async resumeCut(tasks: import("./tasks.js").Task[], how: string): Promise<void> {
     const v = this.v2on ? (this.getV2() as any) : null;
     if (typeof v?.resumeCut === "function") return v.resumeCut(tasks, how);
-    this.say("이어서 할 메인 세션이 없어요.");
+    this.say(L("이어서 할 메인 세션이 없어요.", "There is no conversation to continue this in."));
   }
   /** May a cut role be picked up at the start without asking (cc/main.ts canAutoResume)? No cc main: no. */
   canAutoResume(t: import("./tasks.js").Task): boolean {
@@ -874,7 +875,7 @@ export class Brain {
       if (DANGER.test(a.instruction) && !this.approved(a)) return { text: "BLOCKED: 되돌리기 어려운 동작이에요. 무엇을 할지 사용자에게 말하고 승인받은 뒤 confirmed=true로 다시 부르세요." };
       const page = await this.activePage();
       const r = await step(this.b.stagehand, page, a.instruction);
-      if (DANGER.test(a.instruction)) this.turnWrites.push(`브라우저: ${a.instruction}`);
+      if (DANGER.test(a.instruction)) this.turnWrites.push(L(`브라우저: ${a.instruction}`, `Browser: ${a.instruction}`));
       return withShot(`실행했어요 [${r.source}]: ${r.action.description}`, 1200);
     }
     if (name === "app" && /command ?cent(er|re)|커맨[드더] ?센터|커멘드 ?센터/i.test(String(a.name ?? ""))) {
@@ -1117,8 +1118,8 @@ export class Brain {
     taskLog.record(t);
     this.taskSessions.set(id, s);
     this.turnWrites.push(`작업 맡김: ${goal}`);
-    emit({ type: "role", text: `${pack?.name ?? "General"} · ${role} · 작업`, pack: pack?.name, role, model } as any);
-    const onTool = (n: string, input: any) => emit({ type: "tool", tool: n, args: input, text: `작업 ${role}: ${n.replace(/^mcp__.*?__/, "")}` });
+    emit({ type: "role", text: L(`${pack?.name ?? "General"} · ${role} · 작업`, `${pack?.name ?? "General"} · ${role} · task`), pack: pack?.name, role, model } as any);
+    const onTool = (n: string, input: any) => emit({ type: "tool", tool: n, args: input, text: L(`작업 ${role}: ${n.replace(/^mcp__.*?__/, "")}`, `Task ${role}: ${n.replace(/^mcp__.*?__/, "")}`) });
     void s.send(brief, { onTool }).then((r) => {
       s.close();
       this.taskSessions.delete(id);
@@ -1126,7 +1127,7 @@ export class Brain {
       const summary = (ok ? r.text : r.error ?? "").trim().slice(0, 600);
       taskLog.record({ ...t, at: new Date().toISOString(), status: ok ? "done" : "failed", summary, ms: r.ms });
       mem.log({ pack: pack?.name, role, text: `작업: ${goal} → ${summary.slice(0, 300)} (세션: ${t.session_file})`, source: "aide:task" });
-      emit({ type: "model", text: `${model} (작업 ${role})`, ms: r.ms, tokens: r.tokens } as any);
+      emit({ type: "model", text: L(`${model} (작업 ${role})`, `${model} (task ${role})`), ms: r.ms, tokens: r.tokens } as any);
       const said = ok ? summary : ko() ? `맡긴 작업이 실패했어요: ${summary.slice(0, 120)}` : `The task failed: ${summary.slice(0, 120)}`;
       emit({ type: "say", text: said });
       this.say(`${ko() ? "맡긴 작업 끝났어요. " : "The task is done. "}${said}`);
@@ -1191,13 +1192,13 @@ export class Brain {
       if (!p) return { text: "클릭할 위치를 모르겠어요. desktop_elements로 번호를 찾거나 스크린샷 좌표 x,y를 주세요." };
       try {
         const before = await captureScreen(1600, p);
-        emit({ type: "result", tool: "desktop_click", text: `클릭 직전: ${a.what}`, shot: saveShot(before.pngBase64) });
+        emit({ type: "result", tool: "desktop_click", text: L(`클릭 직전: ${a.what}`, `About to click: ${a.what}`), shot: saveShot(before.pngBase64) });
       } catch {}
       // 에이드의 검은 커서가 먼저 화면 위 그 자리로 가서 누르는 모양을 보인 뒤 클릭한다 (Aide.app이 그린다)
       emit({ type: "pointer", x: p.x, y: p.y } as any);
       await new Promise((res) => setTimeout(res, 750));
       desktop({ op: "click", x: p.x, y: p.y, double: !!a.double, right: !!a.right });
-      if (DANGER.test(`${a.what} ${target}`)) this.turnWrites.push(`클릭: ${a.what}`);
+      if (DANGER.test(`${a.what} ${target}`)) this.turnWrites.push(L(`클릭: ${a.what}`, `Click: ${a.what}`));
       return after(`클릭했어요: ${a.what}`);
     }
     if (name === "desktop_scroll") {
@@ -1246,7 +1247,7 @@ export class Brain {
         if (!hit) return false;
         res = await this.runToolOnce("click", { index: Number(hit[1]), what: st.label });
       }
-      emit({ type: "tool", tool: "recipe", text: `레시피: ${st.tool} ${"url" in st ? st.url : "query" in st ? st.query : st.label}` });
+      emit({ type: "tool", tool: "recipe", text: L(`레시피: ${st.tool} ${"url" in st ? st.url : "query" in st ? st.query : st.label}`, `Recipe: ${st.tool} ${"url" in st ? st.url : "query" in st ? st.query : st.label}`) });
       if (/^(오류|BLOCKED)|없어요/.test(res.text)) return false;
       void new Promise((res2) => setTimeout(res2, 800)).then(() => this.screenshot().catch(() => null));
     }
@@ -1268,7 +1269,7 @@ export class Brain {
       const mine = await this.frontUserTab().catch(() => null);
       if (mine) {
         this.lastUrl = mine; this.frontJudged = mine;
-        emit({ type: "tool", tool: "skill", text: `코드: 보고 있는 Chrome 탭에서 지원: ${mine.slice(0, 80)}` });
+        emit({ type: "tool", tool: "skill", text: L(`코드: 보고 있는 Chrome 탭에서 지원: ${mine.slice(0, 80)}`, `Apply in the Chrome tab you are looking at: ${mine.slice(0, 80)}`) });
       }
       // 지원서 채우기는 Application Writer의 일: 모자와 그 역할이 쓰는 메모를 보여 준다
       const js = mem.findPack("JobSearch");
@@ -1334,7 +1335,7 @@ export class Brain {
     let auto = -1;
     try { auto = automationChromePid(); } catch {}
     if (front.pid === auto) return null; // 이미 전용 브라우저를 보고 있다
-    emit({ type: "tool", tool: "skill", text: `코드: ${front.app} 지금 탭 → 전용 브라우저: ${url.slice(0, 80)}` });
+    emit({ type: "tool", tool: "skill", text: L(`코드: ${front.app} 지금 탭 → 전용 브라우저: ${url.slice(0, 80)}`, `${front.app} tab → Aide's browser: ${url.slice(0, 80)}`) });
     await this.withBrowser(async (b) => {
       const ctx: any = b.browser.context;
       let page;
@@ -1388,7 +1389,7 @@ export class Brain {
     emit({ type: "turn", text });
     emit({ type: "heard", text });
     if (readStep) emit({ type: "tool", tool: "skill", text: readStep });
-    emit({ type: "tool", tool: "skill", text: "코드: 지원 판단 → Career Coach" });
+    emit({ type: "tool", tool: "skill", text: L("코드: 지원 판단 → Career Coach", "Check the posting → Career Coach") });
     const role = "Career Coach";
     const s = this.roleSession(pack, role, "normal", false);
     emit({ type: "role", text: `${pack.name} · ${role}`, pack: pack.name, role, model: WEIGHT_MODEL.normal } as any);
@@ -1434,7 +1435,7 @@ export class Brain {
     mem.log({ pack: pack.name, role, text: `지원 판단 ${url} → ${said.slice(0, 300)}`, source: "aide:judge" });
     if (/\?\s*$/.test(said.trim())) this.askedApplyAt = Date.now(); // 다음 "네"는 지원하자
     this.note(text, said);
-    emit({ type: "done", text: "코드로 넘김 · 앞단 AI 0번" });
+    emit({ type: "done", text: L("코드로 넘김 · 앞단 AI 0번", "Handed on by code, no AI") });
     return true;
   }
 
@@ -1489,7 +1490,7 @@ export class Brain {
         emit({ type: "turn", text: userText });
         a.resolve(yes && !no, yes && !no ? undefined : t);
         this.say(yes && !no ? (ko() ? "허용했어요." : "Allowed.") : ko() ? "거절했어요." : "Denied.");
-        emit({ type: "done", text: yes && !no ? "작업 승인: 허용" : "작업 승인: 거절" });
+        emit({ type: "done", text: yes && !no ? L("작업 승인: 허용", "Allowed") : L("작업 승인: 거절", "Denied") });
         return;
       }
     }
@@ -1513,7 +1514,7 @@ export class Brain {
       if (ok) {
         // 성공한 행동은 말하지 않는다: 사용자가 화면에서 본다
         this.note(userText, rec.reply);
-        emit({ type: "done", text: `레시피로 처리 · AI 0번 (${rec.uses + 1}번째)` });
+        emit({ type: "done", text: L(`레시피로 처리 · AI 0번 (${rec.uses + 1}번째)`, `Done by recipe, no AI (use ${rec.uses + 1})`) });
         return;
       }
       this.log("  (레시피가 안 맞아요 → 뇌가 화면을 보고 다시 해요)");
@@ -1550,7 +1551,7 @@ export class Brain {
       const recNote = recorder.active() ? "[스킬 녹화 중이에요. 녹화는 녹화 스킬만 켜고 끌 수 있어요: 너는 녹화를 끝냈다고 말하지 마. 사용자가 녹화를 끝내려는 것 같으면 '기록 끝'이라고 말해 달라고 해.]\n" : "";
       parts.push({ type: "text", text: `${recipeNote}${recNote}[지금 ${new Date().toLocaleString("ko-KR")} · ${where}]\n${userText}` });
       emit({ type: "heard", text: userText, shot: this.lastShot });
-      emit({ type: "think", text: "생각 중" });
+      emit({ type: "think", text: L("생각 중", "Thinking") });
 
       let spokeAny = false;
       const splitter = new SentenceSplitter((sn) => {
@@ -1561,13 +1562,13 @@ export class Brain {
       });
       // 첫 소리는 1초 안에: 앞단 첫 글자가 늦으면 짧은 첫마디를 먼저 말한다
       const filler = setTimeout(() => {
-        if (!spokeAny && !stopped()) emit({ type: "think", text: "생각 중" }); // 말 대신 상자에 생각 중 표시
+        if (!spokeAny && !stopped()) emit({ type: "think", text: L("생각 중", "Thinking") }); // 말 대신 상자에 생각 중 표시
         spokeAny = true;
       }, 1100);
       const r = await this.frontSession().send(parts, { onDelta: (d) => splitter.push(d), signal: abort.signal });
       clearTimeout(filler);
       if (!stopped()) splitter.flush();
-      emit({ type: "model", text: `${FRONT_MODEL} (앞단)`, ms: r.ms, firstMs: r.firstMs, tokens: r.tokens } as any);
+      emit({ type: "model", text: L(`${FRONT_MODEL} (앞단)`, `${FRONT_MODEL} (front)`), ms: r.ms, firstMs: r.firstMs, tokens: r.tokens } as any);
       if (r.error && !stopped()) throw new Error(r.error);
       const said = quiet(r.text ?? "");
       if (said && !stopped()) {
@@ -1588,7 +1589,7 @@ export class Brain {
         const pack = mem.packs().find((p) => [p.name, p.id, ...p.aliases].some((n) => userText.toLowerCase().includes(n.toLowerCase())));
         mem.log({ pack: pack?.name, text: `${userText} → ${this.turnWrites.join(", ")}`, url: this.lastUrl || undefined, source: "aide" });
       }
-      emit({ type: "done", text: "완료" });
+      emit({ type: "done", text: L("완료", "Done") });
     } catch (err: any) {
       if (!stopped()) {
         emit({ type: "error", text: err.message });
@@ -1597,7 +1598,7 @@ export class Brain {
     } finally {
       if (stopped()) {
         this.notes.push("[사용자가 하던 일을 멈추게 했어요]");
-        emit({ type: "stopped", text: "사용자가 멈춤" });
+        emit({ type: "stopped", text: L("사용자가 멈춤", "Stopped by you") });
       }
       this.abort = null;
     }

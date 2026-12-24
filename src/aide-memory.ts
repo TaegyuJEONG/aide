@@ -11,6 +11,7 @@ import { appendFileSync, closeSync, openSync, readSync, existsSync, mkdirSync, r
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import * as P from "./aide-paths.js";
+import { hidden } from "./user-projects.js";
 
 // 서랍 위치: 환경 변수 AIDE_HOME > config/settings.json의 aideHome > ~/.aide. 파일 하나하나의 자리는 aide-paths.ts
 export const AIDE_HOME = P.AIDE_HOME;
@@ -59,7 +60,8 @@ export function pack(id: string): Pack | null {
 }
 
 export function packs(): Pack[] {
-  return P.packIds().map((id) => pack(id)).filter((p): p is Pack => !!p);
+  // the user's own project that is switched off now is not there for anyone (src/user-projects.ts); its files stay
+  return P.packIds().map((id) => pack(id)).filter((p): p is Pack => !!p && !hidden(p));
 }
 
 /** 기억 찾기: 팩(과 역할)의 기억 중 질문 낱말이 많이 겹치는 줄. 출처(서랍)를 함께 돌려준다. */

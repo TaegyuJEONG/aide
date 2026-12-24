@@ -18,6 +18,7 @@ import * as loaded from "./loaded.js";
 import * as coach from "./coach-boxes.js";
 // @ts-ignore plain ESM shared with the tool scripts
 import * as tab from "../v2/tab.mjs";
+import { L } from "../lang.mjs";
 
 const MODEL = process.env.VS_ROLE_MODEL ?? "sonnet";
 let triggers: RegExp[] | null = null;
@@ -76,12 +77,12 @@ export async function judge(text: string, say: (t: string, by?: string) => void,
   const title = String(p.result.title ?? "").slice(0, 60);
   coach.note(task, p.result.url); // "지원하자" for this posting closes this box (cc/main.ts closeCoach)
   const chip = act(`Career Coach · ${title}`, { icon: "sf:person.fill", key: `role-${task}` });
-  emit({ type: "role", text: "JobSearch · Career Coach", pack: "JobSearch", role: "Career Coach", model: MODEL, task, title: `${title} 지원 판단`, gather: false } as any);
-  emit({ type: "tool", tool: "read_posting", args: { ask: text }, text: "Career Coach: 공고 읽기", role: "Career Coach", task, label: "공고 읽기", icon: "sf:doc.text", ms: readMs } as any);
+  emit({ type: "role", text: "JobSearch · Career Coach", pack: "JobSearch", role: "Career Coach", model: MODEL, task, title: L(`${title} 지원 판단`, `Should you apply: ${title}`), gather: false } as any);
+  emit({ type: "tool", tool: "read_posting", args: { ask: text }, text: L("Career Coach: 공고 읽기", "Career Coach: read posting"), role: "Career Coach", task, label: L("공고 읽기", "Read posting"), icon: "sf:doc.text", ms: readMs } as any);
   const checks: string[] = [];
-  if (r.checks?.applied?.length) checks.push("지원 이력");
-  if (r.checks?.language) checks.push("언어");
-  if (checks.length || r.say) emit({ type: "tool", tool: "judge_checks", args: r.checks ?? {}, text: `Career Coach: 코드로 확인 (${checks.join(", ") || "걸린 것 없음"})`, role: "Career Coach", task, label: `코드 확인: ${checks.join(", ") || "통과"}`, icon: "sf:checklist" } as any);
+  if (r.checks?.applied?.length) checks.push(L("지원 이력", "past applications"));
+  if (r.checks?.language) checks.push(L("언어", "language"));
+  if (checks.length || r.say) emit({ type: "tool", tool: "judge_checks", args: r.checks ?? {}, text: `Career Coach: ${L("코드로 확인", "checked by code")} (${checks.join(", ") || L("걸린 것 없음", "nothing found")})`, role: "Career Coach", task, label: `${L("코드 확인", "Code check")}: ${checks.join(", ") || L("통과", "passed")}`, icon: "sf:checklist" } as any);
 
   if (!r.say) loaded.show(loaded.profileParts(`${r.system ?? ""}\n${r.prompt ?? ""}`), { role: "Career Coach", task }); // what the one model call is given (D44)
 
@@ -143,7 +144,7 @@ export async function judge(text: string, say: (t: string, by?: string) => void,
     if (lookWhy !== undefined) {
       chip.fail(L2("Career Coach · 화면과 받은 글이 달라 다시 봐요"));
       emit({ type: "role_end", task, status: "failed" } as any);
-      emit({ type: "done", text: `판단 빠른 길: 화면과 달라 넘김 (${lookWhy.slice(0, 80)})` });
+      emit({ type: "done", text: L(`판단 빠른 길: 화면과 달라 넘김 (${lookWhy.slice(0, 80)})`, `Posting check: the screen differs, handed on (${lookWhy.slice(0, 80)})`) });
       log?.(`  (판단 빠른 길: 화면과 받은 글이 달라 판단하지 않음: ${lookWhy})`);
       return { back: `[판단 빠른 길이 판단하지 않았어] 사용자: "${text}" · 탭: ${p.result.title} · ${p.result.url}\n화면 사진과 받은 글이 달랐어: ${lookWhy}\nCareer Coach에게 맡겨서 look으로 화면을 다시 보고 판단하게 해. 그래도 안 보이면 사다리를 타. 로그인·캡차·권한처럼 사용자만 할 수 있는 것이면 그것만 한 문장으로 부탁해.` };
     }
@@ -151,10 +152,10 @@ export async function judge(text: string, say: (t: string, by?: string) => void,
   }
   const sec = Math.round((Date.now() - t0) / 1000);
   if (stopped) ok = false;
-  if (ok && said) chip.done(`Career Coach · ${sec}초`); else chip.fail(`Career Coach · ${ok ? "멈춤" : "실패"}`);
+  if (ok && said) chip.done(`Career Coach · ${sec}${L("초", "s")}`); else chip.fail(`Career Coach · ${ok ? L("멈춤", "stopped") : L("실패", "failed")}`);
   emit({ type: "role_end", task, status: ok && said ? "completed" : "failed" } as any);
-  emit({ type: "model", text: `${MODEL} (판단 빠른 길)`, ms: Date.now() - t0, firstMs, tokens: tokens ? { input: (tokens.input_tokens ?? 0) + (tokens.cache_read_input_tokens ?? 0) + (tokens.cache_creation_input_tokens ?? 0), output: tokens.output_tokens } : undefined } as any);
-  emit({ type: "done", text: `판단 빠른 길 끝 (탭 ${readMs}ms · 코드 확인 ${checkMs}ms · 첫 글자 ${firstMs ?? -1}ms · 첫 문장 ${firstSaid ?? -1}ms · ${Date.now() - t0}ms)` });
+  emit({ type: "model", text: `${MODEL} (${L("판단 빠른 길", "fast check")})`, ms: Date.now() - t0, firstMs, tokens: tokens ? { input: (tokens.input_tokens ?? 0) + (tokens.cache_read_input_tokens ?? 0) + (tokens.cache_creation_input_tokens ?? 0), output: tokens.output_tokens } : undefined } as any);
+  emit({ type: "done", text: L(`판단 빠른 길 끝 (탭 ${readMs}ms · 코드 확인 ${checkMs}ms · 첫 글자 ${firstMs ?? -1}ms · 첫 문장 ${firstSaid ?? -1}ms · ${Date.now() - t0}ms)`, `Posting check ended (tab ${readMs}ms · code check ${checkMs}ms · first letter ${firstMs ?? -1}ms · first sentence ${firstSaid ?? -1}ms · ${Date.now() - t0}ms)`) });
   if (!said) return `[Aide가 세션 밖에서 바로 처리한 일] 사용자: "${text}" · 탭: ${p.result.title} · ${p.result.url}\nCareer Coach 판단이 끝나지 못했어요.`;
   // the Coach asks the user (it ends on its question): that is the question the user hears now (src/floor.ts)
   if (r.verdict !== "applied" && /[?？]\s*$/.test(said)) {

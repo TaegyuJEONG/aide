@@ -14,6 +14,9 @@ import { ALWAYS, roleTools, writeGuard } from "./safety.js";
 import { writeStopGuard } from "./stopguard.js";
 import * as instr from "../instr-sources.js";
 import { settings } from "../settings.js";
+import { isOff } from "../claude-projects.js";
+import * as UP from "../user-projects.js";
+import { workerCard, workerTools } from "../project-work.js";
 
 export type RoleInfo = { pack: string; role: string; model?: string };
 // No "ladder:opus" role any more (2026-12-05, the user asked for this): roles start on Sonnet (below) and the main picks the model per call (Agent's model: "opus" / "haiku").
@@ -64,6 +67,23 @@ export function ccMemoryBlock(repos: string[]): string {
   return parts.length ? `[이 프로젝트의 Claude Code 기억] ${MEMORY_RULE}\n` + parts.map(({ r, m }) => `${r} (${m!.dir})\n${m!.index}`).join("\n\n") : "";
 }
 
+/** One worker of the user's own project as an agent file: the card and the tools it has in its own process. */
+function ownWorker(dir: string, id: string, p: any, r: string, roles: Record<string, RoleInfo>) {
+  const cwd = String(p.repos?.[0] ?? ""), w = UP.workersOf(p).find((x) => x.name === r);
+  if (!w || !cwd) return;
+  writeFileSync(join(dir, "agents", `${slug(r)}.md`), agent(slug(r), `${p.name} project, ${r}. ${w.job} Started with the project_work tool.`, workerTools(w), workerCard({ id: p.id, name: p.name, cwd, workers: [], ours: UP.isOurs(p) }, w)));
+  roles[`${id}:${slug(r)}`] = { pack: p.name, role: r };
+}
+/** A project made from the user's Claude Code folder (src/user-projects.ts). Its folder is not handed to the main (--add-dir):
+ *  the work there is done by its workers, each in a process of its own. */
+function ownProject(root: string, p: any, roles: Record<string, RoleInfo>) {
+  const dir = join(root, p.id);
+  mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
+  mkdirSync(join(dir, "agents"), { recursive: true });
+  writeFileSync(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: p.id, version: "0.1.0", description: oneLine(`${p.name}: ${p.summary ?? ""}`) }, null, 1));
+  for (const r of p.roles as string[]) ownWorker(dir, p.id, p, r, roles);
+}
+
 /** Builds the plugin folder. Returns its root, every "<pack>:<role>" → pack and role names, and the packs' repos. */
 export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; roles: Record<string, RoleInfo>; repos: string[] } {
   const root = join(mem.AIDE_HOME(), "plugins");
@@ -80,6 +100,7 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
   const tail = (body: string, repos: string[]) => [body, me, ROLE_RULES({ repos: repos.length > 0, english: /^You are /.test(body) })].filter(Boolean).join("\n\n");
   for (const p of mem.packs() as any[]) {
     if (!p.roles?.length) continue;
+    if (UP.isOurs(p)) { ownProject(root, p, roles); continue; }
     const m = folders ? PF.manifestOf(p) : null; // the pack's folder (packs/<id>/aide-pack.json), when it has one
     const id = m?.id ?? slug(p.name), dir = join(root, id);
     drawers[id] = m ? PF.drawer(m) : join(mem.AIDE_HOME(), "projects", String(p.id ?? id));
@@ -87,7 +108,7 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
     mkdirSync(join(dir, "agents"), { recursive: true });
     writeFileSync(join(dir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: id, version: "0.1.0", description: oneLine(`Aide pack ${p.name}: ${p.summary ?? ""}`) }, null, 1));
     // the pack's folders on this Mac: its setup answers (packfolder.ts answers), and the drawer's repos as before
-    const repos = [...new Set([...(m ? PF.repos(m) : []), ...((p.repos ?? []) as string[])])].filter((d) => { try { return statSync(d).isDirectory(); } catch { return false; } });
+    const repos = [...new Set([...(m ? PF.repos(m) : []), ...((p.repos ?? []) as string[])])].filter((d) => { try { return !isOff(d) && statSync(d).isDirectory(); } catch { return false; } });
     const ccm = ccMemoryBlock(repos);
     // the repos' Claude Code instructions (CLAUDE.md, AGENTS.md) as they are, for a role that edits code (15장): Aide's common
     // rules win. Such a role's card leaves out the lines Aide carried over from those same files (the original only).
@@ -97,6 +118,8 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
     const extra = (tools: string[]) => (forCode(tools) ? `\n\n${raw.text}` : "") + (ccm ? `\n\n${ccm}` : "");
     allRepos.push(...repos, ...repos.map((r) => ccMemory(r)?.dir).filter((d): d is string => !!d));
     for (const r of p.roles as string[]) {
+      // a worker Opus picked for this project (src/project-work.ts): it runs only there, with the tools it was given
+      if (p.workers?.[r]) { ownWorker(dir, id, p, r, roles); continue; }
       const mr = m?.roles?.find((x) => x.name === r || x.id === slug(r));
       if (m) { // from the pack folder: its agent file and the tools it declared, kept by the core's rules (safety.ts)
         const rid = mr?.id ?? slug(r), rc = ctx.roleCard(p.name, r) || mr?.does_ko || "", own = mr && PF.agentBody(m, mr.agent);

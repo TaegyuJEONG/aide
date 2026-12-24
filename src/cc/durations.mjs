@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { L } from "../lang.mjs";
 
 export const SCRIPT = fileURLToPath(import.meta.url);
 export const aideHome = (env = process.env) => resolve(String(env.AIDE_HOME || join(homedir(), ".aide")).replace(/^~(?=\/|$)/, homedir()));
@@ -74,11 +75,11 @@ export function stats(h, o = {}) {
 
 /** 분 글: 1분 안, 4분, 1시간 5분 */
 export function mins(ms) {
-  if (ms < MIN) return "1분 안";
+  if (ms < MIN) return L("1분 안", "under 1 min");
   const m = Math.round(ms / MIN);
-  return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ""}`;
+  return m < 60 ? L(`${m}분`, `${m} min`) : L(`${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ""}`, `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
 }
-const within = (ms) => (ms < MIN ? "1분 안" : `${mins(ms)} 안`);
+const within = (ms) => (ms < MIN ? L("1분 안", "under 1 min") : L(`${mins(ms)} 안`, `within ${mins(ms)}`));
 
 /** 읽기 쉬운 한 줄. 기록이 없으면 "" */
 export function line(role, st) {
@@ -155,7 +156,7 @@ export function ratioLine(r) {
 /** 끝 보고 아래 한 줄 (main.ts): 걸린 시간, 예상, 기록 */
 export function endLine(role, ms, estimate, st) {
   const l = line(role, st);
-  return [`걸린 시간 ${mins(ms)}`, estimate ? `예상 ${mins(estimate)}` : "", l].filter(Boolean).join(" · ");
+  return [L(`걸린 시간 ${mins(ms)}`, `Took ${mins(ms)}`), estimate ? L(`예상 ${mins(estimate)}`, `estimated ${mins(estimate)}`) : "", l].filter(Boolean).join(" · ");
 }
 
 // ── 지금까지 걸린 시간 (역할의 도구 뒤 훅) ─────────────────────────────────────────────────────────

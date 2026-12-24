@@ -21,16 +21,19 @@ export type Step = { step: string; path?: string; view?: string; say?: string; r
 export function step(): Step | null {
   try {
     const s = JSON.parse(readFileSync(stateFile(), "utf8"));
-    return s?.step && s.step !== "done" ? s : null;
+    if (!s?.step || s.step === "done") return null;
+    return CUT.includes(s.step) ? { ...s, step: "yours", view: undefined, say: undefined } : s;
   } catch { return fresh() ? { step: "voice" } : null; }
 }
 
-/** The 13 steps' words (command-center/cc/firstrun-steps.json): the one place Aide's lines and the welcome page's lines live. */
+/** The four steps' words (command-center/cc/firstrun-steps.json): the one place Aide's lines and the welcome page's lines live. */
 export type StepWords = { id: string; name: string; say: string; under?: string; note?: string; example?: boolean; url?: string; board?: string; views?: Record<string, string> };
 const STEPS_FILE = fileURLToPath(new URL("../command-center/cc/firstrun-steps.json", import.meta.url));
 export const stepWords = (): StepWords[] => { try { return JSON.parse(readFileSync(STEPS_FILE, "utf8")).steps ?? []; } catch { return []; } };
-/** Ids the first run used before the 13 steps: still found in a home's file, they mean the step that took their place. */
+/** Ids earlier first runs used: still found in a home's file, they mean the step that took their place. */
 const OLD: Record<string, string> = { welcome: "voice", projects: "voice", ask: "key" };
+/** Steps cut from the 13-step run: a home stopped on one of them is at the last step now. */
+const CUT = ["fundraising", "answers", "apply", "fill", "coach", "dash", "roles", "review", "tour"];
 export const stepId = (id: string) => OLD[id] ?? id;
 
 /** Aide's line for this step (inside a step, for the view the page follows), or null. */
@@ -42,8 +45,7 @@ export function lineOf(id: string, view = ""): string | null {
 
 /** The card's line for that step. */
 export function line(s = step()): string | null {
-  if (!s) return null;
-  return (stepId(s.step) === "tour" && s.say) || lineOf(s.step, s.view ?? "");
+  return s ? lineOf(s.step, s.view ?? "") : null;
 }
 
 const writeState = (patch: Record<string, unknown>) => {

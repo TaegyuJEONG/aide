@@ -4,6 +4,7 @@
 //   시험: npx tsx scripts/test-ask-buttons.mts
 import { eitherOr } from "./ask-choices.js";
 import { isChoice } from "./choice.mjs";
+import { applyLabel, isApplyChoice, isChoiceQuestion, showLabel, tellLabel } from "./show.js";
 
 /** 따옴표 안의 말은 전하는 것이지 묻는 것이 아니다. 길이는 그대로 둔다 (자리로 원문을 다시 자른다) */
 const mask = (t: string) => t.replace(/"[^"\n]*"|“[^”\n]*”|'[^'\n]*'|‘[^’\n]*’|「[^」\n]*」/g, (m) => "”".repeat(m.length));
@@ -63,7 +64,7 @@ export function requestAtEnd(text: string): boolean {
 export function answersFor(question: string, ko = true): string[] {
   const q = String(question ?? "").trim();
   // 코드의 "둘러보기 or 말로 설명" (src/show.ts choiceQuestion)
-  if (/말로 설명할까요\?$/.test(q)) return [/적용하고 둘러볼까요, 말로 설명할까요\?$/.test(q) ? "적용하고 둘러보기" : "둘러보기", "말로 설명"];
+  if (isChoiceQuestion(q)) return [isApplyChoice(q) ? applyLabel() : showLabel(), tellLabel()];
   const pair = eitherOr(q);
   if (pair) return pair;
   if (/(주세요|셔야 해요|시겠어요|바랍니다)[.!]?\s*$/.test(q) || isOpen(q) || isChoice(q)) return [];

@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { ab } from "./ab.js";
 import { oneShot } from "./run.js";
+import { L } from "../lang.mjs";
 
 // shared with the worker tool (bin/ab fields): one copy of the reader
 export const FIELDS_JS = readFileSync(new URL("./bin/fields.js", import.meta.url), "utf8");
@@ -100,16 +101,18 @@ export function checkSalary(o: { company: string; domain?: string; field?: strin
   const line = (s: Source) => `${s.site ? s.site + ": " : ""}${s.says}${s.company ? " [same company: " + (s.evidence.slice(0, 120) || hostOf(s.url)) + "]" : ""}`;
   let value = String(r?.value ?? "").trim(), basis = String(r?.basis ?? ""), note = "";
   const similar = String(r?.similar_value ?? "").trim(), unit = r?.unit ? String(r.unit) : undefined;
-  if (basis === "posting" && !posted) { basis = "similar roles"; value = similar || value; note = "공고에서 연봉을 확인 못 해 시세로 봤어요."; }
-  if (basis === "same company" && !kept.some((s) => s.company)) { basis = "similar roles"; value = similar; note = "회사 자료는 같은 회사인지 확인 못 해 뺐어요."; }
+  if (basis === "posting" && !posted) { basis = "similar roles"; value = similar || value; note = L("공고에서 연봉을 확인 못 해 시세로 봤어요.", "I could not confirm pay in the posting, so I used market rates."); }
+  if (basis === "same company" && !kept.some((s) => s.company)) { basis = "similar roles"; value = similar; note = L("회사 자료는 같은 회사인지 확인 못 해 뺐어요.", "I left out the company figures: I could not confirm it is the same company."); }
   if (basis !== "posting" && basis !== "same company") basis = kept.some((s) => s.url) ? "similar roles" : "estimate";
   let range = "";
   const options = /option|select|dropdown|choice|선택/i.test(String(o.field ?? ""));
   if (value && RANGE.test(value) && !options) { range = value; value = similar && !RANGE.test(similar) ? similar : ""; }
   const of = `${value}${unit ? ` ${unit}` : ""}`;
   // only the old v2 path (pipeline.ts) says this and waits for a yes
-  const say = value ? `연봉은 ${basis === "posting" ? "공고에 적힌 값" : basis === "same company" ? `${o.company} 자료` : "비슷한 직무"} 기준으로 ${of}를 제안해요. 넣을까요?`
-    : range ? `조사한 범위는 ${range}${unit ? ` ${unit}` : ""}인데, 이 칸은 숫자 하나만 받아요. 얼마로 넣을까요?` : "";
+  const say = value ? L(`연봉은 ${basis === "posting" ? "공고에 적힌 값" : basis === "same company" ? `${o.company} 자료` : "비슷한 직무"} 기준으로 ${of}를 제안해요. 넣을까요?`,
+      `For pay I suggest ${of}, based on ${basis === "posting" ? "what the posting says" : basis === "same company" ? `${o.company} figures` : "similar jobs"}. Should I put it in?`)
+    : range ? L(`조사한 범위는 ${range}${unit ? ` ${unit}` : ""}인데, 이 칸은 숫자 하나만 받아요. 얼마로 넣을까요?`,
+      `The range I found is ${range}${unit ? ` ${unit}` : ""}, but this box takes one number. What should I put in?`) : "";
   return { value, unit, basis, say, note, range: r?.range ? String(r.range) : range || undefined, position: r?.position ? String(r.position) : undefined, why: r?.why ? String(r.why) : undefined,
     eur_per_year: Number(r?.eur_per_year) || undefined, floor_rule: r?.floor_rule ? String(r.floor_rule) : undefined,
     requirements: (Array.isArray(r?.requirements) ? r.requirements : []).filter((x: any) => x && typeof x === "object").slice(0, 6),
@@ -176,16 +179,16 @@ Steps, in order:
 Reply with JSON only:
 {"value":"50000","unit":"EUR gross per year","eur_per_year":50000,"floor_rule":"the key under compensation.floors_eur_per_year in the facts that fits this job (e.g. remote_min)",
 "basis":"posting|same company|similar roles|estimate","posted_quote":"only for basis posting: the posting's words that state the pay, copied exactly",
-"sources":[{"site":"Levels.fyi","url":"the result's URL exactly as the search returned it, never one you built","says":"한국어 20자 이내: 직함 지역 · 금액. FORM FIELD에 적힌 통화·세전은 빼 (예: 도시 직함 · 4만~5만)","company":true,"evidence":"only when company is true: the words of the search result that tie this page to the card (domain, what it does, headquarters, founding year), copied exactly"}],
+"sources":[{"site":"Levels.fyi","url":"the result's URL exactly as the search returned it, never one you built","says":"${L("한국어 20자 이내", "English, 40 characters at most")}: 직함 지역 · 금액. FORM FIELD에 적힌 통화·세전은 빼 (예: 도시 직함 · 4만~5만)","company":true,"evidence":"only when company is true: the words of the search result that tie this page to the card (domain, what it does, headquarters, founding year), copied exactly"}],
 "similar_value":"the ONE number you would take from similar roles alone, in the same unit (always fill it)",
 "range":"the range the number sits in, e.g. 40,000-50,000 EUR","position":"low|middle|high",
-"requirements":[{"quote":"3-10 words of what the posting asks, copied exactly from POSTING TEXT","ref":"the applicant fact that answers it, by its number in APPLICANT FACTS (P12, R3); empty when the applicant does not meet it","meets":"yes|partly|no","note":"한국어 18자 이내: 이력서에 있는 것만 (예: AI 제품 2개 출시)"}],
-"why":"한국어 25자 이내 한 줄: 그 숫자로 판단한 까닭 (예: 출시 경험이 맞아 상단). 출처 이름과 숫자는 적지 마"}
+"requirements":[{"quote":"3-10 words of what the posting asks, copied exactly from POSTING TEXT","ref":"the applicant fact that answers it, by its number in APPLICANT FACTS (P12, R3); empty when the applicant does not meet it","meets":"yes|partly|no","note":"${L("한국어 18자 이내", "English, 35 characters at most")}: 이력서에 있는 것만 (예: AI 제품 2개 출시)"}],
+"why":"${L("한국어 25자 이내 한 줄", "English, one line, 50 characters at most")}: 그 숫자로 판단한 까닭 (예: 출시 경험이 맞아 상단). 출처 이름과 숫자는 적지 마"}
 Give at most three sources (this company's first) and two requirements, the ones that decide the position. The applicant reads these in a small box: short fragments, no explanations.`;
   const r = await oneShot({ model: process.env.VS_ROLE_MODEL ?? "sonnet", system, tools: "WebSearch", allowedTools: ["WebSearch"], maxTurns: 18, signal: o.signal, timeoutMs: 240_000,
     content: `COMPANY CARD\n- NAME: ${o.company}\n- WEBSITE DOMAIN: ${o.domain || "(not found: identify the company by what it does)"}\n- WHAT IT DOES: ${(o.about ?? "").slice(0, 400) || "(not found)"}\n- PAY POSTED: ${o.pay || "(none found by code; check the posting text)"}\nJOB TITLE: ${o.title}\nLOCATION: ${o.location || "(not found: read it from the posting text)"}\nFORM FIELD: ${o.field}\nPOSTING TEXT:\n${o.posting.slice(0, 9000)}\nAPPLICANT FACTS (floors, currency, corrections; cite them by their numbers):\n${o.facts.slice(0, 16000)}${o.resume ? `\nRESUME:\n${o.resume.slice(0, 5000)}` : ""}` });
   o.trace?.({ text: r.text, seen: r.seen });
   const searches = r.calls.filter((c) => /search/i.test(c.name)).map((c) => String(c.input?.query ?? ""));
   try { return { ...checkSalary(o, lastJson(r.text), r.seen), searches, ms: r.ms }; }
-  catch { return { value: "", say: "연봉을 찾지 못했어요. 넣을 숫자를 말씀해 주세요.", error: "no answer", searches, ms: r.ms }; }
+  catch { return { value: "", say: L("연봉을 찾지 못했어요. 넣을 숫자를 말씀해 주세요.", "I could not find the pay. Tell me the number to put in."), error: "no answer", searches, ms: r.ms }; }
 }

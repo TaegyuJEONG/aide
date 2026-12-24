@@ -13,6 +13,7 @@ import * as profile from "../profile.js";
 // @ts-ignore plain ESM shared with the tool scripts
 import * as tab from "../v2/tab.mjs";
 import type { Judged } from "./judge.js";
+import { L } from "../lang.mjs";
 
 let triggers: RegExp[] | null = null;
 
@@ -52,17 +53,17 @@ export async function applyNow(text: string, say: (t: string, by?: string) => vo
 
   // Already sent, or already being filled: code says so and nothing starts (both ways)
   if (r.verdict === "applied" || r.verdict === "running") {
-    act(`${name} · ${r.verdict === "applied" ? "이미 지원함" : "채우는 중"}`, { icon: "sf:checkmark.seal" }).done();
+    act(`${name} · ${r.verdict === "applied" ? L("이미 지원함", "already applied") : L("채우는 중", "filling")}`, { icon: "sf:checkmark.seal" }).done();
     if (r.say) say(r.say);
-    emit({ type: "done", text: `지원하자 빠른 길 끝 (${Date.now() - t0}ms · ${r.verdict})` });
+    emit({ type: "done", text: L(`지원하자 빠른 길 끝 (${Date.now() - t0}ms · ${r.verdict})`, `Apply shortcut ended (${Date.now() - t0}ms · ${r.verdict})`) });
     return { aside: `[Aide가 세션 밖에서 처리한 일: '지원하자'는 코드가 확인하고 멈췄어 (${r.verdict}). Application Writer를 부르지 마] 사용자: "${text}" · 공고: ${name} · ${r.url || url}\nAide가 한 말: ${r.say ?? ""}`, main: false, posting: { url, title: name } };
   }
 
   if (bg) { // background switch on: the prefill in Aide's own Chrome started (applicant.py apply_fast)
-    const chip = act(`${name} · ${r.started ? "전용 크롬에서 채우기 시작" : "시작 못 함"}`, { icon: r.started ? "sf:square.and.pencil" : "sf:checkmark.seal" });
+    const chip = act(`${name} · ${r.started ? L("전용 크롬에서 채우기 시작", "filling in Aide's Chrome") : L("시작 못 함", "could not start")}`, { icon: r.started ? "sf:square.and.pencil" : "sf:checkmark.seal" });
     if (r.started) chip.done(); else chip.fail();
     if (r.say) say(r.say);
-    emit({ type: "done", text: `지원하자 빠른 길 끝 (${Date.now() - t0}ms · ${r.started ? "전용 크롬 미리 채우기" : "멈춤"})` });
+    emit({ type: "done", text: L(`지원하자 빠른 길 끝 (${Date.now() - t0}ms · ${r.started ? "전용 크롬 미리 채우기" : "멈춤"})`, `Apply shortcut ended (${Date.now() - t0}ms · ${r.started ? "filling in Aide's Chrome" : "stopped"})`) });
     return { aside: `[Aide가 세션 밖에서 바로 처리한 일: '지원하자'는 코드가 전용 크롬 미리 채우기로 바로 넘겼어. Application Writer를 부르지 마] 사용자: "${text}" · 공고: ${name} · ${r.url || url}\nAide가 한 말: ${r.say ?? ""}`, main: false, ...(r.started ? { posting: { url, title: name } } : {}) };
   }
 

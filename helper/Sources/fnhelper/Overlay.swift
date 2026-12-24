@@ -10,9 +10,9 @@
 import AppKit
 import SwiftUI
 
-// 화면 글자 언어: VS_LOCALE이 en으로 시작하면 영어, 아니면 한국어 (기본)
+// 화면 글자 언어: VS_LOCALE이 en으로 시작하면 영어, 없으면 영어, 그 밖에는 한국어
 enum L {
-    static let en = (ProcessInfo.processInfo.environment["VS_LOCALE"] ?? "ko-KR").lowercased().hasPrefix("en")
+    static let en = (ProcessInfo.processInfo.environment["VS_LOCALE"] ?? "en-US").lowercased().hasPrefix("en")
     static func t(_ ko: String, _ en: String) -> String { L.en ? en : ko }
 }
 
@@ -51,7 +51,7 @@ struct RoleItem: Equatable, Identifiable {
     var shownRole: String { isSelf ? "PM" : roleName(role) }
     var shownPack: String { isSelf ? "Aide" : pack }
     /// 개요에 쓰는 이름: 생각 에이전트는 "고민"
-    var askName: String { role == "Aide" && (title.hasPrefix("고민") || title.hasPrefix("되물음")) ? L.t("고민", "Thinking") : shownRole }
+    var askName: String { role == "Aide" && ["고민", "되물음", "Thinking", "Follow-up"].contains { title.hasPrefix($0) } ? L.t("고민", "Thinking") : shownRole }
     /// 답한 뒤 상자에 남는 한 줄
     var answeredLine: String {
         if answer.isEmpty { return "" }

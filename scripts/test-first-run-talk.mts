@@ -225,9 +225,9 @@ gitIn(shop, "remote", "add", "gh", "https://github.com/someone/shop.git");
 ok("gate: the question names where it goes (github.com)", T.parseOutward("git push gh main", shop)?.where === "github.com");
 gitIn(shop, "remote", "remove", "gh");
 for (const [from, want] of [
-  ["I fixed the typo and saved it as commit 8832a84 on main. Should I push it to origin?", "I fixed the typo and saved it on the main version. Should I send it to the shared copy?"],
+  ["I fixed the typo and saved it as commit 8832a84 on main. Should I push it to origin?", "I fixed the typo and saved it. Should I send it to the shared copy?"],
   ["The permission hook blocked git push origin main, so nothing was sent.", "The safety check blocked sending the saved changes, so nothing was sent."],
-  ["I committed the change (8832a84) to the main branch of the repo.", "I saved the change to the main version of the project."],
+  ["I committed the change (8832a84) to the main branch of the repo.", "I saved the change to the project."],
   ["The main page now shows the opening hours.", "The main page now shows the opening hours."],
 ]) ok(`plain words: ${JSON.stringify(from)}`, T.plainWords(T.spoken(from)) === want, T.plainWords(T.spoken(from)));
 ok("spoken: words are kept, paths are said by their last name, settings advice is dropped", T.spoken("I updated the `header` in the `index` file at /Users/x/Aide Projects/shop/index.html. The sandbox blocked it, change your sandbox settings. Done.") === "I updated the header in the index file at index.html. Done.", T.spoken("I updated the `header` in the `index` file at /Users/x/Aide Projects/shop/index.html. The sandbox blocked it, change your sandbox settings. Done."));

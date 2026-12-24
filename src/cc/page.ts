@@ -104,6 +104,11 @@ const isChrome = (front: string) => /chrome/i.test(front);
 /** The app the user is looking at, when it is not Chrome (Chrome is read as a tab). */
 export const seenApp = (p: Page | null | undefined): AppLook | null => (p?.app && !(p.app as any).skipped && p.app.app ? p.app : null);
 
+/** The app or page in front, for a request that names no project (src/user-projects.ts choose). Nothing after 3 seconds. */
+export const frontNow = (): Promise<{ app?: string; window?: string; url?: string } | null> => Promise.race([
+  readPage(200).then((p) => { const a = seenApp(p); return { app: a?.app ?? p.front, window: a?.window, url: a ? undefined : p.url }; }).catch(() => null),
+  new Promise<null>((r) => setTimeout(() => r(null), 3000).unref?.())]);
+
 /** What the main is told about the screen. `same` = the same page as the last turn: only a short line, so the session does not
  *  carry the same 12k characters again on every turn. `max`: how much text (the look tool gives more). */
 export function pageBlock(p: Page, same: boolean, max = PAGE_MAX): string {

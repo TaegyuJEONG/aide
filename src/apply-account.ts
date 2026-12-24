@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { POINTER_INSTALL, activate, evaluate, openTabSafe, trustedClick, trustedType, type Target } from "./cdp.js";
+import { L } from "./lang.mjs";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const HOME = process.env.AIDE_HOME ?? join(homedir(), ".aide");
@@ -49,7 +50,7 @@ export function applyPassword(): string {
   const have = keychainGet();
   if (have) return have;
   const pw = generate();
-  execFileSync("security", ["add-generic-password", "-s", KC_SERVICE, "-a", KC_ACCOUNT, "-l", "Aide 지원용 비밀번호", "-w", pw, "-U"], { stdio: "ignore" });
+  execFileSync("security", ["add-generic-password", "-s", KC_SERVICE, "-a", KC_ACCOUNT, "-l", L("Aide 지원용 비밀번호", "Aide job-application password"), "-w", pw, "-U"], { stdio: "ignore" });
   return pw;
 }
 
@@ -142,16 +143,16 @@ export async function signInOrCreate(t: Target, email: string, say: (ko: string,
 
   const signIn = async (): Promise<{ state: AuthState; error: string; text: string }> => {
     if ((await state(t)) === "create") { await click(t, TO_SIGNIN); await wait(1200); }
-    say("지원용 계정으로 로그인하는 중", "Signing in with the application account");
-    if (!(await typeInto(t, EMAIL, email)) || !(await typeInto(t, PASSWORD, pw))) return { state: "signin", error: "칸을 못 찾았어요", text: "" };
+    say(L("지원용 계정으로 로그인하는 중", "Signing in with the application account"), "Signing in with the application account");
+    if (!(await typeInto(t, EMAIL, email)) || !(await typeInto(t, PASSWORD, pw))) return { state: "signin", error: L("칸을 못 찾았어요", "Could not find the field"), text: "" };
     await click(t, SIGNIN_BTN);
     return settle(t);
   };
   const create = async (): Promise<{ state: AuthState; error: string; text: string }> => {
     if ((await state(t)) === "signin") { await click(t, TO_CREATE); await wait(1200); }
-    if ((await state(t)) !== "create") return { state: "signin", error: "계정 만들기 화면을 못 찾았어요", text: "" };
-    say("지원용 계정 만드는 중", "Creating the application account");
-    if (!(await typeInto(t, EMAIL, email)) || !(await typeInto(t, PASSWORD, pw)) || !(await typeInto(t, PASSWORD2, pw))) return { state: "create", error: "칸을 못 찾았어요", text: "" };
+    if ((await state(t)) !== "create") return { state: "signin", error: L("계정 만들기 화면을 못 찾았어요", "Could not find the sign-up page"), text: "" };
+    say(L("지원용 계정 만드는 중", "Making the application account"), "Creating the application account");
+    if (!(await typeInto(t, EMAIL, email)) || !(await typeInto(t, PASSWORD, pw)) || !(await typeInto(t, PASSWORD2, pw))) return { state: "create", error: L("칸을 못 찾았어요", "Could not find the field"), text: "" };
     // 약관 동의 칸 (사용자 방침: 지원에 필요한 동의는 한다)
     await evaluate(t, `(async () => { ${POINTER_INSTALL} const c = document.querySelector('input[data-automation-id=createAccountCheckbox]') || [...document.querySelectorAll('input[type=checkbox]')].find((e) => e.offsetWidth || e.getClientRects().length); if (c && !c.checked) { await window.__aidePoint(c); c.click(); } return !!c; })()`).catch(() => {});
     await wait(300);
@@ -160,7 +161,7 @@ export async function signInOrCreate(t: Target, email: string, say: (ko: string,
   };
   /** 인증 메일: 링크면 뒤 탭에서 열고, 코드면 화면의 코드 칸에 넣는다. */
   const verify = async (): Promise<boolean> => {
-    say("Gmail에서 인증 메일 찾는 중", "Looking for the verification mail in Gmail");
+    say(L("Gmail에서 인증 메일 찾는 중", "Looking for the verification email in Gmail"), "Looking for the verification mail in Gmail");
     for (let k = 0; k < 4; k++) {
       await wait(k ? 15_000 : 8_000);   // 메일이 오기를 기다린다
       const v = verificationFromGmail(host);
@@ -181,7 +182,7 @@ export async function signInOrCreate(t: Target, email: string, say: (ko: string,
     }
     return false;
   };
-  const ASK = `전용 브라우저에서 직접 로그인한 뒤 "지원하자"라고 다시 말해 주세요.`;
+  const ASK = L(`전용 브라우저에서 직접 로그인한 뒤 "지원하자"라고 다시 말해 주세요.`, `Sign in yourself in Aide's browser, then say "let's apply" again.`);
 
   // 1. 만든 적이 있는 사이트면 로그인부터, 처음이면 계정 만들기부터
   let r = known ? await signIn() : (await state(t)) === "create" ? await create() : await signIn();
@@ -197,21 +198,21 @@ export async function signInOrCreate(t: Target, email: string, say: (ko: string,
   if (VERIFY_RX.test(r.text) && r.state !== "none" || (r.state === "none" && VERIFY_RX.test(r.text) && /sign in|log in/i.test(r.text))) {
     created = created || !known;
     saveAccount(host, { email, created: new Date().toISOString().slice(0, 10), verified: false });
-    if (!(await verify())) return { ok: false, created, text: `${host}에 지원용 계정(${email})을 만들었는데 인증 메일을 못 찾았어요. 메일의 인증 링크를 눌러 주신 뒤 "지원하자"라고 다시 말해 주세요.` };
+    if (!(await verify())) return { ok: false, created, text: L(`${host}에 지원용 계정(${email})을 만들었는데 인증 메일을 못 찾았어요. 메일의 인증 링크를 눌러 주신 뒤 "지원하자"라고 다시 말해 주세요.`, `I made an application account (${email}) on ${host} but found no verification email. Press the link in the email, then say "let's apply" again.`) };
     if ((await state(t)) !== "none") r = await signIn();
   }
 
   if (r.state === "none" && !r.error) {
     saveAccount(host, { email, created: known?.created ?? new Date().toISOString().slice(0, 10), verified: true });
-    return { ok: true, created, text: created ? `${host}에 지원용 계정(${email})을 만들고 로그인했어요.` : `${host}에 지원용 계정으로 로그인했어요.` };
+    return { ok: true, created, text: created ? L(`${host}에 지원용 계정(${email})을 만들고 로그인했어요.`, `I made an application account (${email}) on ${host} and signed in.`) : L(`${host}에 지원용 계정으로 로그인했어요.`, `I signed in to ${host} with the application account.`) };
   }
-  return { ok: false, created, text: `${host} 로그인이 안 됐어요${r.error ? ` (${r.error.slice(0, 120)})` : ""}. ${ASK}` };
+  return { ok: false, created, text: `${L(`${host} 로그인이 안 됐어요`, `Sign-in to ${host} failed`)}${r.error ? ` (${r.error.slice(0, 120)})` : ""}. ${ASK}` };
 }
 
 /** 보통 사이트의 로그인 화면: 사용자에게 맡긴다. */
 export function askLogin(url: string): string {
   let host = url; try { host = new URL(url).host; } catch {}
-  return `${host}은 로그인이 필요해요. 전용 브라우저에 띄워 둔 화면에서 로그인(또는 가입)한 뒤 "지원하자"라고 다시 말해 주세요. 비밀번호는 제가 묻거나 넣지 않아요.`;
+  return L(`${host}은 로그인이 필요해요. 전용 브라우저에 띄워 둔 화면에서 로그인(또는 가입)한 뒤 "지원하자"라고 다시 말해 주세요. 비밀번호는 제가 묻거나 넣지 않아요.`, `${host} needs you to sign in. Sign in (or sign up) on the page open in Aide's browser, then say "let's apply" again. I never ask for or type your password.`);
 }
 
 /** 기록 파일이 있는지 (테스트용) */

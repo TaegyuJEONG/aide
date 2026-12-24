@@ -1,5 +1,6 @@
 // 자동화 Chrome 탭을 CDP로 직접 다룬다 (AI 없이, 정해진 DOM 동작: 버튼 누르기, 글 넣기, 표시하기).
 // Stagehand 연결과 따로 붙어도 된다 (한 탭에 CDP 손님 여럿 가능).
+import { L } from "./lang.mjs";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -52,7 +53,7 @@ function userChrome(): Promise<UserConn> {
 function ucCall(c: UserConn, method: string, params: any = {}, sessionId?: string, timeoutMs = 10_000): Promise<any> {
   return new Promise((res, rej) => {
     const id = c.next++;
-    const timer = setTimeout(() => { c.pending.delete(id); rej(new Error("CDP 시간 초과")); }, timeoutMs);
+    const timer = setTimeout(() => { c.pending.delete(id); rej(new Error(L("CDP 시간 초과", "Chrome took too long to answer"))); }, timeoutMs);
     c.pending.set(id, { res: (v) => (clearTimeout(timer), res(v)), rej: (e) => (clearTimeout(timer), rej(e)) });
     try { c.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }
     catch (e: any) { clearTimeout(timer); c.pending.delete(id); rej(new Error(String(e?.message ?? e))); }
@@ -123,7 +124,7 @@ export async function send(t: Target, calls: { method: string; params?: any }[],
     const ws = new WebSocket(t.webSocketDebuggerUrl);
     const out: any[] = [];
     let i = 0;
-    const timer = setTimeout(() => (ws.close(), rej(new Error("CDP 시간 초과"))), timeoutMs);
+    const timer = setTimeout(() => (ws.close(), rej(new Error(L("CDP 시간 초과", "Chrome took too long to answer")))), timeoutMs);
     const next = () => {
       if (i >= calls.length) return clearTimeout(timer), ws.close(), res(out);
       ws.send(JSON.stringify({ id: i + 1, ...calls[i] }));
@@ -137,14 +138,14 @@ export async function send(t: Target, calls: { method: string; params?: any }[],
       i++;
       next();
     };
-    ws.onerror = () => (clearTimeout(timer), rej(new Error("CDP 연결 실패")));
+    ws.onerror = () => (clearTimeout(timer), rej(new Error(L("CDP 연결 실패", "Could not connect to Chrome"))));
   });
 }
 
 /** 탭에서 식을 계산해 값을 돌려준다 (Promise면 기다린다). 페이지 오류는 throw. */
 export async function evaluate<T = any>(t: Target, expression: string): Promise<T> {
   const [r] = await send(t, [{ method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true } }]);
-  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split("\n")[0] ?? "페이지 오류");
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split("\n")[0] ?? L("페이지 오류", "page error"));
   return r.result?.value as T;
 }
 
@@ -313,7 +314,7 @@ export async function setFiles(t: Target, el: string, files: string[]): Promise<
   };
   return (t.user ? viaUser() : new Promise<boolean>((res, rej) => {
     const ws = new WebSocket(t.webSocketDebuggerUrl);
-    const timer = setTimeout(() => (ws.close(), rej(new Error("CDP 시간 초과"))), 15_000);
+    const timer = setTimeout(() => (ws.close(), rej(new Error(L("CDP 시간 초과", "Chrome took too long to answer")))), 15_000);
     const done = (v: boolean) => (clearTimeout(timer), ws.close(), res(v));
     ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: el } }));
     ws.onmessage = (m) => {
@@ -327,7 +328,7 @@ export async function setFiles(t: Target, el: string, files: string[]): Promise<
         done(true);
       }
     };
-    ws.onerror = () => (clearTimeout(timer), rej(new Error("CDP 연결 실패")));
+    ws.onerror = () => (clearTimeout(timer), rej(new Error(L("CDP 연결 실패", "Could not connect to Chrome"))));
   })).then(async (ok) => {
     // 파일을 넣었다고 페이지에 알린다 (프레임워크가 change를 기다린다)
     if (ok) await evaluate(t, `(() => { const e = ${el}; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`).catch(() => {});

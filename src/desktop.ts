@@ -1,4 +1,5 @@
 // 데스크톱 전체 조작: Aide --desktop 에 맡긴다 (손쉬운 사용 권한이 Aide에 있음).
+import { L } from "./lang.mjs";
 import { execFile, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
@@ -33,7 +34,7 @@ export function desktopAsync(cmd: Record<string, unknown>, timeoutMs = 8000): Pr
     execFile("open", ["-n", "-W", APP, "--stdout", log, "--stderr", log, "--args", "--desktop", JSON.stringify(cmd)], { timeout: timeoutMs }, () => {
       try {
         const line = readFileSync(log, "utf8").split("\n").find((l) => l.includes('"desktop"'));
-        if (!line) return rej(new Error("Aide가 답하지 않았어요"));
+        if (!line) return rej(new Error(L("Aide가 답하지 않았어요", "Aide.app did not answer")));
         const ev = JSON.parse(line.normalize("NFC"));
         if (ev.error === "accessibility_permission") return rej(new Error(NO_AX()));
         if (ev.error) return rej(new Error(ev.error));

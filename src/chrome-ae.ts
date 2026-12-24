@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { runJxaViaHelper } from "./stage.js";
 import { POINTER_INSTALL, POINTER_SETUP } from "./cdp.js";
+import { L } from "./lang.mjs";
 
 // argv[0]: JSON { mode: open|exec, wants: 주소 후보들(앞에서부터, 열린 탭과 맞는 첫 주소), file: 실행할 코드 파일 }
 // open은 고른 탭의 주소를 "ok\t주소"로 돌려준다. 맞는 탭이 없으면 새 탭을 열지 않고 맨 앞 창의 지금 탭을 쓴다:
@@ -71,7 +72,7 @@ export async function call(mode: "open" | "exec" | "new", url: string | string[]
     const pin = pe && ci > 0 ? (pe.slice(ci + 1).startsWith("@") ? { win: Number(pe.slice(0, ci)), prefix: pe.slice(ci + 2) } : { win: Number(pe.slice(0, ci)), tab: Number(pe.slice(ci + 1)) }) : undefined;
     return { out: await runJxaViaHelper(JXA, JSON.stringify({ mode, wants, fallback: wants[wants.length - 1] ?? "", file, pin })), err: "" };
   } catch (e: any) {
-    return { out: "", err: e?.message === "ACCESS" ? "Aide에 손쉬운 사용 권한이 필요해요" : String(e?.message ?? e) };
+    return { out: "", err: e?.message === "ACCESS" ? L("Aide에 손쉬운 사용 권한이 필요해요", "Aide needs the Accessibility permission") : String(e?.message ?? e) };
   } finally {
     if (mode === "exec") rmSync(file, { force: true });
   }
@@ -84,7 +85,7 @@ export type FillResult = { ok: true; result: any } | { ok: false; why: string };
  *  이후 실행은 그 탭에만 한다 (사용자가 도중에 다른 탭으로 가도). */
 export async function pickTab(urls: string[]): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
   const o = await call("open", urls);
-  if (!o.out.startsWith("ok\t")) return { ok: false, why: o.err ? `Chrome 탭을 잡지 못했어요 (${o.err.slice(-160)})` : "Chrome에 열린 탭이 없어요." };
+  if (!o.out.startsWith("ok\t")) return { ok: false, why: o.err ? `${L("Chrome 탭을 잡지 못했어요", "Could not get hold of the Chrome tab")} (${o.err.slice(-160)})` : L("Chrome에 열린 탭이 없어요.", "Chrome has no open tab.") };
   return { ok: true, url: o.out.slice(3) };
 }
 
@@ -102,7 +103,7 @@ export async function evalIn(url: string, expr: string): Promise<string> {
 export async function ready(url: string): Promise<string> {
   for (let i = 0; i < 40; i++) {
     const s = await call("exec", url, "document.readyState");
-    if (/Apple ?Events/i.test(s.err)) return "Chrome 메뉴 View > Developer > Allow JavaScript from Apple Events 를 켜야 해요.";
+    if (/Apple ?Events/i.test(s.err)) return L("Chrome 메뉴 View > Developer > Allow JavaScript from Apple Events 를 켜야 해요.", "Turn on Chrome's menu View > Developer > Allow JavaScript from Apple Events.");
     if (s.out === "complete") break;
     await sleep(500);
   }
@@ -232,7 +233,7 @@ export async function runAsync(url: string, body: string, resume?: string, key =
   let s = await call("exec", url, code);
   if (s.out === "blocked")
     s = await call("exec", url, `window.${slot} = null;\n${run}.then((r) => { window.${slot} = JSON.stringify(r === undefined ? null : r); }, (e) => { window.${slot} = JSON.stringify({ error: String((e && e.stack) || e) }); });\n"started"`);
-  if (s.out !== "started") return { ok: false, why: `스크립트를 시작하지 못했어요 (${(s.err || s.out).slice(-200)})` };
+  if (s.out !== "started") return { ok: false, why: `${L("스크립트를 시작하지 못했어요", "The script did not start")} (${(s.err || s.out).slice(-200)})` };
   // 결과는 바로 오지 않는다: 남긴 것을 다시 읽는다. 한 번 읽기에 실패한 것(Apple Events가 잠깐 막힘)은 탭을 잃은 것이 아니다: 세 번 이어서 실패해야 잃은 것
   let misses = 0;
   for (let i = 0; i < maxMs / 500; i++) {
@@ -241,13 +242,13 @@ export async function runAsync(url: string, body: string, resume?: string, key =
     if (r.out) {
       try {
         const j = JSON.parse(r.out);
-        return j && j.error ? { ok: false, why: `스크립트 오류: ${String(j.error).slice(0, 300)}` } : { ok: true, result: j };
-      } catch { return { ok: false, why: `결과를 읽지 못했어요: ${r.out.slice(0, 200)}` }; }
+        return j && j.error ? { ok: false, why: `${L("스크립트 오류", "Script error")}: ${String(j.error).slice(0, 300)}` } : { ok: true, result: j };
+      } catch { return { ok: false, why: `${L("결과를 읽지 못했어요", "Could not read the result")}: ${r.out.slice(0, 200)}` }; }
     }
-    if (r.out === "" && r.err) { if (++misses >= 3) return { ok: false, why: `탭을 잃었어요 (${r.err.slice(-160)})` }; }
+    if (r.out === "" && r.err) { if (++misses >= 3) return { ok: false, why: `${L("탭을 잃었어요", "Lost the tab")} (${r.err.slice(-160)})` }; }
     else misses = 0;
   }
-  return { ok: false, why: "시간 안에 끝나지 않았어요." };
+  return { ok: false, why: L("시간 안에 끝나지 않았어요.", "It did not finish in time.") };
 }
 
 /** tab_run: 앞단 모델이 그 자리에서 쓴 코드를 사용자 탭에서 돌릴 때 앞에 붙는 도우미와 안전장치.

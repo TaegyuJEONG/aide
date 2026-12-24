@@ -3,6 +3,7 @@
 import { mine, shipped } from "./my-config.js";
 import { readFile } from "node:fs/promises";
 import { step } from "./action-cache.js";
+import { L } from "./lang.mjs";
 
 type B = { browser: any; stagehand: any; page: any };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -26,16 +27,16 @@ export async function today(b: B): Promise<string> {
   try {
     res = await fetch(`${CC_URL}/api/overview`);
   } catch {
-    throw new Error("command-center가 꺼져 있어요. 실행: cd <your command-center folder> && python3 -m cc.server --port 8800");
+    throw new Error(L("command-center가 꺼져 있어요. 실행: cd <your command-center folder> && python3 -m cc.server --port 8800", "Command Center is off. Run: cd <your command-center folder> && python3 -m cc.server --port 8800"));
   }
   const { tasks } = (await res.json()) as { tasks: Task[] };
   const top = tasks.filter((t) => t.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
   await focusTab(b, CC_URL, (u) => u.startsWith(CC_URL));
-  if (!top.length) return "지금 급한 할 일은 없어요.";
+  if (!top.length) return L("지금 급한 할 일은 없어요.", "Nothing is urgent right now.");
   const [first, ...rest] = top;
-  let s = `${first.title}부터 하는 게 좋아요 (${first.priority}, ${first.area}${first.due ? `, 마감 ${first.due}` : ""}).`;
-  if (first.next) s += ` 다음 행동: ${first.next}.`;
-  if (rest.length) s += ` 그다음은 ${rest.map((t) => t.title).join(", ")} 순서예요.`;
+  let s = `${L(`${first.title}부터 하는 게 좋아요`, `Start with ${first.title}`)} (${first.priority}, ${first.area}${first.due ? `, ${L("마감", "due")} ${first.due}` : ""}).`;
+  if (first.next) s += ` ${L("다음 행동", "Next step")}: ${first.next}.`;
+  if (rest.length) s += L(` 그다음은 ${rest.map((t) => t.title).join(", ")} 순서예요.`, ` Then: ${rest.map((t) => t.title).join(", ")}.`);
   return s;
 }
 
@@ -57,9 +58,9 @@ export async function findProperty(query: string): Promise<Prop | undefined> {
 }
 
 export async function ga(b: B, query = ""): Promise<string> {
-  if (!query.trim()) throw new Error("어느 GA 속성을 열지 이름을 말해 주세요 (~/.aide/config/ga-properties.json).");
+  if (!query.trim()) throw new Error(L("어느 GA 속성을 열지 이름을 말해 주세요 (~/.aide/config/ga-properties.json).", "Tell me the name of the GA property to open (~/.aide/config/ga-properties.json)."));
   const prop = await findProperty(query);
-  if (!prop) throw new Error(`"${query}"에 맞는 GA 속성을 찾지 못했어요. ~/.aide/config/ga-properties.json을 확인하세요.`);
+  if (!prop) throw new Error(L(`"${query}"에 맞는 GA 속성을 찾지 못했어요. ~/.aide/config/ga-properties.json을 확인하세요.`, `No GA property matches "${query}". Check ~/.aide/config/ga-properties.json.`));
   const url = `https://analytics.google.com/analytics/web/#/a${prop.account}p${prop.property}/reports/intelligenthome`;
   const ctx = b.browser.context;
   const tab = await ctx.newPage(url);
@@ -67,10 +68,10 @@ export async function ga(b: B, query = ""): Promise<string> {
   for (let i = 0; i < 15; i++) {
     await sleep(1000);
     const href = String(await tab.evaluate("location.href"));
-    if (href.includes("accounts.google.com")) throw new Error("Google 로그인이 풀렸어요. 자동화 Chrome에서 다시 로그인하세요.");
-    if (href.includes(`p${prop.property}`)) return `GA를 열었어요: ${prop.name} (속성 ${prop.property})`;
+    if (href.includes("accounts.google.com")) throw new Error(L("Google 로그인이 풀렸어요. 자동화 Chrome에서 다시 로그인하세요.", "Google is signed out. Sign in again in the automation Chrome."));
+    if (href.includes(`p${prop.property}`)) return L(`GA를 열었어요: ${prop.name} (속성 ${prop.property})`, `GA is open: ${prop.name} (property ${prop.property})`);
   }
-  throw new Error(`GA 화면 도착을 확인하지 못했어요: ${url}`);
+  throw new Error(`${L("GA 화면 도착을 확인하지 못했어요", "Could not confirm the GA screen opened")}: ${url}`);
 }
 
 // ---------- S1: 유튜브 재생 ----------
@@ -93,6 +94,6 @@ export async function youtube(b: B, query = "music playlist"): Promise<string> {
     await sleep(1000);
     playing = await page.evaluate("(() => { const v = document.querySelector('video'); return !!v && !v.paused && v.currentTime > 0; })()");
   }
-  if (!playing) throw new Error(`재생을 확인하지 못했어요: ${await page.url()}`);
-  return `재생 중이에요 [${r.source}, 클릭 ${r.ms}ms]: ${await page.url()}`;
+  if (!playing) throw new Error(`${L("재생을 확인하지 못했어요", "Could not confirm playback")}: ${await page.url()}`);
+  return `${L("재생 중이에요", "Playing")} [${r.source}, ${L("클릭", "click")} ${r.ms}ms]: ${await page.url()}`;
 }

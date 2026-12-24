@@ -1,6 +1,7 @@
 #!/bin/bash
 # Removes Aide's background services, the Aide app it put in ~/Applications, and the talk-key mapping.
 # Your journal and memory (~/.aide) and the folder you cloned stay; delete them yourself if you want them gone.
+# Aide's signing certificate (install/sign-app.sh) stays too, so that a later install keeps the same macOS switches.
 #
 #   bash install/uninstall.sh
 set -euo pipefail
@@ -40,3 +41,7 @@ if [ -n "${ROOT:-}" ] && [ -d "$ROOT/src" ]; then pkill -f "$ROOT/" 2>/dev/null 
 rm -f "$ENV_FILE"
 
 echo "Aide is removed. Your journal and memory are still in ~/.aide, and the code is still in ${ROOT:-the folder you cloned}."
+if [ -d "$HOME/Library/Application Support/AideSigning" ]; then
+  echo "Aide's signing certificate is kept, so a later install keeps the same macOS switches."
+  echo "To remove it too, delete this folder: $HOME/Library/Application Support/AideSigning"
+fi

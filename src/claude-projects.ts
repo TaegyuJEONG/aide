@@ -43,14 +43,15 @@ export function isOff(path: string): boolean {
 /** Every folder Claude Code worked in on this Mac, most recently used first, read from ~/.claude/projects the way the
  *  welcome page does (command-center cc/firstrun.py `_found`): the real folder is the cwd a chat records. Aide's own home,
  *  throwaway folders and folders no longer on the Mac are left out. The switches file is written only once a switch is
- *  flipped, so a user who kept everything on has no file: this list is what "on" means then. */
-export function found(aideHome?: string): { slugs: string[]; cwd: string; name: string; last: number; latest: string }[] {
+ *  flipped, so a user who kept everything on has no file: this list is what "on" means then. skip: chat folders not opened. */
+export function found(aideHome?: string, skip = new Set<string>()): { slugs: string[]; cwd: string; name: string; last: number; latest: string }[] {
   const root = join(homedir(), ".claude", "projects");
   const by = new Map<string, { slugs: string[]; last: number; latest: string }>();
   let dirs: string[] = [];
   try { dirs = readdirSync(root); } catch { return []; }
   const own = [aideHome, join(homedir(), ".aide")].filter(Boolean).map((p) => resolve(p!));
   for (const d of dirs) {
+    if (skip.has(d)) continue; // switched off: its chats are not opened, not even to see which folder they are about
     let chats: { f: string; t: number }[] = [];
     try { chats = readdirSync(join(root, d)).filter((f) => f.endsWith(".jsonl")).map((f) => ({ f, t: statSync(join(root, d, f)).mtimeMs })); } catch { continue; }
     if (!chats.length) continue;
@@ -82,7 +83,7 @@ export function found(aideHome?: string): { slugs: string[]; cwd: string; name: 
 /** The folders Aide may work in, most recently used first: found on this Mac and not switched off. */
 export function onFolders(aideHome?: string) {
   const off = offSlugs();
-  return found(aideHome).filter((p) => !p.slugs.some((s) => off.has(s)) && !isOff(p.cwd));
+  return found(aideHome, off).filter((p) => !p.slugs.some((s) => off.has(s)) && !isOff(p.cwd));
 }
 
 // kept for callers that name a folder by its last part (the card and spoken lines say the folder's name)

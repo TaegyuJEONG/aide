@@ -10,6 +10,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { qaMissing } from "./verify.mjs";
 import { mainRoot } from "./branches.mjs";
+import { L } from "../lang.mjs";
 
 /** GitHub repos this script may push after the user's yes. Anything else the user pushes. */
 export const ALLOWED = String(process.env.AIDE_AUTOPUSH_REPOS ?? "").split(",").filter(Boolean);
@@ -118,21 +119,21 @@ function ghVisibility(slug) {
 export function defaultChecks(root, sha, slug, report = { ran: [] }) {
   const box = mkdtempSync(join(tmpdir(), "aide-push-")), tree = join(box, basename(root));
   const unrun = (why) => { report.unrun = true; return why; };
-  if (run(root, ["worktree", "add", "--quiet", "--detach", tree, sha]).status !== 0) return unrun("검사할 사본을 만들지 못했어");
+  if (run(root, ["worktree", "add", "--quiet", "--detach", tree, sha]).status !== 0) return unrun(L("검사할 사본을 만들지 못했어", "Could not make a copy to check"));
   try {
     const step = (label, cmd, args, env = {}) => {
       report.ran.push(label);
       const r = spawnSync(cmd, args, { cwd: tree, encoding: "utf8", timeout: 240_000, env: { ...process.env, ...env } });
       if (r.status === 0) return "";
       const last = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n")[0]?.slice(0, 160) ?? "";
-      return `${label} 실패: ${last || "끝나지 않았어"}`;
+      return L(`${label} 실패: ${last || "끝나지 않았어"}`, `${label} failed: ${last || "did not finish"}`);
     };
     if (slug.endsWith("/aide")) {
       if (existsSync(join(root, "node_modules"))) symlinkSync(join(root, "node_modules"), join(tree, "node_modules"));
-      return step("타입 검사", join(tree, "node_modules/.bin/tsc"), ["--noEmit"])
-        || step("스펙 일치 검사", join(tree, "node_modules/.bin/tsx"), ["scripts/spec.mts", "--check"], { SPEC_CC: resolve(root, "command-center") });
+      return step(L("타입 검사", "Type check"), join(tree, "node_modules/.bin/tsc"), ["--noEmit"])
+        || step(L("스펙 일치 검사", "Spec check"), join(tree, "node_modules/.bin/tsx"), ["scripts/spec.mts", "--check"], { SPEC_CC: resolve(root, "command-center") });
     }
-    return unrun("이 저장소의 검사가 정해져 있지 않아");
+    return unrun(L("이 저장소의 검사가 정해져 있지 않아", "No checks are set for this repository"));
   } finally {
     run(root, ["worktree", "remove", "--force", tree]);
     rmSync(box, { recursive: true, force: true });
@@ -175,7 +176,7 @@ const save = (list) => { mkdirSync(join(stopFile(), ".."), { recursive: true });
 export function takeStops(since) {
   const all = stops(), mine = all.filter((s) => s.at >= since);
   if (mine.length) save(all.filter((s) => s.at < since));
-  return [...new Set(mine.map((s) => `${s.repo} 저장소 올리기를 멈췄어요. ${s.why}.`))];
+  return [...new Set(mine.map((s) => L(`${s.repo} 저장소 올리기를 멈췄어요. ${s.why}.`, `I stopped the push of ${s.repo}. ${s.why}.`)))];
 }
 
 /** status: skip (not a repo for this, or nothing waiting), pushed, stopped (told to the user). */
@@ -192,19 +193,19 @@ export function pushApproved(root, { allow = ALLOWED, visibility = ghVisibility,
   try {
     // D89: every commit that needs QA has a QA pass (or the user's waiver) on record (verify.mjs)
     const noQa = qa(root);
-    if (noQa.length) return stop(`QA 통과 기록이 없는 commit이 ${noQa.length}개 있어요 (${noQa.slice(0, 3).map((c) => c.sha.slice(0, 7)).join(", ")})`);
+    if (noQa.length) return stop(`${L(`QA 통과 기록이 없는 commit이 ${noQa.length}개 있어요`, `Commits with no QA pass on record: ${noQa.length}`)} (${noQa.slice(0, 3).map((c) => c.sha.slice(0, 7)).join(", ")})`);
     const seen = visibility(slug);
-    if (seen !== "PRIVATE") return stop(seen ? "비공개 저장소가 아니에요" : "비공개 저장소인지 확인하지 못했어요");
+    if (seen !== "PRIVATE") return stop(seen ? L("비공개 저장소가 아니에요", "The repository is not private") : L("비공개 저장소인지 확인하지 못했어요", "Could not confirm the repository is private"));
     const hits = scanSecrets(root, `@{u}..${sha}`);
-    if (hits.length) return stop(`키처럼 보이는 글이 ${hits.length}곳 있어요 (${hits.slice(0, 3).map((h) => `${h.commit} ${h.file}`).join(", ")})`);
+    if (hits.length) return stop(`${L(`키처럼 보이는 글이 ${hits.length}곳 있어요`, `Text that looks like a key, places: ${hits.length}`)} (${hits.slice(0, 3).map((h) => `${h.commit} ${h.file}`).join(", ")})`);
     const quoted = scanQuotes(root, `@{u}..${sha}`);
-    if (quoted.length) return stop(`사용자 말을 그대로 인용한 줄이 ${quoted.length}곳 있어요 (${quoted.slice(0, 3).map((h) => `${h.commit} ${h.file}`).join(", ")})`);
+    if (quoted.length) return stop(`${L(`사용자 말을 그대로 인용한 줄이 ${quoted.length}곳 있어요`, `Lines that quote your own words: ${quoted.length}`)} (${quoted.slice(0, 3).map((h) => `${h.commit} ${h.file}`).join(", ")})`);
     const why = recorded(checks, root, sha, slug);
     if (why) return stop(why);
     const r = run(root, ["push", "--no-force", "--no-follow-tags", "origin", `${sha}:refs/heads/main`], 120_000);
     // another commit's push may have carried this one already
     if (r.status !== 0 && run(root, ["merge-base", "--is-ancestor", sha, "origin/main"]).status !== 0)
-      return stop(`올리기가 거절됐어요: ${(r.stderr ?? "").trim().split("\n").pop()?.slice(0, 160) || "시간이 지났어요"}`);
+      return stop(`${L("올리기가 거절됐어요", "The push was refused")}: ${(r.stderr ?? "").trim().split("\n").pop()?.slice(0, 160) || L("시간이 지났어요", "timed out")}`);
     return { status: "pushed", n };
   } catch (e) {
     return stop(String(e.message ?? e).slice(0, 160));

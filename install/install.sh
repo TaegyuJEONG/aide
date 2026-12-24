@@ -10,7 +10,8 @@
 #      "git pull" never clashes. Your journal, memory, history, screenshots and settings live in ~/.aide.
 #   3. Fetches its own Node and Python (uv) into .runtime/ in this folder, installs Aide's packages and the speech tools.
 #      The speech model download keeps going in the background.
-#   4. Builds the Aide app (the circle) and the voice player with Apple's tools, and puts the app in ~/Applications.
+#   4. Builds the Aide app (the circle) and the voice player with Apple's tools, signs the app with a certificate made on
+#      this Mac (install/sign-app.sh, so macOS keeps its switches on after updates), and puts the app in ~/Applications.
 #   5. Writes the three background services (Aide, Command Center, right Command as the talk key) into
 #      ~/Library/LaunchAgents, starts them, and opens Command Center at its welcome page.
 #
@@ -255,7 +256,16 @@ cp "$HB"/assets/gat/*.png "$HB/assets/gat/meta.json" "$APP/Contents/Resources/ga
 printf '%s' "$ROOT" > "$APP/Contents/Resources/project-root"
 # Aide.app starts Claude Code itself (so macOS asks permissions for Aide): it runs the one found here and no other
 printf '%s' "$CLAUDE" > "$APP/Contents/Resources/claude-path"
-codesign --force --sign - "$APP" 2>/dev/null || say_line "(note: the Aide app could not be signed; macOS may ask about it once)"
+# the same certificate every time, so macOS sees the same app and the Accessibility and Screen Recording switches stay on
+if SIGNED=$(bash "$ROOT/install/sign-app.sh" "$APP" 2>>"$DATA_HOME/logs/build.log"); then
+  if [ "$SIGNED" = "new" ]; then
+    say_line "Made a signing certificate for Aide on this Mac, so its switches stay on after updates."
+    say_line "If Aide is already in the Accessibility or Screen Recording list from before: select it, press the minus button, then turn it on again."
+  fi
+else
+  codesign --force --sign - "$APP" >>"$DATA_HOME/logs/build.log" 2>&1 || true
+  say_line "Could not sign Aide with its own certificate. Aide still installs, but you may need to turn its switches on again after updates."
+fi
 mkdir -p "$HOME/Applications"
 rm -rf "$AIDE_APP"
 ditto "$APP" "$AIDE_APP"

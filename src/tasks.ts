@@ -47,8 +47,11 @@ export type Task = {
   /** how the question its report ended on was answered (src/asks.ts): same = this role went on, handed = others took it
    *  (by), skipped = the user said no or later. The summary has the same as one line. */
   reply?: { question: string; answer: string; how: "same" | "handed" | "skipped"; by: string[]; at: string };
-  /** started by code outside the main (src/cc/qa-run.mjs, D104): not a cut for src/resume.ts, its own boot starts it again */
-  runner?: "qa";
+  /** started by code outside the main: "qa" (src/cc/qa-run.mjs, D104) and "project" (src/project-work.ts). Not a cut for
+   *  src/resume.ts: its own boot takes it up */
+  runner?: "qa" | "project";
+  /** the process of a "project" run: the next Aide ends it when this one went away under it */
+  pid?: number;
 };
 export type Cut = "restart" | "limit" | "crash";
 

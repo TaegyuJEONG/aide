@@ -28,6 +28,7 @@
 //  - skip (the main's tool, or the box's "넘기기"): out of the line unread. Work that code sees is over (the application
 //    was sent, cc/main.ts watchSent → "work_done", only for a Writer that asks nothing) leaves by itself (settled).
 //    Either way the report stays in the record (an "inbox_skip" event in the history; the role's own record keeps it).
+import { L } from "./lang.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { emit, live } from "./events.js";
@@ -154,13 +155,13 @@ export class Inbox {
         const found = this.find(q.which);
         if (found.length !== 1) return { no: `${found.length ? "여럿이 맞아" : "그런 보고는 대기에 없어"}. which에 번호를 줘. 대기: ${this.items.map((i, n) => `${n + 1}. ${i.who.join(", ")} '${i.title ?? i.text.slice(0, 40)}'`).join(" / ") || "없음"}` };
         const key = found[0].key!;
-        if (a === "skip" || a === "no") { this.remove(key, "main"); return "그 보고를 읽지 않고 대기에서 뺐어."; }
-        if (a === "yes" || a === "now" || a === "tell") { this.pickAs(key, this.modeOf(found[0], a)); return "고른 보고를 읽어."; }
-        this.snooze(); return "보고는 상자에 남겨 뒀어.";
+        if (a === "skip" || a === "no") { this.remove(key, "main"); return L("그 보고를 읽지 않고 대기에서 뺐어.", "That report was taken off the list, unread."); }
+        if (a === "yes" || a === "now" || a === "tell") { this.pickAs(key, this.modeOf(found[0], a)); return L("고른 보고를 읽어.", "Reading the report you picked."); }
+        this.snooze(); return L("보고는 상자에 남겨 뒀어.", "The report stays in the box.");
       }
-      if (a === "skip") return this.skip("main", heard) ? "보고를 읽지 않고 대기에서 뺐어." : false;
-      if (a === "yes" || a === "now" || a === "tell") { if (!this.items.length) return false; const i = this.items.find((x) => x.key === heard) ?? this.items[0]; this.release(heard, this.modeOf(i, a)); return "다음 보고를 읽어."; }
-      this.snooze(); return "보고는 상자에 남겨 뒀어.";
+      if (a === "skip") return this.skip("main", heard) ? L("보고를 읽지 않고 대기에서 뺐어.", "The report was taken off the list, unread.") : false;
+      if (a === "yes" || a === "now" || a === "tell") { if (!this.items.length) return false; const i = this.items.find((x) => x.key === heard) ?? this.items[0]; this.release(heard, this.modeOf(i, a)); return L("다음 보고를 읽어.", "Reading the next report."); }
+      this.snooze(); return L("보고는 상자에 남겨 뒀어.", "The report stays in the box.");
     });
     // a report's own question (D46): only the main can act on it, by what the user said
     floor.own("report", (a) => a === "yes" || a === "now"
@@ -235,7 +236,7 @@ export class Inbox {
     const out = this.items.filter((i) => i !== item && !!i.task && (i.task === item.task || i.task === item.follows));
     if (!out.length) return;
     this.take(out);
-    for (const i of out) this.record(i, "replaced", "더 새 보고로 바뀜");
+    for (const i of out) this.record(i, "replaced", L("더 새 보고로 바뀜", "replaced by a newer report"));
     item.replaces = out.length + (item.replaces ?? 0);
     // its question closes only when the same role said the newer report (it overturned its own proposal). Another role's
     // work started from it is not an answer to it: the question stays in its box (D85; 12-09 a Designer's mock-up closed the
@@ -306,7 +307,7 @@ export class Inbox {
     const out = this.items.filter((i) => (i.task || `unheard:${i.at}`) === id);
     if (!out.length) return 0;
     this.take(out);
-    for (const i of out) this.record(i, "skipped", "상자를 닫음");
+    for (const i of out) this.record(i, "skipped", L("상자를 닫음", "box closed"));
     this.show();
     return out.length;
   }
@@ -370,7 +371,7 @@ export class Inbox {
     const m = /^inbox:(now|show|tell|later|skip)(?::(.+))?$/.exec(id);
     if (!m) return false;
     const [, what, key] = m;
-    if (key) return what === "skip" ? !!this.remove(key, "넘기기 버튼") : what === "later" ? false : this.pick(key, what);
+    if (key) return what === "skip" ? !!this.remove(key, L("넘기기 버튼", "Skip button")) : what === "later" ? false : this.pick(key, what);
     const heard = this.heardKey();
     floor.answered("inbox"); // a press answers the inbox's question
     if (what === "now" || what === "show" || what === "tell") {
@@ -379,7 +380,7 @@ export class Inbox {
       this.release(i.key, this.modeOf(i, what)); return true;
     }
     if (what === "later") { this.snooze(); return true; }
-    return !!this.skip("넘기기 버튼", heard);
+    return !!this.skip(L("넘기기 버튼", "Skip button"), heard);
   }
 
   /** The user took this one from the list (its row's button: "now", "show", "tell"): it is said or shown now, and the
@@ -444,7 +445,7 @@ export class Inbox {
     }
     if (this.d.parentOf) {
       const { replaced } = chains(this.items, this.d.parentOf);
-      for (const [i, by] of replaced) { this.take([i]); this.record(i, "replaced", "같은 일 갈래의 더 새 보고"); by.replaces = (by.replaces ?? 0) + 1 + (i.replaces ?? 0); out++; }
+      for (const [i, by] of replaced) { this.take([i]); this.record(i, "replaced", L("같은 일 갈래의 더 새 보고", "a newer report of the same work")); by.replaces = (by.replaces ?? 0) + 1 + (i.replaces ?? 0); out++; }
     }
     if (out) this.d.log?.(`  (이미 처리됐거나 같은 갈래의 더 새 보고가 있어 대기에서 뺀 보고 ${out}개)`);
     this.show();

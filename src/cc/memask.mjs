@@ -14,6 +14,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { heardLines } from "./widegrant.mjs";
+import { isEn, L, needsEn } from "../lang.mjs";
 
 export const DIRECT_MS = 15 * 60_000, PENDING_MS = 30 * 60_000;
 export const dirOf = (o = {}) => o.dir ?? join(process.env.AIDE_HOME || join(homedir(), ".aide"), "work", "mem-ok");
@@ -99,12 +100,17 @@ export function check(drawer, text, o = {}) {
     if (again) { Object.assign(p, { state: "new", at: now }); keep(dir, list); }
     return { ok: false, text: WAIT };
   }
+  // the user hears the line itself before saying yes: in English mode it has to be English (a failed translation would ask about nothing)
+  if (isEn() && needsEn(text)) return { ok: false, text: "Not saved and not asked yet: Aide is in English mode and the user has to hear this line. Write it in plain English and call remember again." };
   list.push({ id: `memory:${now.toString(36)}-${list.length}`, drawer: String(drawer || "나"), text: String(text ?? ""), at: now, state: "new" });
   keep(dir, list);
   return { ok: false, text: WAIT };
 }
 
-export const question = (p) => `기억해 둘 내용이에요: "${p.text}" 이걸 ${p.drawer} 서랍에 기억해 둘까요?`;
+/** "나" (the user's own drawer) and a project's, as the user hears them */
+const drawerEn = (d) => (/^(나|me)$/i.test(String(d).trim()) ? "your personal notes" : `the ${String(d).replace(/ · /g, " ")} project notes`);
+export const question = (p) => L(`기억해 둘 내용이에요: "${p.text}" 이걸 ${p.drawer} 서랍에 기억해 둘까요?`,
+  `Here is something worth remembering: "${p.text}" Should I save it to ${drawerEn(p.drawer)}?`);
 
 /** Nobody is talking: ask the oldest line not asked yet, if no other question is out. floor: src/floor.ts, say: the voice. */
 export function pump(floor, say, o = {}) {
@@ -130,7 +136,7 @@ export function pump(floor, say, o = {}) {
 export function answer(floor, a, q, how, { save, dropped, ...o }) {
   const dir = dirOf(o), now = o.now ?? Date.now();
   const list = live(dir, now), p = list.find((x) => x.id === q.id);
-  if (a === "later") return "물음은 두었어. 다시 묻지 않아.";
+  if (a === "later") return L("물음은 두었어. 다시 묻지 않아.", "The question is left. It is not asked again.");
   if (a === "yes" || a === "now") {
     if (how === "main") {
       const l = floor.lastReply();
@@ -138,9 +144,9 @@ export function answer(floor, a, q, how, { save, dropped, ...o }) {
     }
     keep(dir, list.filter((x) => x !== p));
     save(q.data.drawer, q.data.text);
-    return how === "main" ? "코드가 저장하고 결과를 말해. 덧붙이지 마." : "기억하기";
+    return how === "main" ? "코드가 저장하고 결과를 말해. 덧붙이지 마." : L("기억하기", "Remember");
   }
   if (p) { p.state = "no"; keep(dir, list); }
   dropped?.();
-  return "기억 안 함";
+  return L("기억 안 함", "Not remembered");
 }

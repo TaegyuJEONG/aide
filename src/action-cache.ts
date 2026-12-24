@@ -1,6 +1,7 @@
 // 코드 우선, 실패하면 화면 기반으로 폴백하는 실행기.
 // 1) 캐시에 저장된 Action(셀렉터)이 있으면 AI 없이 바로 실행한다.
 // 2) 없거나 실패하면 observe()로 화면을 분석해 Action을 새로 찾고, 실행한 뒤 캐시를 갱신한다.
+import { L } from "./lang.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
@@ -41,7 +42,7 @@ export async function step(
   if (cached) {
     try {
       await stagehand.act(cached.action);
-      if (!(await verify())) throw new Error("실행은 됐지만 기대한 결과가 아니에요");
+      if (!(await verify())) throw new Error(L("실행은 됐지만 기대한 결과가 아니에요", "It ran, but not with the expected result"));
       cache[key] = { ...cached, hits: cached.hits + 1 };
       await writeCache(cache);
       return { source: "cache", action: cached.action, ms: Date.now() - t0 };
@@ -52,9 +53,9 @@ export async function step(
 
   const { data } = await stagehand.observe(instruction);
   const action: Action | undefined = data?.[0];
-  if (!action) throw new Error(`화면에서 찾지 못했어요: ${instruction}`);
+  if (!action) throw new Error(L(`화면에서 찾지 못했어요: ${instruction}`, `Could not find it on the screen: ${instruction}`));
   await stagehand.act(action);
-  if (!(await verify())) throw new Error(`화면 기반으로 실행했지만 결과 확인에 실패했어요: ${action.description}`);
+  if (!(await verify())) throw new Error(L(`화면 기반으로 실행했지만 결과 확인에 실패했어요: ${action.description}`, `It ran from the screen, but the result could not be confirmed: ${action.description}`));
   cache[key] = { action, learnedAt: new Date().toISOString(), hits: 0 };
   await writeCache(cache);
   return { source: cached ? "relearned" : "learned", action, ms: Date.now() - t0 };

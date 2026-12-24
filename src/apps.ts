@@ -1,4 +1,5 @@
 // 맥 앱 찾기와 열기. 이름은 대소문자 구분 없이 일부만 맞아도 찾고, 한국어 이름도 받는다.
+import { L } from "./lang.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { existsSync, readdirSync } from "node:fs";
@@ -71,7 +72,7 @@ export async function openApp(query: string): Promise<string> {
   const app = resolveApp(query);
   if (!app) {
     const near = installedApps().filter((a) => norm(a).includes(norm(query).slice(0, 3))).slice(0, 5);
-    throw new Error(`"${query}" 앱을 찾지 못했어요.${near.length ? ` 비슷한 앱: ${near.join(", ")}` : ""}`);
+    throw new Error(`${L(`"${query}" 앱을 찾지 못했어요.`, `Could not find the app "${query}".`)}${near.length ? ` 비슷한 앱: ${near.join(", ")}` : ""}`);
   }
   const wasRunning = running(app);
   execFileSync("open", ["-a", app]);

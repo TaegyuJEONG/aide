@@ -6,6 +6,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { settings } from "./settings.js";
+import { L } from "./lang.mjs";
 
 const PROFILE = resolve(process.cwd(), "browser-data");
 const HELPER = resolve(process.env.HOME ?? "", "Applications/Aide.app");
@@ -17,7 +18,7 @@ export function automationChromePid(): number {
   try {
     return Number(execFileSync("pgrep", ["-o", "-f", `user-data-dir=${PROFILE}`]).toString().trim());
   } catch {
-    throw new Error("자동화 Chrome이 꺼져 있어요.");
+    throw new Error(L("자동화 Chrome이 꺼져 있어요.", "The automation Chrome is off."));
   }
 }
 
@@ -37,7 +38,7 @@ export async function runJxaViaHelper(script: string, arg: string): Promise<stri
     const line = readFileSync(log, "utf8").split("\n").find((l) => l.includes('"osascript"')) ?? "{}";
     const ev = JSON.parse(line);
     if (ev.error === "accessibility_permission") throw new Error("ACCESS");
-    if (ev.error || ev.code !== 0) throw new Error(ev.err || ev.error || "실패");
+    if (ev.error || ev.code !== 0) throw new Error(ev.err || ev.error || L("실패", "failed"));
     return ev.out;
   } finally {
     rmSync(file, { force: true });
@@ -69,7 +70,7 @@ function run(argv) {
   const [pid, action, want] = JSON.parse(argv[0]);
   const se = Application("System Events");
   const ps = se.processes.whose({ unixId: pid });
-  if (ps.length === 0) throw new Error("자동화 Chrome이 실행 중이 아님");
+  if (ps.length === 0) throw new Error(L("자동화 Chrome이 실행 중이 아님", "The automation Chrome is not running"));
   const p = ps[0];
   if (action === "hide") { p.visible = false; return JSON.stringify({ hidden: true }); }
   if (action === "state") {

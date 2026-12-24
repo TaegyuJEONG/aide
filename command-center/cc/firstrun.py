@@ -3,10 +3,10 @@
 Everything is kept in the Aide home (~/.aide or AIDE_HOME), so it shows only once:
 
   me/first-run.json       {"started_at", "step", "view", "path", "done_at", "restart_asked_at", "back_at", "key_held"}:
-                          where the welcome is. step is one of STEPS (13 steps, then "done"; firstrun-steps.json holds
+                          where the welcome is. step is one of STEPS (four steps, then "done"; firstrun-steps.json holds
                           Aide's line for each). The installer may write {"step": "voice"} to start it; a home with no
                           journal, no project and no first-run file is treated as a first run too. Old ids (welcome,
-                          projects, ask) are moved to the step that took their place.
+                          projects, ask, and the steps cut from the 13) are moved to the step that took their place.
   me/claude-projects.json {"projects": [{"slug", "slugs", "cwd", "name", "on"}]}: the user's switch per Claude Code
                           folder. A folder that is not listed is on (spec 8.5: every folder Claude Code worked in is on
                           by default). Off means Aide never reads it and never links memory to it (aide
@@ -26,10 +26,11 @@ from pathlib import Path
 
 from aide import aidepaths as ap
 
-STEPS = ("voice", "see", "key", "fundraising", "answers", "apply", "fill", "coach", "dash", "roles", "review", "tour", "yours", "done")
-# the first run before the 13 steps: its ids still found in a home's first-run.json mean the step that took their place
+STEPS = ("voice", "see", "key", "yours", "done")
+# earlier first runs: their ids still found in a home's first-run.json mean the step that took their place
 EXAMPLES = ("fundraising", "demo-command-center")
-OLD_STEPS = {"welcome": "voice", "projects": "voice", "ask": "key"}
+OLD_STEPS = {"welcome": "voice", "projects": "voice", "ask": "key",
+             **{s: "yours" for s in ("fundraising", "answers", "apply", "fill", "coach", "dash", "roles", "review", "tour")}}
 STEP_FILE = Path(__file__).with_name("firstrun-steps.json")
 # Folders macOS guards with its own "access your … folder" dialog (spec 8.5): named before Aide reads them
 GUARDED = ("Documents", "Desktop", "Downloads", "Library/Mobile Documents")
@@ -54,7 +55,7 @@ def voice_file(h: Path) -> Path: return h / "voice-status.json"
 
 
 def step_table() -> list:
-    """The 13 steps with Aide's lines (cc/firstrun-steps.json): the one place the words live."""
+    """The four steps with Aide's lines (cc/firstrun-steps.json): the one place the words live."""
     d = _read(STEP_FILE, {})
     return d.get("steps") or [] if isinstance(d, dict) else []
 

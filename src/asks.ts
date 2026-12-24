@@ -4,7 +4,7 @@ import { QUESTION } from "./short-reply.js";
 import { isOpen, questionSentence } from "./ask-buttons.js";
 import { eitherOr } from "./ask-choices.js";
 import { isChoice } from "./choice.mjs";
-import { APPLY_LABEL, choiceQuestion, isShowLine, isViewLabel, SHOW_LABEL, TELL_LABEL, withoutViewQuestion } from "./show.js";
+import { applyLabel, choiceQuestion, isShowLine, isViewLabel, showLabel, tellLabel, withoutViewQuestion } from "./show.js";
 
 export type Ask = {
   question: string;
@@ -21,6 +21,7 @@ export type Ask = {
   choice?: { pending: boolean; tell: string; then?: Ask };
 };
 
+const en = () => String(process.env.VS_LOCALE ?? "ko").toLowerCase().startsWith("en");
 const ASKING = /[?？]|까요|해\s?주세요|눌러\s?주세요/;
 const plain = (t: string) => String(t ?? "").replace(/\*\*|__|`/g, "").replace(/^\s*[-*]\s+/gm, "").replace(/\s+/g, " ").trim();
 // A line break ends a sentence too: a list without periods before the question was read as one sentence with it, the
@@ -67,25 +68,25 @@ export function parseAsk(report: string): Ask | null {
   const given = lines.map((l) => CONTEXT_LINE.exec(l)?.[1]).filter((x): x is string => !!x).slice(0, 2).map(plain);
   const choice = lines.map((l) => ANSWER_LINE.exec(l)).filter((m): m is RegExpExecArray => !!m).pop();
   // a role continued from before this rule still writes "§버튼 둘러보기": the same question. "§버튼 실측" is gone.
-  const tour = lines.some((l) => /^(둘러보기|보여\s*줘|다음)$/.test(BUTTON_LINE.exec(l)?.[1] ?? ""));
+  const tour = lines.some((l) => /^(둘러보기|보여\s*줘|다음|tour|show me|next)$/i.test(BUTTON_LINE.exec(l)?.[1] ?? ""));
   const asked = questionIn(head);
   const asks = !!asked;
   if (!asks && !choice && !tour) return null;
-  const question = asks ? asked : tour ? "둘러볼까요?" : "이대로 할까요?";
+  const question = asks ? asked : tour ? (en() ? "Want a tour?" : "둘러볼까요?") : (en() ? "Go ahead like this?" : "이대로 할까요?");
   const before = sentences(head).filter((x) => x !== question && !ASKING.test(unquoted(x)));
   const context = given.length ? given.join("\n") : before.slice(0, 2).join(" ");
   // the buttons follow the question: two choices, yes / no, or (open question) only "나중에"
   const pair = eitherOr(question);
-  let yes = "", no = "나중에", either = false;
+  let yes = "", no = en() ? "Later" : "나중에", either = false;
   const given2 = choice ? [cut(plain(choice[1]), 14), cut(plain(choice[2]), 14)] : null;
   // "§답 … | 아니요" under an "A or B" question: the report's names are not the two choices, the question's are. Kept when
   // the second choice is itself a putting off ("나중에 할까요") and the report names it so.
   const yesNo = !!given2 && (/^(네|예|yes)$/i.test(given2[0]) || /^(아니(요|오)?|아뇨|no)$/i.test(given2[1])
     || (!!pair && /^(나중|취소|그만)/.test(given2[1]) && !/나중|이따|말까|그만|둘까|미룰|취소/.test(pair[1])));
-  if (given2 && !(yesNo && (pair || isChoice(question)))) { [yes, no] = given2; either = !!pair && !/^(아니|나중에|취소|그만|no\b)/i.test(no); }
-  else if (tour) yes = "둘러보기";
+  if (given2 && !(yesNo && (pair || isChoice(question)))) { [yes, no] = given2; either = !!pair && !/^(아니|나중에|취소|그만|no\b|later\b)/i.test(no); }
+  else if (tour) yes = showLabel();
   else if (pair) { [yes, no] = pair; either = true; }
-  else if (/[?？]\s*$|까요/.test(question) && !isOpen(question) && !isChoice(question)) { yes = "네"; no = "아니요"; }
+  else if (/[?？]\s*$|까요/.test(question) && !isOpen(question) && !isChoice(question)) { yes = en() ? "Yes" : "네"; no = en() ? "No" : "아니요"; }
   return { question, context, yes, no, ...(either ? { either } : {}) };
 }
 
@@ -98,8 +99,8 @@ export function viewAsk(report: string, prior: Ask | null, pending = false, read
   const given = String(report ?? "").split("\n").map((l) => CONTEXT_LINE.exec(l)?.[1]).filter((x): x is string => !!x).slice(0, 2).map(plain);
   const context = prior?.context || given.join("\n") || sentences(told).filter((x) => !ASKING.test(unquoted(x))).slice(0, 2).join(" ");
   // the role's offer to show it is this same question; anything else it asks waits behind it
-  const then = prior && !isViewLabel(prior.yes) && !/둘러\s?볼|둘러보기|보여\s?드릴/.test(prior.question) ? prior : undefined;
-  return { question: choiceQuestion(pending, ready), context, yes: pending ? APPLY_LABEL : SHOW_LABEL, no: TELL_LABEL,
+  const then = prior && !isViewLabel(prior.yes) && !/둘러\s?볼|둘러보기|보여\s?드릴|\btour\b|show it to you/i.test(prior.question) ? prior : undefined;
+  return { question: choiceQuestion(pending, ready), context, yes: pending ? applyLabel() : showLabel(), no: tellLabel(),
     choice: { pending, tell: told, ...(then ? { then } : {}) } };
 }
 

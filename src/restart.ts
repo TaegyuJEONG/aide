@@ -39,6 +39,7 @@ import { changing as changes, READ_ONLY } from "./cc/changing.mjs";
 import { progress as stepsOf } from "./cc/steps.mjs";
 // @ts-ignore: plain .mjs shared with the hooks
 import { stepEstimate } from "./cc/durations.mjs";
+import { L } from "./lang.mjs";
 
 export const DRAIN_MS = 60_000;
 /** quiet this long before going off: the box counts it down (D59; 1.5 s before, too short to count) */
@@ -85,7 +86,7 @@ export { READ_ONLY };
 export const STEP_CHEAP_MS = 60_000;
 
 /** in the stop guard's answer to a draining role's tool call (cc/stopguard.mjs decideDrain): the drain reached that role */
-export const DRAIN_SEEN = "에이드가 곧 다시 켜져요";
+export const DRAIN_SEEN = L("에이드가 곧 다시 켜져요", "Aide is about to restart");
 /** the first words the stop guard tells a drained role to end on */
 export const DRAIN_HEAD = /^\s*다시 켜기 전에 여기까지/;
 /** A role marked for the drain ended: is that a cut by the restart (picked up at the next start, its report not read)?
@@ -146,7 +147,7 @@ export function judge(s: RoleStep | null): "now" | "step" | "drain" {
 // result stays in its job folder, read by the role continued after it. Only a shell that could not be moved out (the main's own,
 // or one started by an older Aide) is a loss.
 export function preflight(n: Now): Unsafe[] {
-  return n.shells.filter((s) => !s.detached).map((s) => ({ who: s.owner ?? "Aide", what: short(s.what), why: "뒤에서 도는 명령이라 다시 켜면 결과를 다시 못 받아요" }));
+  return n.shells.filter((s) => !s.detached).map((s) => ({ who: s.owner ?? "Aide", what: short(s.what), why: L("뒤에서 도는 명령이라 다시 켜면 결과를 다시 못 받아요", "a command running in the background; a restart would lose its result") }));
 }
 
 /** At the end of the drain: roles still in the middle of a change. */
@@ -155,7 +156,7 @@ export function stillChanging(n: Now): Unsafe[] {
   // a shell moved outside the role's session goes on without it: nothing is left half done
   for (const r of n.roles) for (const f of r.inflight) if (!f.detached && changing(f)) {
     const name = String(f.name).split("__").pop()!;
-    out.push({ who: r.who, what: short(name === "Bash" ? cmdOf(f) : name), why: "하던 변경이 아직 안 끝나서 끊으면 반쯤 바뀐 채로 남아요" });
+    out.push({ who: r.who, what: short(name === "Bash" ? cmdOf(f) : name), why: L("하던 변경이 아직 안 끝나서 끊으면 반쯤 바뀐 채로 남아요", "a change is not finished; stopping now would leave it half done") });
   }
   return out;
 }
@@ -164,6 +165,10 @@ export function stillChanging(n: Now): Unsafe[] {
 export function unsafeSentence(u: Unsafe[], stage: "before" | "drain"): string {
   const who = [...new Set(u.map((x) => x.who))].join(", ");
   const head = u.length === 1 ? `${who}의 '${u[0].what}'` : `${who}의 일 ${u.length}개`;
+  const en = u.length === 1 ? `${who}'s "${u[0].what}"` : `${u.length} pieces of work by ${who}`;
+  if (L("ko", "en") === "en") return stage === "before"
+    ? `${en} ${u.length === 1 ? "is" : "are"} running in the background, so restarting now would lose the result. I have not turned off yet. Restart now anyway?`
+    : `${en} ${u.length === 1 ? "is" : "are"} still changing something, so stopping now would leave it half done. I did not restart, and the roles go on. Restart now anyway?`;
   return stage === "before"
     ? `${head}가 뒤에서 돌고 있어서, 지금 다시 켜면 그 결과를 이어 받지 못해요. 아직 안 껐어요. 그래도 지금 다시 켤까요?`
     : `${head}가 아직 무언가를 바꾸는 중이라 끊으면 반쯤 바뀐 채로 남아요. 그래서 다시 켜지 않았고, 역할들은 그대로 이어 해요. 그래도 지금 다시 켤까요?`;
@@ -231,7 +236,7 @@ export class Restarter {
   cancel(): boolean {
     if (!this.step || this.step === "save" || this.step === "off" || this.cancelled) return false;
     this.cancelled = true;
-    if (this.step === "build") { this.progress?.clear(); this.d.pause(false); this.d.say("다시 켜기를 멈췄어요."); }
+    if (this.step === "build") { this.progress?.clear(); this.d.pause(false); this.d.say(L("다시 켜기를 멈췄어요.", "I stopped the restart.")); }
     return true;
   }
 
@@ -244,7 +249,7 @@ export class Restarter {
    */
   press(o: { force?: boolean } = {}): Pressed {
     if (this.step) return { restarting: this.kind === "aide" };
-    const r = this.begin({ kind: "aide", force: o.force, why: "커맨드 센터의 다시 켜기 버튼" });
+    const r = this.begin({ kind: "aide", force: o.force, why: L("커맨드 센터의 다시 켜기 버튼", "The Restart button in Command Center") });
     return { restarting: r.started, ...(r.asked ? { asked: r.asked } : {}) };
   }
 
@@ -301,7 +306,7 @@ export class Restarter {
       this.progress?.step("build");
       const b = await this.d.build();
       if (this.cancelled) return this.callOff(false); // said when it was pressed
-      if (!b.ok) { this.d.say("상자 앱 빌드가 실패해서 다시 켜지 않았어요."); this.d.log(`  (빌드 실패: ${b.out.slice(-300)})`); return this.finish(false); }
+      if (!b.ok) { this.d.say(L("상자 앱 빌드가 실패해서 다시 켜지 않았어요.", "The box app did not build, so I did not restart.")); this.d.log(`  (빌드 실패: ${b.out.slice(-300)})`); return this.finish(false); }
     }
     if (kind === "box") {
       this.step = "quiet";
@@ -412,7 +417,7 @@ export class Restarter {
   private callOff(say = true) {
     try { rmSync(DRAIN_FILE(this.home()), { force: true }); } catch {}
     this.d.source()?.undrain();
-    if (say && this.cancelled) this.d.say("다시 켜기를 멈췄어요. 정리하던 역할은 이어서 해요.");
+    if (say && this.cancelled) this.d.say(L("다시 켜기를 멈췄어요. 정리하던 역할은 이어서 해요.", "I stopped the restart. The roles that were wrapping up go on."));
     this.finish(false);
   }
 

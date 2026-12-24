@@ -85,6 +85,13 @@ export function boardStopCommand(node = process.execPath): string {
   return `i=$(cat); case "$i" in *oder*) printf '%s' "$i" | exec "${node}" "${script}" --stop ;; esac; exit 0`;
 }
 
+/** the user's own projects (src/project-gate.mjs): the main and its helpers do not change them (a worker does, in its sandbox),
+ *  and a folder switched off is not read. A shell test first: node only when there is such a project or a switch. */
+export function ownProjectsCommand(node = process.execPath): string {
+  const script = new URL("../project-gate.mjs", import.meta.url).pathname;
+  return `h="\${AIDE_HOME:-$HOME/.aide}"; { [ -e "$h/work/project-guard.json" ] || [ -e "$h/me/claude-projects.json" ]; } && exec "${node}" "${script}" main; exit 0`;
+}
+
 export function writeStopGuard(root: string) {
   const dir = join(root, CORE_PLUGIN);
   mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
@@ -120,6 +127,8 @@ export function writeStopGuard(root: string) {
       { matcher: "Grep|Glob", hooks: [{ type: "command", command: wideReadCommand(), timeout: 10 }] },
       // a role's Edit / Write of the wide-search grant files or the history the user's yes is checked against (widegrant.mjs)
       { matcher: "Edit|Write|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: grantEditCommand(), timeout: 10 }] },
+      // the user's own projects: changed only by their workers, a switched-off one read by nobody (src/project-gate.mjs)
+      { matcher: "Agent|Task|Bash|Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit|mcp__aide__mac_script", hooks: [{ type: "command", command: ownProjectsCommand(), timeout: 10 }] },
       // a restart draining (src/restart.ts): every tool of a role. Only a file test while nothing drains (no node start per call).
       { matcher: "*", hooks: [{ type: "command", command: drainCommand(script), timeout: 10 }] },
     ],

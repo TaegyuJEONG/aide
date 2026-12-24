@@ -11,11 +11,12 @@ import { join } from "node:path";
 import { AIDE_HOME } from "./aide-memory.js";
 import * as P from "./aide-paths.js";
 import * as hand from "./v2/ab.js";
+import { L } from "./lang.mjs";
 
 export const TABS_FILE = (home = AIDE_HOME()) => join(home, "work", "restart", "tabs.json");
 /** 채운 칸이 이만큼 있는 탭은 지원서다 (검색창 하나 채운 페이지는 아니다) */
 export const FILLED_MIN = 3;
-export const LIMITS = "올린 파일, 로그인, 사이트 서버의 진행 단계는 다시 채워도 돌아오지 않아요";
+export const LIMITS = L("올린 파일, 로그인, 사이트 서버의 진행 단계는 다시 채워도 돌아오지 않아요", "uploaded files, sign-ins and the site's own progress do not come back when refilled");
 
 export type TabEntry = {
   hand: string; task?: string; url: string; title: string; where: string;
@@ -89,7 +90,7 @@ export function recoverTabs(d: Deps = {}): { kept: TabEntry[]; gone: Gone[]; lin
     const has = !!(e.record?.application || e.record?.runLog), web = /^https?:\/\//.test(e.url) && !/\/\/(localhost|127\.0\.0\.1)[:/]/.test(e.url);
     const canRefill = has && web;
     gone.push({ hand: e.hand, task: e.task, url: e.url, title: e.title, canRefill,
-      why: canRefill ? `채운 값 기록이 있어 칸 값은 다시 채울 수 있어요. ${LIMITS}` : web ? "채운 값 기록이 없어 처음부터 채워야 해요" : "열어 둔 주소를 알 수 없어요" });
+      why: canRefill ? `${L("채운 값 기록이 있어 칸 값은 다시 채울 수 있어요.", "The values are on record, so the fields can be filled again.")} ${LIMITS}` : web ? L("채운 값 기록이 없어 처음부터 채워야 해요", "No record of the values: it has to be filled from the start") : L("열어 둔 주소를 알 수 없어요", "The open address is not known") });
     lines.push(`  (다시 켜기 뒤: 지원서 탭 ${e.hand} 없음 · ${e.title.slice(0, 40)} · ${canRefill ? "기록으로 다시 채울 수 있음" : "기록 없음"})`);
   }
   try { writeFileSync(TABS_FILE(home), JSON.stringify({ ...saved, after: { at: new Date().toISOString(), kept: kept.map((k) => k.hand), gone } }, null, 1)); } catch {}

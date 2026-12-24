@@ -6,6 +6,7 @@
 //   { "profile": { "first_name", "last_name", "email", "phone", "country", "linkedin", "website" },
 //     "answers": { "<질문 글 소문자>": "<답>" } }   // 비자·이주처럼 회사마다 같은 답
 // 참고: career-ops modes/apply.md (제출 전 멈춤, 필수 칸 확인, react-select 주의)
+import { L } from "./lang.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import * as mem from "./aide-memory.js";
@@ -259,7 +260,7 @@ export async function fill(t: Target, job: Job, given: Record<string, string>, r
     if (!ready) await wait(250);
   }
   if (!ready) {
-    step.next = { field: "", label: "지원서", kind: "error", options: [], why: "지원서 칸이 안 보여요 (Apply 버튼을 먼저 누르거나 페이지가 다 열리길 기다려야 해요)" };
+    step.next = { field: "", label: L("지원서", "Application"), kind: "error", options: [], why: L("지원서 칸이 안 보여요 (Apply 버튼을 먼저 누르거나 페이지가 다 열리길 기다려야 해요)", "No application fields are showing (press Apply first, or wait for the page to finish loading)") };
     return step;
   }
   await activate(t).catch(() => {}); // 눈앞에서 채운다 (뒤에 있는 탭은 키 입력을 못 받는다)
