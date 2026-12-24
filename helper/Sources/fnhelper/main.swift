@@ -644,6 +644,7 @@ var types = [
 InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
     let isRelease = GetEventKind(event) == UInt32(kEventHotKeyReleased)
     DispatchQueue.main.async {
+        Perms.talkKey(held: !isRelease)
         if !isRelease { pressed() }
         else if fnDown { if Date().timeIntervalSince(downAt) < 0.3 { cancelled() } else { released() } }
     }

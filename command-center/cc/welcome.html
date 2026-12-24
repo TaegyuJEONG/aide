@@ -324,6 +324,8 @@ document.addEventListener("click", async e => {
   const a = t.closest("[data-ask]"); if (a) return askMac(a.dataset.ask).then(() => openPane(a.dataset.ask));
   const p = t.closest("[data-pane]"); if (p) return openPane(p.dataset.pane);
 });
+// an installed Mac turns right Command into F18 (install/install.sh)
+const TALK_KEYS = ["MetaRight", "F18"];
 // the right Command key held on this page lights Listening at once (the Mac side comes from Aide through the state file)
 const RESTART_URL = "/api/" + "aide/restart";
 const RESTART_WAIT_MS = 60000;
@@ -337,12 +339,12 @@ const paint = () => {
 };
 const setHeld = on => { S.held = on; paint(); };
 document.addEventListener("keydown", e => {
-  if (e.code === "MetaRight") { if (!e.repeat) S.heldAt = Date.now(); begin(); setHeld(true); return; }
+  if (TALK_KEYS.includes(e.code)) { if (!e.repeat) S.heldAt = Date.now(); begin(); setHeld(true); return; }
   S.heldAt = 0; // the key was used for a shortcut, not to talk
   if (e.code === "Space" && !S.opened && S.v && S.v.step === "voice") { e.preventDefault(); begin(); }
 });
 document.addEventListener("keyup", e => {
-  if (e.code !== "MetaRight") return;
+  if (!TALK_KEYS.includes(e.code)) return;
   const long = !!S.heldAt && Date.now() - S.heldAt >= 400;
   S.heldAt = 0; setHeld(false); if (long) usedKey();
 });
@@ -354,6 +356,11 @@ async function tick() {
     const v = await api();
     if (seq === S.seq) {
       S.v = v; draw();
+      // step 1: Aide's Mac app keeps the talk key to itself, so the page opens on the app's record of the press (a new
+      // key_at also catches a press that began and ended between two reads)
+      const at = v.key_at || "";
+      if (S.keyAt !== undefined && at !== S.keyAt || v.listening) begin();
+      S.keyAt = at;
       // Aide's own side of the key (it saw the press even if this page did not)
       if (S.step === "key") { if (v.listening) S.heard = true; else if (S.heard) usedKey(); }
     }

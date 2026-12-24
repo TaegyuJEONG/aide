@@ -47,6 +47,20 @@ enum Perms {
         return o["step"] as? String == "voice" && o["started_at"] != nil
     }
 
+    /// The first step's screen opens on the talk key, but this app holds that key, so the page may never see it: note the
+    /// press and the release in me/first-run-key.json, which the page reads. Only a press on the voice step is noted.
+    static var keyNoted = false
+    static func talkKey(held: Bool) {
+        if held {
+            guard let d = try? Data(contentsOf: me.appendingPathComponent("first-run.json")),
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], o["step"] as? String == "voice" else { return }
+        } else if !keyNoted { return }
+        keyNoted = held
+        if let data = try? JSONSerialization.data(withJSONObject: ["held": held, "at": iso.string(from: Date())]) {
+            try? data.write(to: me.appendingPathComponent("first-run-key.json"), options: .atomic)
+        }
+    }
+
     static func tick() {
         // Screen Recording reads true only after Aide restarts once ("Quit & Reopen"): that is how macOS works
         let now: [String: Any] = ["accessibility": AXIsProcessTrusted(), "screen": CGPreflightScreenCaptureAccess(),

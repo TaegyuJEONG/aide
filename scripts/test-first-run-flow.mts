@@ -176,6 +176,7 @@ const ring = await (await fetch(BASE + "/welcome-ring.js")).text();
 ok("the big ring's script is served, with no Korean", /ensoOrb/.test(ring) && !/[가-힣]/.test(ring));
 ok("no Next or Continue button: confirmed steps move on by themselves", !/>(Next|Continue)</.test(html));
 ok("the helper does not ask on a key press while step 1 is the one asking", /welcomeAsks\(\) \{ return false \}/.test(readFileSync(join(REPO, "helper/Sources/fnhelper/main.swift"), "utf8")));
+ok("the Mac app notes the talk key press for the page", /Perms\.talkKey\(held: !isRelease\)/.test(readFileSync(join(REPO, "helper/Sources/fnhelper/main.swift"), "utf8")));
 ok("the page holds nothing of the cut tour", !/iframe|fundraising|demo\/apply|Watch again/i.test(html));
 ok("python: no first-run test debris", spawnSync("python3", ["-c", "import ast,sys;ast.parse(open(sys.argv[1]).read())", join(REPO, "command-center/cc/firstrun.py")]).status === 0);
 
@@ -199,13 +200,13 @@ async function openPage() {
     window: Object.assign(win, { addEventListener: on }), addEventListener: on, innerWidth: 1440, innerHeight: 800, location, CSS: { escape: String }, console, Date, Math, JSON,
     document: { hidden: false, activeElement: null, addEventListener: on, getElementById: get, querySelector: () => null, documentElement: { style: { setProperty() {} } },
       body: { classList: { toggle: (c: string, v: boolean) => (v ? classes.add(c) : classes.delete(c)) } } },
-    fetch: (u: string, o?: object) => fetch(BASE + u, o), setTimeout, setInterval: (f: () => void, ms: number) => { const i = setInterval(f, ms); timers.push(i); return i; },
+    fetch: (u: string, o?: object) => fetch(BASE + u, o), setTimeout: (f: () => void, ms: number) => { const t = setTimeout(f, ms); timers.push(t); return t; }, setInterval: (f: () => void, ms: number) => { const i = setInterval(f, ms); timers.push(i); return i; },
   });
-  close = () => timers.forEach(clearInterval);
+  close = () => timers.forEach(clearTimeout); // (clears the intervals too: a closed page moves nothing on)
   const fire = (type: string, e: object) => (heard[type] ?? []).forEach((f) => f({ preventDefault() {}, ...e }));
   const page = {
     text: () => String(els.main?.innerHTML ?? ""), lit: () => classes.has("lit"), step: () => String(win.__firstrun?.v?.step ?? ""), ring: () => els.ring?.dataset.m, at: () => location.href,
-    key: (type: "keydown" | "keyup") => fire(type, { code: "MetaRight" }),
+    key: (type: "keydown" | "keyup", code = "MetaRight") => fire(type, { code }),
     hold: async (ms = 700) => { page.key("keydown"); await sleep(ms); page.key("keyup"); },
     click: (attr: string, data: object = {}) => fire("click", { target: { closest: (s: string) => (s === `[${attr}]` ? { dataset: data, disabled: false } : null) } }),
   };
@@ -213,6 +214,27 @@ async function openPage() {
   return page;
 }
 const wait = (f: () => boolean) => until(f, 9000);
+
+// an installed Mac: right Command arrives as F18, or only as the Mac app's own record of the press (helper Perms.talkKey)
+const keyFile = join(AIDE, "me", "first-run-key.json");
+const record = (held: boolean) => writeFileSync(keyFile, JSON.stringify({ held, at: new Date().toISOString() }));
+for (const [name, mic] of [["not asked", {}], ["allowed", { microphone: "authorized", speech: "authorized" }]] as const) {
+  const fresh = async () => { rmSync(keyFile, { force: true }); const q = await openPage(); allow(mic); await sleep(900); return q; };
+  let q = await fresh();
+  ok(`page, microphone ${name}: black with no press`, !q.lit());
+  q.key("keydown", "F18"); await sleep(400);
+  ok(`page, microphone ${name}: holding F18 turns the screen white`, q.lit());
+  q.key("keyup", "F18");
+  q = await fresh();
+  record(true);
+  ok(`page, microphone ${name}: the Mac app's record of a hold turns it white`, await wait(() => q.lit()));
+  if (name === "not asked") ok("page: with the app's record too, the reason shows before the Mac is asked", !existsSync(askFile) && /The microphone, so I can hear you/.test(q.text()), q.text());
+  record(false);
+  q = await fresh();
+  record(true); record(false);
+  ok(`page, microphone ${name}: a press that already ended turns it white too`, await wait(() => q.lit()));
+}
+rmSync(keyFile, { force: true });
 
 let p = await openPage();
 ok("page: step 1 opens black, with the keyboard and the hint", !p.lit() && /class="open"/.test(p.text()) && /Hold the right Command key/.test(p.text()) && /id="rcmd"/.test(p.text()), p.text().slice(0, 200));

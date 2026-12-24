@@ -295,6 +295,7 @@ def view(h: Path) -> dict:
         "active": s["step"] != "done", "step": s["step"], "path": s.get("path"), "view": s.get("view") or "", "say": s.get("say") or "",
         "steps": step_table(), "back": bool(s.get("back_at")), "restarting": bool(s.get("restart_asked_at")) and not s.get("back_at"),
         "listening": key_held(h),
+        "key_at": str((_read(key_file(h), None) or {}).get("at") or ""),
         "projects": [{k: r[k] for k in ("cwd", "name", "detail", "guarded", "on")} for r in rows],
         "voice": voice(h), "perms": perms(h),
         "journal": journal(h, s.get("started_at", "")),
@@ -305,8 +306,9 @@ def key_file(h: Path) -> Path: return ap.me_dir(h) / "first-run-key.json"
 
 
 def key_held(h: Path) -> bool:
-    """Is the right Command key down right now? Aide (src/first-run-card.ts keyHeld) writes this file at the press and at the
-    release, only while the key step is on; a mark older than a minute is a press that never ended."""
+    """Is the right Command key down right now? This file is written at the press and at the release: by Aide's Mac app on the
+    voice step (helper Perms.talkKey), by Aide (src/first-run-card.ts keyHeld) on the key step. A mark older than a minute
+    is a press that never ended."""
     k = _read(key_file(h), None)
     if not isinstance(k, dict) or not k.get("held"):
         return False
