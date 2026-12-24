@@ -136,6 +136,7 @@ export type Stage = {
   /** the line on the card with no voice (it was said before a restart) */ show?: (line: string) => void;
   /** a line that is only words on the card, the first time (see VOICED). Not given: every line is spoken */ quiet?: (line: string) => void;
   /** the card's look for a place; "": the first run is over, take its things away */ dress?: (key: string) => void;
+  /** the welcome page's opening has the screen to itself, as designed: no card until the name is asked */ away?: (on: boolean) => void;
 };
 
 /** Words are being answered by a small model, or worked out: nothing new is said meanwhile. */
@@ -151,12 +152,13 @@ const told = (key: string, on = true) => { const t = talk(), l = (t.told ?? []).
 /** Leads the first run: says the line of every place it reaches, once (kept in the talk file, so a restart does not say it
  *  again), and moves on after it where AFTER says so. Stops when the run is over, or at once on a home that never had one. */
 export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {}): () => void {
-  let at = "", ended = 0, mid = false, quietUntil = 0;
+  let at = "", ended = 0, mid = false, quietUntil = 0, away = false;
   // cut off by the restart, or never heard: the fish question is asked again when Aide is back
   if (C.step() && C.keyOf(C.step()!) === "see/fish") told("see/fish", false);
   const tick = () => {
     C.resumeAfterRestart();
-    const s = C.step();
+    const s = C.step(), hide = C.solo(s);
+    if (hide !== away) { away = hide; o.away?.(hide); }
     if (!s) { clearInterval(timer); if (at) o.dress?.(""); return; }
     const key = C.keyOf(s), now = Date.now();
     if (key !== at) {
@@ -300,6 +302,8 @@ function sayWhat(at: string): string {
     case "apply/": case "change/": return "Keep the key down while you say the words, then let go.";
     case "build/ask": return "Say the one you like, color or underline.";
     case "yours/": return "Click the Tour button, or just say: Tour.";
+    case "see/": return "I'm opening the page in System Settings. Then turn on the switch next to Aide.";
+    case "see/ax": case "see/scr": return "In the System Settings window, turn on the switch next to Aide.";
     case "yours/folders": { const p = project(); return p ? `For example: In my ${p.name} project, fix a typo on the first page.` : "For example: Build me a one-page New Year countdown."; }
   }
   return "Nothing yet. I'll tell you when it's your turn.";
@@ -614,7 +618,7 @@ export function parseOutward(line: string | null, cwd: string): Outward | null {
 // Every word stays: inline code loses only its backticks, a path is said by its last name. A fenced code block is not read
 // out (it is said as "some code"), nor a sentence that asks the user to change a setting to unblock a command.
 export const spoken = (text: string) => text.replace(/^\s*(PREVIEW|OUTWARD):.*$/gim, "").replace(/```[\s\S]*?```/g, " (some code) ")
-  .replace(/`([^`]*)`/g, "$1").replace(/\*\*|__/g, "")
+  .replace(/`([^`]*)`/g, "$1").replace(/<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/gi, " ").replace(/\*\*|__/g, "")
   .replace(/(?:~|\/Users|\/private|\/var|\/tmp|\/Volumes)\/(?:[^/\n]*?\/)*([^\s/]+)/g, "$1")
   .split(/(?<=[.!?])\s+/).filter((x) => !/\b(sandbox|allowUnsandboxed|dangerouslyDisableSandbox|permission settings?)\b/i.test(x)).join(" ")
   .replace(/\s+/g, " ").trim().slice(0, 700);
@@ -661,8 +665,8 @@ export type Deps = { say: (line: string) => void; card?: (line: string) => void;
   /** the name was saved: the card shows the memory line */
   remembered?: (line: string) => void;
   /** the role card of the user's first request */
-  job?: { start: (j: Job) => void; tool: (j: Job, name: string, input: any) => void; end: (j: Job, o: { ok: boolean; stopped?: boolean }) => void } };
-export type Job = { id: string; pack: string; role: string; title: string; model: string };
+  job?: { start: (j: Job) => void; tool: (j: Job, name: string, input: any) => void; end: (j: Job, o: { ok: boolean; stopped?: boolean; session?: string; text?: string }) => void } };
+export type Job = { id: string; pack: string; role: string; title: string; model: string; /** the whole request, and the project's folder */ asked: string; cwd: string };
 
 /** The first task: routed, run, said, written down. */
 export async function doTask(text: string, d: Deps, picked?: string): Promise<Task | null> {
@@ -685,11 +689,11 @@ export async function doTask(text: string, d: Deps, picked?: string): Promise<Ta
   const begin = r0?.kind === "go" ? LINES.put(p.name, who!.name, r0.made ? who!.job : undefined) : LINES.startA(describe(text));
   began(begin, who?.name ?? UP.BUILDER.name);
   d.say(begin);
-  const job: Job = { id: `first-run-${Date.now()}`, pack: p.name, role: who?.name ?? UP.BUILDER.name, title: text.trim().slice(0, 60), model: who ? process.env.VS_ROLE_MODEL ?? "sonnet" : "" };
+  const job: Job = { id: `first-run-${Date.now()}`, pack: p.name, role: who?.name ?? UP.BUILDER.name, title: text.trim().slice(0, 60), asked: text.trim(), cwd: p.cwd, model: who ? process.env.VS_ROLE_MODEL ?? "sonnet" : "" };
   d.job?.start(job);
   const before = path === "continue" && changes ? UP.theirs(p.cwd, unsaved(p.cwd)) : new Map<string, string>();
   const r = await run(p, undefined, true, who ? { line: (l) => { try { const x = JSON.parse(l); if (x.type === "assistant") for (const c of x.message?.content ?? []) if (c.type === "tool_use") d.job?.tool(job, String(c.name), c.input); } catch {} } } : {});
-  d.job?.end(job, { ok: r.ok, stopped: r.stopped });
+  d.job?.end(job, { ok: r.ok, stopped: r.stopped, session: r.session, text: r.ok ? plainWords(spoken(r.text)) : "" });
   const left = () => { if (who && changes) UP.noteLeft(p.cwd, before, unsaved(p.cwd)); };
   left();
   if (path === "scratch") saveVersion(p.cwd, `First version: ${text.trim().slice(0, 60)}`);

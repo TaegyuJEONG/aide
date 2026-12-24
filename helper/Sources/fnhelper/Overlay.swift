@@ -2163,8 +2163,9 @@ final class Overlay {
         }.resume()
     }
 
+    private var away = false
     private func fadeIn() {
-        guard let p = panel else { return }
+        guard let p = panel, !away else { return }
         if !p.isVisible || p.alphaValue < 1 {
             if !p.isVisible { place(immediate: true); p.alphaValue = 0 }
             p.orderFrontRegardless()
@@ -2839,6 +2840,9 @@ final class Overlay {
             let sc = scObj.map { ShortcutMark(route: ($0["route"] as? String) ?? "", label: ($0["label"] as? String) ?? "", at: (($0["at"] as? NSNumber)?.doubleValue) ?? 0) }
             if state.shortcut != sc { withAnimation(smooth) { state.shortcut = sc }; relayout() }
             KeyHint.shared.want(obj["keyhint"])
+            // the first run's opening has the screen to itself: no box until Aide asks the name (src/first-run-card.ts solo)
+            let away = (obj["away"] as? Bool) ?? false
+            if self.away != away { self.away = away; if away { panel?.orderOut(nil) } else { fadeIn() } }
             let why = text(obj["why"]) ?? ""
             if state.why != why { withAnimation(smooth) { state.why = why }; relayout() }
             let eng = obj["engine"] as? [String: Any]

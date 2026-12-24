@@ -60,6 +60,7 @@ import { followersOf, nowText, type Facts as SettleFacts } from "./settled.js";
 import * as firstRunCard from "./first-run-card.js";
 import * as firstRunTalk from "./first-run-talk.js";
 import { row as jobRow } from "./cc/project-cards.js";
+import { ensure as ownProject } from "./user-projects.js";
 import { frontNow } from "./cc/page.js";
 import { waitForPort } from "./port-wait.js";
 import { asksToSend, revoke as revokeSendYes } from "./cc/sendgate.mjs";
@@ -907,7 +908,7 @@ function addRoleStep(r: RoleBox, d: Omit<Activity, "id" | "count" | "state">, st
   pushRoles();
 }
 /** The card at a place of the first run (src/first-run-card.ts): the row that says what Aide does now, the Why line, the project
- *  tab, the key hint (big at the first ask, small later) and the played role cards. "": the first run is over. */
+ *  tab, the key hint (the keyboard, at the first ask) and the played role cards. "": the first run is over. */
 function dressFirstRun(key: string) {
   const look = firstRunCard.lookOf(key), was = JSON.stringify([...roles.values()].filter((r) => isExample(r.id)));
   firstRunLeads = firstRunTalk.leading();
@@ -915,16 +916,30 @@ function dressFirstRun(key: string) {
   if (["see/", "project/", "change/", "yours/folders"].includes(key)) { heard = ""; shots = []; uiPatch({ shot: null, shots: null } as any); } // a new part: the last words and picture go
   if (look) activity.unshift({ id: "first-run", kind: "action", icon: `sf:${look.icon}`, title: look.title, count: 1, details: [], state: "run" });
   for (const id of [...roles.keys()]) if (isExample(id)) roles.delete(id);
-  for (const c of firstRunCard.exampleCards(key)) roles.set(c.id, { ...c, since: Date.now() });
+  for (const c of firstRunCard.exampleCards(key).reverse()) roles.set(c.id, { ...c, since: Date.now() });
   uiPatch({ activity: activity.length ? activity : null, turnAt, why: look?.why ?? null, keyhint: look?.hint ?? null,
     ...(key === "yours/go" ? {} : { pack: look?.pack ?? null }) } as any); // at "go" the tab is the user's own project
   if (was !== JSON.stringify([...roles.values()].filter((r) => isExample(r.id)))) pushRoles();
 }
-/** The card of the user's first request (src/first-run-talk.ts doTask), the same as any role's */
+/** The card of the user's first request (src/first-run-talk.ts doTask), the same as any role's: in Aide's box and, by its line
+ *  in tasks.jsonl, on the work board under its own project */
+const firstLines = new Map<string, taskLog.Task>();
+const noteJob = (t: taskLog.Task) => { try { taskLog.record(t); } catch (e: any) { console.log(`  (first request: no task line: ${e?.message ?? e})`); } };
 const firstJob: firstRunTalk.Deps["job"] = {
-  start: (j) => emit({ type: "role", text: `${j.pack} · ${j.role}`, pack: j.pack, role: j.role, model: j.model, task: j.id, title: j.title, gather: false } as any),
+  start: (j) => {
+    let pack = j.pack;
+    try { pack = ownProject(j.cwd)?.name ?? pack; } catch {} // a new folder becomes a project now, so the board has a tab for it
+    const t: taskLog.Task = { id: j.id, at: new Date().toISOString(), status: "running", pack, role: j.role, model: j.model, goal: j.asked.slice(0, 120), words: j.asked, cwd: j.cwd, session_file: "", resume: "", runner: "project", aide: process.pid };
+    firstLines.set(j.id, t); noteJob(t);
+    emit({ type: "role", text: `${j.pack} · ${j.role}`, pack: j.pack, role: j.role, model: j.model, task: j.id, title: j.title, gather: false } as any);
+  },
   tool: (j, name, input) => { const label = jobRow(name, input); emit({ type: "tool", tool: name, args: input, text: `${j.role}: ${label}`, role: j.role, task: j.id, label } as any); },
-  end: (j, o) => emit({ type: "role_end", task: j.id, status: o.ok ? "completed" : o.stopped ? "stopped" : "failed", asks: false } as any),
+  end: (j, o) => {
+    const t = firstLines.get(j.id); firstLines.delete(j.id);
+    if (t) noteJob({ ...t, status: o.ok ? "done" : "failed", ms: Date.now() - Date.parse(t.at), summary: (o.ok ? o.text || "It's done." : o.stopped ? "Stopped by the user." : "Stopped before the end.").slice(0, 4000),
+      ...(o.session ? { session: o.session, session_file: taskLog.sessionFile(j.cwd, o.session), resume: `cd "${j.cwd}" && claude --resume ${o.session}` } : {}) });
+    emit({ type: "role_end", task: j.id, status: o.ok ? "completed" : o.stopped ? "stopped" : "failed", asks: false } as any);
+  },
 };
 function settleActivity() {
   if (!activity.some((x) => x.state === "run" && x.kind !== "action")) return;
@@ -1250,7 +1265,8 @@ if (!NO_HELPER) launchHelper();
 // First run (src/first-run-talk.ts): Aide leads the eight steps. It says each place's line once and moves on; the card shows
 // what it does now, why, the key to hold, and the played role cards. Only while the first run is on: elsewhere it stops at once.
 firstRunLeads = firstRunTalk.leading();
-firstRunTalk.watch((l) => say(l), 300, {
+firstRunTalk.watch((l) => { if (!isSpeaking()) { queued = []; queuedBy = []; spokenSoFar = []; } say(l); }, 300, { // each place's line stands alone on the card
+  away: (on) => uiPatch({ away: on || null } as any),
   speaking: () => isSpeaking() || held.length > 0,
   busy: () => userTalking() || inTurn > 0,
   hush: () => stopSpeaking(),

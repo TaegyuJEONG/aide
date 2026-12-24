@@ -259,7 +259,12 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
   ok("cards: the Designer asks while the Coder works on", ask[0].state === "run" && ask[1].state === "ask" && ask[1].reply === "How should I mark an AI signal in your answer?");
   ok("cards: the user's own words are on the Designer's card, and the Coder is done first", half[0].unheard === true && half[1].answer === "Just underline them. I still want to read my answer." && half[1].steps[0].title === "Underlining each signal");
   ok("cards: at the end both wait, the Designer's with the Tour button; in the tour they are gone", both.every((c) => c.unheard) && both[1].hear?.tour === true && x.cards["yours/t1"].length === 0);
-  ok("cards: every place Aide speaks at after the welcome has its row and its Why", inOrder.filter((k: string) => !k.startsWith("voice/")).every((k: string) => { const l = card.lookOf(k); return !!l?.title && !!l.why; }) && card.lookOf("name/")!.hint === "big" && card.lookOf("apply/")!.hint === "small");
+  { // the opening has the screen to itself, and not for ever
+    const now = new Date().toISOString(), old = new Date(Date.now() - 11 * 60_000).toISOString();
+    ok("cards: no card over the voice step, one from the name on, and one again after ten minutes", card.solo({ step: "voice", started_at: now }) && !card.solo({ step: "name", started_at: now }) && !card.solo({ step: "voice", started_at: old }));
+  }
+  ok("said: a tag in a result is not read out", T.spoken("The <h1> title now says Tasty.") === "The title now says Tasty.", T.spoken("The <h1> title now says Tasty."));
+  ok("cards: every place Aide speaks at after the welcome has its row and its Why", inOrder.filter((k: string) => !k.startsWith("voice/")).every((k: string) => { const l = card.lookOf(k); return !!l?.title && !!l.why; }) && card.lookOf("name/")!.hint === "big" && !card.lookOf("apply/")!.hint);
 }
 // words that may come at a step
 for (const [t, want] of [["I'm Sam", "Sam"], ["Sam", "Sam"], ["sam.", "Sam"], ["Sam?", "Sam"], ["You can call me Sam Lee, thanks", "Sam Lee"], ["Hi Aide, it's Mary-Ann", "Mary-Ann"], ["Ana is my name", "Ana"], ["Call me José please", "José"], ["Taegyu Jeong", "Taegyu Jeong"],

@@ -95,6 +95,12 @@ export function move(from: string, to: string, more: Partial<Step> = {}): boolea
 export function keep(at: string, more: Partial<Step>) { const s = step(); if (s && keyOf(s) === at) writeState(more); }
 
 const permissions = (): any => { try { return JSON.parse(readFileSync(join(meDir(), "permissions.json"), "utf8")); } catch { return {}; } };
+/** The welcome page's black opening and its voice step: Aide's card is not on screen. Not for longer than ten minutes: a page
+ *  that was closed must not leave a Mac with no Aide to see. */
+export function solo(s = step()): boolean {
+  if (s?.step !== "voice" || !existsSync(stateFile())) return false;
+  return Date.now() - (Date.parse(s.opened_at ?? s.started_at ?? "") || 0) < 10 * 60_000;
+}
 /** When this Aide started: a restart asked before that is the one it came back from. */
 const BOOT = Date.now() - process.uptime() * 1000;
 /** The two switches are on and Aide is back: on to the fish check. "Quit & Reopen" restarts the Mac app only: Screen Recording
@@ -131,7 +137,7 @@ export function opened(): boolean {
 // ---------------------------------------------------------------- what the card shows
 
 /** The card at one place. title: what Aide does now. why: the small "Why" line. pack: the project tab on the card. */
-export type Look = { icon: string; title: string; why: string; pack?: string | null; hint?: "big" | "small" };
+export type Look = { icon: string; title: string; why: string; pack?: string | null; hint?: "big" };
 const PA = "Program Apply";
 const LOOKS: Record<string, Look> = {
   "name/": { icon: "person.fill", title: "Asking your name", why: "to check that I hear you, and to remember you", hint: "big" },
@@ -139,18 +145,18 @@ const LOOKS: Record<string, Look> = {
   "see/": { icon: "gearshape.fill", title: "Opening System Settings", why: "so I can look at the same thing as you" },
   "see/ax": { icon: "accessibility", title: "Waiting for the Accessibility switch", why: "so I can read the words and click" },
   "see/scr": { icon: "rectangle.dashed.badge.record", title: "Waiting for the Screen Recording switch", why: "so I can see pictures and buttons" },
-  "see/fish": { icon: "eye", title: "Checking that I see your screen", why: "I look only when you press the key", hint: "small" },
+  "see/fish": { icon: "eye", title: "Checking that I see your screen", why: "I look only when you press the key" },
   "see/sodo": { icon: "eye", title: "Showing you what I saw", why: "so you can check it yourself" },
   "project/": { icon: "square.stack.3d.up.fill", title: "Showing you Program Apply", why: "a project keeps its own roles, memory and skills", pack: PA },
   "project/memory": { icon: "brain", title: "Opening the project's memory", why: "so you tell your story once, not in every form", pack: PA },
   "project/skills": { icon: "wand.and.stars", title: "Showing the project's skills", why: "one sentence starts the whole job", pack: PA },
-  "apply/": { icon: "doc.text", title: "Opened an example application", why: "to show the work without sending anything", pack: PA, hint: "small" },
+  "apply/": { icon: "doc.text", title: "Opened an example application", why: "to show the work without sending anything", pack: PA },
   "apply/fill": { icon: "pencil", title: "Filling the form with the Applier", why: "so you check answers instead of typing them", pack: PA },
   "apply/filled": { icon: "hand.raised.fill", title: "Filled the example application", why: "only you press Submit", pack: PA },
-  "change/": { icon: "text.magnifyingglass", title: "Pointing at a long dash", why: "readers often take it as a sign of AI writing", pack: PA, hint: "small" },
+  "change/": { icon: "text.magnifyingglass", title: "Pointing at a long dash", why: "readers often take it as a sign of AI writing", pack: PA },
   "change/two": { icon: "arrow.triangle.branch", title: "Starting two jobs", why: "so two agents can work at the same time", pack: "Aide" },
   "build/": { icon: "person.2.fill", title: "Running two agents at once", why: "they work side by side, you stay in charge", pack: "Aide" },
-  "build/ask": { icon: "questionmark.bubble.fill", title: "Asking you the Designer's question", why: "it is your product, so you decide", pack: "Aide", hint: "small" },
+  "build/ask": { icon: "questionmark.bubble.fill", title: "Asking you the Designer's question", why: "it is your product, so you decide", pack: "Aide" },
   "build/chose": { icon: "arrow.turn.down.right", title: "Passing your answer to the Designer", why: "the Coder did not have to stop", pack: "Aide" },
   "build/half": { icon: "person.2.fill", title: "The Coder is done, the Designer is still working", why: "each one finishes in its own time", pack: "Aide" },
   "build/both": { icon: "tray.and.arrow.down.fill", title: "Moving it to Needs review", why: "nothing counts as done until you say so", pack: "Aide" },
@@ -160,7 +166,7 @@ const LOOKS: Record<string, Look> = {
   "yours/t3": { icon: "cursorarrow.rays", title: "Tour, 3 of 4: try one", why: "you decide what changes in your answer", pack: "Aide" },
   "yours/t4": { icon: "cursorarrow.rays", title: "Tour, 4 of 4: the rest", why: "it only cuts or rewords, it adds nothing", pack: "Aide" },
   "yours/gone": { icon: "checkmark", title: "Finished your change", why: "this is how you change anything in your project", pack: "Aide" },
-  "yours/folders": { icon: "ear", title: "Waiting for your first job", why: "you say what you want, I find who does it", hint: "small" },
+  "yours/folders": { icon: "ear", title: "Waiting for your first job", why: "you say what you want, I find who does it" },
 };
 /** The card's look at a place. "build/half" is a moment inside build/chose, not a view. */
 export function lookOf(key: string, s = step()): Look | null {
@@ -172,7 +178,7 @@ export function lookOf(key: string, s = step()): Look | null {
  *  badge that names a real role's model says "Example". */
 export type ExampleCard = { id: string; pack: string; role: string; title: string; state: "run" | "done" | "ask"; model: string; reply: string; gather: boolean;
   steps: { id: string; kind: "tool"; icon: string; title: string; count: number; details: string[]; state: "run" | "done" }[];
-  asks?: boolean; context?: string; answer?: string; unheard?: boolean; hear?: { key: string; tour: boolean } };
+  asks?: boolean; listening?: boolean; context?: string; answer?: string; unheard?: boolean; hear?: { key: string; tour: boolean } };
 export const EXAMPLE = "example-";
 /** The row id behind the Designer card's Tour, Tell me and Skip buttons */
 export const EXAMPLE_ROW = "example-review";
@@ -190,7 +196,7 @@ export function exampleCards(key: string, s = step()): ExampleCard[] {
     case "change/two": return [coder("Reading the answers"), designer("Reading the form")];
     case "build/": return [coder("Looking for long dashes and filler words"), designer("Drawing two ways to mark a signal")];
     case "build/ask": return [coder("Looking for long dashes and filler words"), designer("Drawing two ways to mark a signal", { state: "ask", asks: true,
-      context: "I can color the words, or put a line under them.", reply: "How should I mark an AI signal in your answer?" })];
+      context: "I can color the words, or put a line under them.", reply: "How should I mark an AI signal in your answer?", listening: true })];
     case "build/chose": return [coder("Testing Fix all"), designer(marking, { answer })];
     case "build/half": return [coder("Testing Fix all", waits), designer(marking, { answer })];
     case "build/both": case "yours/": return [coder("", waits), designer("", { ...waits, hear: { key: EXAMPLE_ROW, tour: true } })];
