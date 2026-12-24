@@ -940,7 +940,7 @@ const firstJob: firstRunTalk.Deps["job"] = {
   tool: (j, name, input) => { const label = jobRow(name, input); emit({ type: "tool", tool: name, args: input, text: `${j.role}: ${label}`, role: j.role, task: j.id, label } as any); },
   end: (j, o) => {
     const t = firstLines.get(j.id); firstLines.delete(j.id);
-    if (t) noteJob({ ...t, status: o.ok ? "done" : "failed", ms: Date.now() - Date.parse(t.at), summary: (o.ok ? o.text || "It's done." : o.stopped ? "Stopped by the user." : "Stopped before the end.").slice(0, 4000),
+    if (t) noteJob({ ...t, status: o.ok ? "done" : "failed", ms: Date.now() - Date.parse(t.at), summary: (o.ok ? o.text || "It's done." : o.stopped ? "Stopped by the user." : "Stopped before the end.").slice(0, 4000), ...(o.look ? { look: true } : {}),
       ...(o.session ? { session: o.session, session_file: taskLog.sessionFile(j.cwd, o.session), resume: `cd "${j.cwd}" && claude --resume ${o.session}` } : {}) });
     emit({ type: "role_end", task: j.id, status: o.ok ? "completed" : o.stopped ? "stopped" : "failed", asks: false } as any);
   },

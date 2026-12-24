@@ -352,6 +352,8 @@ export function laneOf(c, o = {}) {
   if (seen.has(c.id)) return { lane: "done" };
   if (c.status === "waiting" && c.why === "answer") return { lane: "mine", need: "answer" };
   if (c.status === "done" && c.why !== "stopped" && c.tail > 0 && c.kind === "task") return { lane: "mine", need: "check" };
+  // Aide saved a new project's first version by itself: nothing is unsaved, but the user has not looked yet
+  if (c.status === "done" && c.why !== "stopped" && c.look && c.kind === "task") return { lane: "mine", need: "check" };
   return { lane: "done" };
 }
 
@@ -591,7 +593,7 @@ export function board(o = {}) {
     // 단계 (steps.mjs): "4/8단계 · 30초째" 가 지금 도구 앞에
     const p = status === "doing" || status === "waiting" ? progress(h, c.id, now) : null;
     if (p && status === "doing" && c.quietMs <= STALL_MS) chip = `${progressLine(h, c.id, now)} · ${chip}`;
-    const ln = laneOf({ id: c.id, kind: c.kind, status, why, quietMs: c.quietMs, tail, cut: c.t?.cut }, { seen });
+    const ln = laneOf({ id: c.id, kind: c.kind, status, why, quietMs: c.quietMs, tail, cut: c.t?.cut, look: !!c.t?.look }, { seen });
     const card = { id: c.id, kind: c.kind, status, why, chip, lane: ln.lane, need: ln.need ?? "", ask, role, pack, project: proj?.id ?? "", model, words: stale ? words.map((w) => clip(w, 200)) : words, goal, title,
       summary: stale ? "" : clip(summary, 800), files_more: files.length - shownFiles.length, at: new Date(c.at || now).toISOString(), quiet_min: Number.isFinite(c.quietMs) ? Math.round(c.quietMs / 60000) : null,
       steps: c.sc?.tools ?? 0, files: shownFiles, tail, area,

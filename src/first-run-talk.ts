@@ -668,7 +668,7 @@ export type Deps = { say: (line: string) => void; card?: (line: string) => void;
   /** the name was saved: the card shows the memory line */
   remembered?: (line: string) => void;
   /** the role card of the user's first request */
-  job?: { start: (j: Job) => void; /** its chat has an id: from now on the board can follow what it does */ chat?: (j: Job, session: string) => void; tool: (j: Job, name: string, input: any) => void; end: (j: Job, o: { ok: boolean; stopped?: boolean; session?: string; text?: string }) => void } };
+  job?: { start: (j: Job) => void; /** its chat has an id: from now on the board can follow what it does */ chat?: (j: Job, session: string) => void; tool: (j: Job, name: string, input: any) => void; end: (j: Job, o: { ok: boolean; stopped?: boolean; session?: string; text?: string; /** saved by Aide itself, the user has not looked */ look?: boolean }) => void } };
 export type Job = { id: string; pack: string; role: string; title: string; model: string; /** the whole request, and the project's folder */ asked: string; cwd: string };
 
 /** The first task: routed, run, said, written down. */
@@ -697,7 +697,7 @@ export async function doTask(text: string, d: Deps, picked?: string): Promise<Ta
   const before = path === "continue" && changes ? UP.theirs(p.cwd, unsaved(p.cwd)) : new Map<string, string>();
   let chat = "";
   const r = await run(p, undefined, true, { line: (l) => { try { const x = JSON.parse(l); if (x.session_id && x.session_id !== chat) d.job?.chat?.(job, chat = String(x.session_id)); if (x.type === "assistant") for (const c of x.message?.content ?? []) if (c.type === "tool_use") d.job?.tool(job, String(c.name), c.input); } catch {} } });
-  d.job?.end(job, { ok: r.ok, stopped: r.stopped, session: r.session, text: r.ok ? plainWords(spoken(r.text)) : "" });
+  d.job?.end(job, { ok: r.ok, stopped: r.stopped, session: r.session, text: r.ok ? plainWords(spoken(r.text)) : "", look: r.ok && path === "scratch" });
   const left = () => { if (who && changes) UP.noteLeft(p.cwd, before, unsaved(p.cwd)); };
   left();
   if (path === "scratch") saveVersion(p.cwd, `First version: ${text.trim().slice(0, 60)}`);

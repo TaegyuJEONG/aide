@@ -50,6 +50,8 @@ export type Task = {
   /** started by code outside the main: "qa" (src/cc/qa-run.mjs, D104) and "project" (src/project-work.ts). Not a cut for
    *  src/resume.ts: its own boot takes it up */
   runner?: "qa" | "project";
+  /** Aide saved the result as a version by itself (a new project's first one): it waits for the user's look on the board */
+  look?: boolean;
   /** the process of a "project" run: the next Aide ends it when this one went away under it */
   pid?: number;
 };
