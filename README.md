@@ -43,6 +43,8 @@ bash install/install.sh
 
 Command Center opens at the welcome page when it is done. Hold the right Command key and talk.
 
+Your Mac may show notices about python and Node.js running in the background. They are parts of Aide. You can turn them off in Login Items, but Aide needs them to work.
+
 On first use macOS asks for the microphone, speech recognition, screen recording and accessibility, for the app named Aide.
 
 ## Where things live

@@ -16,6 +16,7 @@ import { startWhisper, whisper, whisperReady, type Heard } from "./stt.js";
 import { CcVoice } from "./cc/voice.js";
 import { rewrite } from "./replacements.js";
 import { heardFirst } from "./heard-first.js";
+import { setTalkKey } from "./talk-key.js";
 import { bus, emit, setMode, keepNewest, shotPath } from "./events.js";
 import { Shortcuts, skillLabel } from "./shortcut.js";
 import { match as replayMatch } from "./replay.js";
@@ -1207,6 +1208,7 @@ function launchHelper() {
   });
 }
 let quitting = false;
+setTalkKey(); // right Command is the talk key (installed Aide only)
 if (!NO_HELPER) launchHelper();
 // First run (src/first-run-card.ts): the card follows the welcome page in Command Center, one line per step, never over
 // a real answer or while the user talks

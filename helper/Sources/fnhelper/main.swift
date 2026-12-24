@@ -1,4 +1,4 @@
-// Push-to-talk on F18 (right command remapped with hidutil): records the mic while the hotkey is held, transcribes it on-device (macOS Speech, ko-KR)
+// Push-to-talk on F18 (right command remapped by src/talk-key.ts): records the mic while the hotkey is held, transcribes it on-device (macOS Speech, ko-KR)
 // and prints one JSON line per event.
 //   {"event":"down"}
 //   {"event":"up","audio":"/abs/path.wav","ms":1234}

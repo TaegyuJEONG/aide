@@ -12,11 +12,12 @@
 #      The speech model download keeps going in the background.
 #   4. Builds the Aide app (the circle) and the voice player with Apple's tools, signs the app with a certificate made on
 #      this Mac (install/sign-app.sh, so macOS keeps its switches on after updates), and puts the app in ~/Applications.
-#   5. Writes the three background services (Aide, Command Center, right Command as the talk key) into
-#      ~/Library/LaunchAgents, starts them, and opens Command Center at its welcome page.
+#   5. Says which background notices macOS may show, writes the two background services (Aide, Command Center) into
+#      ~/Library/LaunchAgents, starts them, and opens Command Center at its welcome page. Aide itself sets right Command
+#      as the talk key each time it starts (src/talk-key.ts).
 #
 # Settings (environment, all optional; the defaults are the real install):
-#   AIDE_LABEL_PREFIX default tech.talktoaide.aide   (services: <prefix>.coworker, .command-center, .rightcmd-f18)
+#   AIDE_LABEL_PREFIX default tech.talktoaide.aide   (services: <prefix>.coworker, .command-center)
 #   AIDE_CC_PORT      default 8800
 #   AIDE_STT_MODEL    default mlx-community/whisper-large-v3-turbo (a smaller one cuts the download)
 #   AIDE_START        which services to start now: all (default), none, or a list like "command-center,coworker"
@@ -160,11 +161,11 @@ if [ ! -f "$DATA_HOME/me/first-run.json" ] && [ ! -s "$DATA_HOME/me/journal.json
   printf '{"step":"voice"}\n' > "$DATA_HOME/me/first-run.json"
 fi
 
-L_AIDE="$PREFIX.coworker"; L_CC="$PREFIX.command-center"; L_KEY="$PREFIX.rightcmd-f18"
+L_AIDE="$PREFIX.coworker"; L_CC="$PREFIX.command-center"
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 record() {
   echo "VERSION=$(q "$VERSION")"; echo "INSTALLED_AT=$(q "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
-  echo "ROOT=$(q "$ROOT")"; echo "AGENTS=$(q "$AGENTS")"; echo "LABELS=$(q "$L_AIDE $L_CC $L_KEY")"
+  echo "ROOT=$(q "$ROOT")"; echo "AGENTS=$(q "$AGENTS")"; echo "LABELS=$(q "$L_AIDE $L_CC")"
   echo "AIDE_APP=$(q "$AIDE_APP")"; echo "CC_PORT=$(q "$CC_PORT")"
 }
 record > "$DATA_HOME/install.env"
@@ -251,6 +252,7 @@ APP="$RT/Aide.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/gat"
 cp "$BIN_DIR/fnhelper" "$APP/Contents/MacOS/Aide"
 cp "$HB/Sources/fnhelper/Info.plist" "$APP/Contents/Info.plist"
+cp "$HB/assets/Aide.icns" "$APP/Contents/Resources/"
 cp "$HB"/assets/gat/*.png "$HB/assets/gat/meta.json" "$APP/Contents/Resources/gat/"
 /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string Aide" -c "Add :CFBundlePackageType string APPL" -c "Add :LSUIElement bool true" "$APP/Contents/Info.plist"
 printf '%s' "$ROOT" > "$APP/Contents/Resources/project-root"
@@ -276,21 +278,32 @@ say_line "Aide app: built. ($(elapsed) s)"
 
 # ---- 5. Services ------------------------------------------------------------------------------
 step "Setting up Aide to run in the background"
+# said before the services are written, because that is when macOS shows its notices (same words: welcome.html, README)
+say_line "Your Mac may show notices about python and Node.js running in the background. They are parts of Aide. You can turn them off in Login Items, but Aide needs them to work."
 mkdir -p "$AGENTS"
+# an earlier Aide set the talk key with a service of its own: take it away (Aide sets the key itself now)
+L_OLD_KEY="$PREFIX.rightcmd-f18"
+if [ -f "$AGENTS/$L_OLD_KEY.plist" ]; then
+  launchctl bootout "gui/$(id -u)/$L_OLD_KEY" 2>/dev/null || true
+  rm -f "$AGENTS/$L_OLD_KEY.plist"
+fi
 PATH_SVC="$(dirname "$NODE"):$(dirname "$PY"):$(dirname "$CLAUDE"):/usr/bin:/bin:/usr/sbin:/sbin"
 CC_URL="http://127.0.0.1:$CC_PORT"
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 kv() { printf '    <key>%s</key><string>%s</string>\n' "$1" "$(xml "$2")"; }
 args() { for a in "$@"; do printf '    <string>%s</string>\n' "$(xml "$a")"; done; }
 top() { printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>Label</key><string>%s</string>\n' "$1"; }
+# Login Items is told that these services belong to the Aide app
+of_aide() { printf '  <key>AssociatedBundleIdentifiers</key>\n  <array><string>tech.talktoaide.aide</string></array>\n'; }
 logs() { printf '  <key>StandardOutPath</key><string>%s</string>\n  <key>StandardErrorPath</key><string>%s</string>\n' "$(xml "$1")" "$(xml "$1")"; }
 
 {
   top "$L_AIDE"
+  of_aide
   printf '  <key>ProgramArguments</key>\n  <array>\n'; args "$NODE" "$ROOT/node_modules/tsx/dist/cli.mjs" src/coworker.ts; printf '  </array>\n'
   printf '  <key>WorkingDirectory</key><string>%s</string>\n' "$(xml "$ROOT")"
   printf '  <key>EnvironmentVariables</key>\n  <dict>\n'
-  kv HOME "$HOME"; kv PATH "$PATH_SVC"; kv VS_SUPERVISED 1; kv VS_ARCH cc; kv AIDE_LABEL "$L_AIDE"
+  kv HOME "$HOME"; kv PATH "$PATH_SVC"; kv VS_SUPERVISED 1; kv AIDE_TALK_KEY rightcmd; kv VS_ARCH cc; kv AIDE_LABEL "$L_AIDE"
   kv VS_CLAUDE "$CLAUDE"; kv VS_CLAUDE_BIN "$CLAUDE"; kv CC_DIR "$ROOT/command-center"; kv VS_PROJECT "$ROOT"
   kv VS_LOCALE "en-US"; kv VS_COMMAND_CENTER "$CC_URL"; kv VS_CC_URL "$CC_URL/"; kv VS_STT_MODEL "$STT_MODEL"; kv HF_HOME "$RT/models"
   if [ -n "$CHROME_BIN" ]; then kv VS_CHROME "$CHROME_BIN"; fi
@@ -304,6 +317,7 @@ cp "$AGENTS/$L_AIDE.plist" "$ROOT/scripts/$L_AIDE.plist"
 
 {
   top "$L_CC"
+  of_aide
   printf '  <key>ProgramArguments</key>\n  <array>\n'; args "$PY" -m cc.server --port "$CC_PORT"; printf '  </array>\n'
   printf '  <key>WorkingDirectory</key><string>%s</string>\n' "$(xml "$ROOT/command-center")"
   printf '  <key>EnvironmentVariables</key>\n  <dict>\n'
@@ -313,15 +327,7 @@ cp "$AGENTS/$L_AIDE.plist" "$ROOT/scripts/$L_AIDE.plist"
   printf '  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n</dict>\n</plist>\n'
 } > "$AGENTS/$L_CC.plist"
 
-# the talk key: right Command becomes F18 at every login (no permission needed)
-{
-  top "$L_KEY"
-  printf '  <key>ProgramArguments</key>\n  <array>\n'
-  args /usr/bin/hidutil property --set '{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x7000000E7,"HIDKeyboardModifierMappingDst":0x70000006D}]}'
-  printf '  </array>\n  <key>RunAtLoad</key><true/>\n</dict>\n</plist>\n'
-} > "$AGENTS/$L_KEY.plist"
-
-for p in "$AGENTS/$L_AIDE.plist" "$AGENTS/$L_CC.plist" "$AGENTS/$L_KEY.plist"; do
+for p in "$AGENTS/$L_AIDE.plist" "$AGENTS/$L_CC.plist"; do
   plutil -lint -s "$p" || fail "Aide could not write its background settings. Run the same line again."
 done
 
@@ -335,7 +341,7 @@ want() {
   case "$START" in all) return 0 ;; none) return 1 ;; esac
   printf ',%s,' "$START" | grep -q ",$1,"
 }
-for pair in "rightcmd-f18:$L_KEY" "command-center:$L_CC" "coworker:$L_AIDE"; do
+for pair in "command-center:$L_CC" "coworker:$L_AIDE"; do
   name=${pair%%:*}; label=${pair#*:}
   if want "$name"; then
     launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true

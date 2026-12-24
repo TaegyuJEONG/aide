@@ -11,6 +11,7 @@ cp .build/release/fnhelper "$APP/Contents/MacOS/Aide"
 cp Sources/fnhelper/Info.plist "$APP/Contents/Info.plist"
 # 역할의 갓 쓴 혼불: 미리 구운 그림 (다시 구우려면 node assets/bake-gat.mjs). Look.swift가 Resources/gat에서 읽는다.
 mkdir -p "$APP/Contents/Resources/gat" && cp assets/gat/*.png assets/gat/meta.json "$APP/Contents/Resources/gat/"
+cp assets/Aide.icns "$APP/Contents/Resources/"  # 앱 아이콘: 에이드의 붓 고리 (Info.plist의 CFBundleIconFile)
 # 이 복사본의 에이드 폴더(helper의 위)를 앱에 적어 둔다: 앱은 ~/Applications로 옮겨 가므로 번들 위치로는 못 찾는다. main.swift가 읽는다.
 pwd -P | sed 's#/helper$##' | tr -d '\n' > "$APP/Contents/Resources/project-root"
 /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string Aide" -c "Add :CFBundlePackageType string APPL" -c "Add :LSUIElement bool true" "$APP/Contents/Info.plist"

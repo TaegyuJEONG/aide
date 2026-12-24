@@ -102,6 +102,7 @@
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);margin-right:7px;animation:blink 1.2s infinite}
   @keyframes blink{50%{opacity:.25}}
   .perm-note{font-size:12.5px;color:var(--g1);margin:10px auto 0;max-width:440px}
+  .center.in .bg-note{position:fixed;left:0;right:0;bottom:12px;max-width:600px;padding:6px 16px;background:#fff;border:1px solid var(--line);border-radius:12px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -183,7 +184,8 @@ function voice(v) {
     ${status}
     <div id="vchip"></div>
     ${off ? `<div class="row-btns" style="margin-top:8px;justify-content:center"><button class="btn mini" data-pane="microphone">Open System Settings</button></div>` : ""}
-    ${voiceDone(v) ? "" : `<p style="margin:10px 0 0"><button class="link" data-next="1">${off ? "Go on without the microphone" : on ? "Go on" : "Skip for now"}</button></p>`}</div>`;
+    ${voiceDone(v) ? "" : `<p style="margin:10px 0 0"><button class="link" data-next="1">${off ? "Go on without the microphone" : on ? "Go on" : "Skip for now"}</button></p>`}
+    <p class="perm-note bg-note">Your Mac may show notices about python and Node.js running in the background. They are parts of Aide. You can turn them off in Login Items, but Aide needs them to work.</p></div>`;
 }
 
 function see(v) {

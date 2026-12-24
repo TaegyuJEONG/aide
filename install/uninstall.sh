@@ -27,9 +27,9 @@ if [ -n "${AIDE_APP:-}" ]; then
   case "$AIDE_APP" in */Applications/Aide.app) rm -rf "$AIDE_APP" ;; esac
 fi
 
-# the talk key: put right Command back, unless another Aide service still keeps the mapping
+# the talk key: put right Command back, unless another Aide on this Mac still uses it
 # (0x7000000E7, right Command, is 30064771303 in hidutil's output)
-OTHER_KEY=$(launchctl list 2>/dev/null | awk '{print $3}' | grep 'rightcmd-f18$' || true)
+OTHER_KEY=$(launchctl list 2>/dev/null | awk '{print $3}' | grep -E 'aide\.(coworker|rightcmd-f18)$' | grep -vxF "$(printf '%s\n' $LABELS)" || true)
 NOW=$(hidutil property --get UserKeyMapping 2>/dev/null || true)
 if [ -z "$OTHER_KEY" ] && [ "$(printf '%s' "$NOW" | grep -c 'HIDKeyboardModifierMappingSrc')" = "1" ] && printf '%s' "$NOW" | grep -q '30064771303'; then
   hidutil property --set '{"UserKeyMapping":[]}' >/dev/null
