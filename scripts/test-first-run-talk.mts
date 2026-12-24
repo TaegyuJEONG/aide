@@ -263,6 +263,8 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
     const now = new Date().toISOString(), old = new Date(Date.now() - 11 * 60_000).toISOString();
     ok("cards: no card over the voice step, one from the name on, and one again after ten minutes", card.solo({ step: "voice", started_at: now }) && !card.solo({ step: "name", started_at: now }) && !card.solo({ step: "voice", started_at: old }));
   }
+  for (const [a, b] of [["<p><b>Note</b></p>", "Note"], ["<span><em>very</em> good</span>", "very good"], ["I added the missing `</div>` tag.", "I added the missing div tag."], ["It is <title>Tasty</title> now.", "It is Tasty now."]])
+    ok(`said: ${a}`, T.spoken(a) === b, T.spoken(a));
   ok("said: a tag in a result is said by its name", T.spoken("I changed the `<title>` and the heading (<h1>) to <b>Tasty</b>, a List<String> now.") === "I changed the title and the heading (h1) to Tasty, a List<String> now.", T.spoken("I changed the `<title>` and the heading (<h1>) to <b>Tasty</b>, a List<String> now."));
   ok("cards: every place Aide speaks at after the welcome has its row and its Why", inOrder.filter((k: string) => !k.startsWith("voice/")).every((k: string) => { const l = card.lookOf(k); return !!l?.title && !!l.why; }) && card.lookOf("name/")!.hint === "big" && !card.lookOf("apply/")!.hint);
 }

@@ -617,10 +617,11 @@ export function parseOutward(line: string | null, cwd: string): Outward | null {
 /** What is read aloud from Claude Code's answer: without the PREVIEW and OUTWARD lines, paths or code. */
 // Every word stays: inline code loses only its backticks, a path is said by its last name. A fenced code block is not read
 // out (it is said as "some code"), nor a sentence that asks the user to change a setting to unblock a command.
+const unwrap = (t: string) => { for (let was = ""; was !== t;) { was = t; t = t.replace(/<([a-z][a-z0-9-]*)(?:\s[^<>]*)?>([^<>]*)<\/\1>/g, "$2"); } return t; };
 export const spoken = (text: string) => text.replace(/^\s*(PREVIEW|OUTWARD):.*$/gim, "").replace(/```[\s\S]*?```/g, " (some code) ")
   .replace(/`([^`]*)`/g, "$1")
   // a tag is said by its name ("the <h1> title" is "the h1 title"), and the words between a pair of them stay
-  .replace(/<(b|i|em|strong|code|a|p|span|h[1-6])(?:\s[^<>]*)?>([^<>]*)<\/\1>/g, "$2").replace(/(?<!\w)<([a-z][a-z0-9-]*)(?:\s[^<>]*)?\/?>/g, "$1").replace(/<\/[a-z][a-z0-9-]*>/g, "").replace(/\*\*|__/g, "")
+  .replace(/^[\s\S]*$/, unwrap).replace(/(?<!\w)<([a-z][a-z0-9-]*)(?:\s[^<>]*)?\/?>/g, "$1").replace(/<\/([a-z][a-z0-9-]*)>/g, "$1").replace(/\*\*|__/g, "")
   .replace(/(?:~|\/Users|\/private|\/var|\/tmp|\/Volumes)\/(?:[^/\n]*?\/)*([^\s/]+)/g, "$1")
   .split(/(?<=[.!?])\s+/).filter((x) => !/\b(sandbox|allowUnsandboxed|dangerouslyDisableSandbox|permission settings?)\b/i.test(x)).join(" ")
   .replace(/\s+/g, " ").trim().slice(0, 700);

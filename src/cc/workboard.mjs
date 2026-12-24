@@ -416,7 +416,7 @@ export function board(o = {}) {
   for (const t of tasks) {
     const at = Date.parse(t.at ?? t.first_at ?? "") || 0;
     const sc = t.session_file ? scanFile(t.session_file, cache) : null;
-    const quietMs = sc?.mtime ? now - sc.mtime : Infinity;
+    const quietMs = sc?.mtime ? now - sc.mtime : t.runner === "project" && at ? now - at : Infinity; // its chat file comes a moment after its start
     cards.push({ id: t.id, kind: "task", t, sc, at, quietMs });
   }
   // 말한 것: 메인이 맡긴 순간(background.mjs의 said 줄)인데 아직 일로 안 잡힌 것. 2분 지나면 버린다.
@@ -519,7 +519,8 @@ export function board(o = {}) {
   // push 안 된 commit과 일의 연결: 일이 고친 파일마다 고친 뒤의 첫 commit이 아직 안 올라갔으면 그 일의 것
   const first = Math.min(now, ...all.flatMap((c) => [...c.files.values()].map((f) => f.t).filter(Boolean)));
   // not pushed: what no branch of the remote has (a branch folder has no upstream, D96)
-  const unpushed = new Map(repos.map((r) => [r, new Set(git(r, ["rev-list", "HEAD", "--not", "--remotes"]).split("\n").filter(Boolean))]));
+  // a project with no remote has nowhere to send to: nothing of it waits for a push
+  const unpushed = new Map(repos.map((r) => [r, new Set((git(r, ["remote"]).trim() ? git(r, ["rev-list", "HEAD", "--not", "--remotes"]) : "").split("\n").filter(Boolean))]));
   const history = new Map(); // repo → [{h, t, files}] 오래된 것부터
   for (const r of repos) {
     if (!unpushed.get(r).size) continue;
@@ -552,7 +553,8 @@ export function board(o = {}) {
         const w = waits.get(t.id);
         const blocker = w && tasks.find((x) => x.id === w.on);
         if (w && (blocker?.status === "running" || String(w.on).startsWith("x-"))) { status = "waiting"; why = `on:${w.on}`; chip = L("앞 일이 끝나면 시작", "Starts when the earlier work ends"); }
-        else if (!(c.sc?.tools > 0)) { status = "said"; chip = L("맡기는 중", "Handing over"); }
+        // work in the user's own project is written down only when its Claude Code has started: nothing is ahead of it
+        else if (!(c.sc?.tools > 0) && t.runner !== "project") { status = "said"; chip = L("맡기는 중", "Handing over"); }
         else { status = "doing"; chip = c.sc?.last?.label || L("하는 중", "Working"); if (c.quietMs > STALL_MS) chip = L(`${Math.round(c.quietMs / 60000)}분째 조용해요 · 마지막: ${chip}`, `Quiet for ${Math.round(c.quietMs / 60000)} min · last: ${chip}`); }
       } else if (t.status === "failed") {
         if (t.cut && !t.answered) { status = "said"; why = "cut"; chip = t.cut === "limit" ? L("사용 한도로 끊겼어요", "Cut off by the usage limit") : t.cut === "crash" ? L("도중에 멈췄어요", "Stopped partway") : L("끊겼어요 · 에이드가 다시 켜질 때", "Cut off · Aide restarted"); }
