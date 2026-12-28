@@ -7,6 +7,8 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
 import { pronounce } from "./pronounce.js";
+import { latin } from "./latin.js";
+import { isEn } from "./lang.mjs";
 import { mine, shipped, writeMine } from "./my-config.js";
 import { baseSynthMs } from "./speech-plan.js";
 import { VoiceLine } from "./voice-line.js";
@@ -18,8 +20,14 @@ let server: ChildProcess | null = null;
 let ready = false;
 const waiting: ((r: any) => void)[] = [];
 
-/** Korean if any Hangul is mixed in, otherwise English */
-export const langOf = (text: string) => (/[가-힣]/.test(text) ? "ko" : "en");
+/** A real Korean sentence, not an English one with a Korean name or word in it */
+const mostlyKorean = (text: string) => { const ko = text.match(/[가-힣]/g)?.length ?? 0; return ko >= 6 && ko > 2 * (text.match(/[A-Za-z]/g)?.length ?? 0); };
+/** The voice and its language. In English it is English for every sentence, whatever letters are in it: the one exception is
+ *  `korean` (the user asked in Korean what something means) with an answer that is itself Korean. In Korean: Korean if any
+ *  Hangul is mixed in, otherwise English. */
+export const langOf = (text: string, korean = false) => (isEn() ? (korean && mostlyKorean(text) ? "ko" : "en") : /[가-힣]/.test(text) ? "ko" : "en");
+/** What the voice is given: the English voice gets Latin letters only (src/latin.ts); the screen keeps the text as written */
+export const sounded = (text: string, lang: string) => (isEn() && lang === "en" ? latin(text) : pronounce(text));
 
 export function startVoice(onLog: (s: string) => void = () => {}) {
   if (process.env.VS_MUTE || !existsSync(PY)) {
@@ -91,7 +99,7 @@ function whenReady(): Promise<boolean> {
 // When the computer was busy with other work, the same sentence took more than 2 times as long: when splitting an answer into pieces, cut this much shorter so there are no gaps between pieces.
 let load = 1.5;
 export const synthLoad = () => Math.min(2.5, Math.max(1.2, load));
-function synth(text: string, lang: string): Promise<Wav | null> {
+export function synth(text: string, lang: string): Promise<Wav | null> {
   if (server && !ready) return whenReady().then((ok) => (ok ? synth(text, lang) : null));
   if (!server || !ready) return Promise.resolve(null);
   const out = resolve(OUT_DIR, `say-${Date.now()}-${seq++}.wav`);
@@ -100,7 +108,7 @@ function synth(text: string, lang: string): Promise<Wav | null> {
       if (m.ok && Number(m.ms) > 0) load = load * 0.7 + (Number(m.ms) / baseSynthMs(text)) * 0.3;
       res(m.ok ? { out: m.out, speechMs: Number(m.speech_ms) || 0 } : null);
     });
-    server!.stdin!.write(JSON.stringify({ text: pronounce(text), lang, out, speed }) + "\n"); // Changes only the text used for sound (src/pronounce.ts)
+    server!.stdin!.write(JSON.stringify({ text: sounded(text, lang), lang, out, speed }) + "\n"); // Changes only the text used for sound (src/pronounce.ts, src/latin.ts)
   });
 }
 
@@ -174,10 +182,10 @@ let seqId = 0;
 const line = new VoiceLine({
   player: () => (player && playerReady ? { play: (id, path) => player!.stdin!.write(JSON.stringify({ op: "play", id, path }) + "\n"), stop: () => player?.stdin!.write(`{"op":"stop"}\n`) } : null),
   solo: (item, got) => {
-    const lang = langOf(item.text);
+    const lang = langOf(item.text, koreanSaid.has(item.text));
     const p = got
       ? spawn("afplay", [got.out])
-      : spawn("say", ["-v", lang === "ko" ? "Yuna (Premium)" : "Samantha", "-r", String(Math.round(185 * speed)), item.text]);
+      : spawn("say", ["-v", lang === "ko" ? "Yuna (Premium)" : "Samantha", "-r", String(Math.round(185 * speed)), sounded(item.text, lang)]);
     const startedAt = Date.now();
     const done = new Promise<void>((res) => {
       p.on("exit", (code, signal) => {
@@ -197,10 +205,12 @@ const line = new VoiceLine({
 }, LEAD);
 
 /** Puts one sentence in the queue. Does not cut off the previous speech; speaks after it. */
-export function enqueue(text: string) {
+const koreanSaid = new Set<string>();
+export function enqueue(text: string, o: { korean?: boolean } = {}) {
   const clean = text.replace(/[*_`#]/g, "").trim();
   if (!clean) return;
-  const lang = langOf(clean);
+  if (o.korean) koreanSaid.add(clean); else koreanSaid.delete(clean);
+  const lang = langOf(clean, o.korean);
   const first = !line.speaking();
   if (first) { saidFrom = Date.now(); prevEnd = 0; }
   const t0 = Date.now();

@@ -43,13 +43,14 @@ PLACES = {("yours", "folders"): ("start", "pick"), ("yours", "go"): ("start", "p
           ("yours", ""): ("yours", "ready"), ("yours", "why2"): ("yours", "ready"), ("yours", "t0"): ("yours", "ready"), ("start", ""): ("start", "pick")}
 # inside the last step the picks may be gone back to: start again, try another
 FREE = ("pick", "job", "end")
-JOB_DOS = ("start", "reach", "program", "project", "say", "answer", "keep", "shorter", "undo", "stop", "again", "finish", "open")
+JOB_DOS = ("start", "reach", "program", "project", "say", "answer", "keep", "shorter", "undo", "stop", "again", "back", "finish", "open")
 EXAMPLES = ("fundraising", "demo-command-center")
 # earlier first runs: their ids still found in a home's first-run.json mean the step that took their place ("apply" is a step
 # of its own again)
 OLD_STEPS = {"welcome": "voice", "projects": "voice", "ask": "see", "key": "see", "guide": "project",
              **{s: "project" for s in ("fundraising", "answers", "fill", "coach", "dash", "roles", "review", "tour")}}
 STEP_FILE = Path(__file__).with_name("firstrun-steps.json")
+STOPS_FILE = Path(__file__).with_name("firstrun-stops.json")
 # Folders macOS guards with its own "access your … folder" dialog (spec 8.5): named before Aide reads them
 GUARDED = ("Documents", "Desktop", "Downloads", "Library/Mobile Documents")
 STT_MODEL = os.environ.get("VS_STT_MODEL", "mlx-community/whisper-large-v3-turbo")
@@ -120,7 +121,205 @@ def _rank(step: str, view: str) -> tuple:
 
 
 def active(h: Path) -> bool:
-    return state(h).get("step") != "done"
+    """The welcome comes first: not when it is over, nor when the user pressed Finish later."""
+    s = state(h)
+    return s.get("step") != "done" and not s.get("left_at")
+
+
+# ---------------------------------------------------------------- the guide bar: where, how long, back and forward
+
+def stop_table() -> dict:
+    return _read(STOPS_FILE, {"parts": [], "stops": []})
+
+
+def stop_of(step: str, view: str) -> int:
+    """The index of the stop a place belongs to (src/first-run-card.ts stopOf, the same)."""
+    stops = stop_table()["stops"]
+    at = f"{step}/{view}"
+    for want in (at, step):
+        for i, x in enumerate(stops):
+            if want in x["has"]:
+                return i
+    return 0
+
+
+def _switches(h: Path) -> tuple:
+    p = perms(h)
+    return (p.get("accessibility") is not False, p.get("screen") is not False)
+
+
+def _left_out(h: Path, s: dict, i: int) -> bool:
+    """Would leaving the stop now leave something of it out?"""
+    far, sid = int(s.get("far") or 0), stop_table()["stops"][i]["id"]
+    if i < far:
+        return False
+    if sid == "name":
+        return not s.get("name")
+    if sid == "screen":
+        p = perms(h)
+        return not (p.get("accessibility") and p.get("screen"))
+    return not (sid == "keys" and s.get("view") == "ready")
+
+
+def enter(h: Path, s: dict, to: tuple, how: str) -> bool:
+    """Keeps the furthest stop reached and what was left out when the run goes from s to the place `to` (before it is
+    written there). False: an automatic step must wait, because the user went back and is looking at an earlier stop.
+    how: "auto", "user" (their own press or words) or "skip". src/first-run-card.ts enter(), the same."""
+    stops = stop_table()["stops"]
+    i, j = stop_of(s["step"], s.get("view") or ""), stop_of(*to)
+    far, out = max(int(s.get("far") or 0), i), list(s.get("skipped") or [])
+    if how == "auto" and i < j and i < far:
+        return False
+    if j > i:
+        for k in range(i, j):
+            sid = stops[k]["id"]
+            done = k == i and (how != "skip" or not _left_out(h, {**s, "far": far}, k))
+            off = (sid == "screen" and not all(_switches(h))) or (sid == "eyes" and not _switches(h)[1])
+            if done and not off and how != "skip":
+                out = [x for x in out if x != sid]
+            elif (k >= far or (k == i and i == far)) and (not done or off) and sid not in out:
+                out.append(sid)
+    s["far"], s["skipped"] = max(far, j), out
+    return True
+
+
+def time_file(h: Path) -> Path: return ap.me_dir(h) / "first-run-time.json"
+
+
+def tick(h: Path, s: dict) -> dict:
+    """How long each stop has really taken: added as the page asks, never while paused, left or closed (over 10 s apart)."""
+    t = _read(time_file(h), {})
+    t = t if isinstance(t, dict) else {}
+    spent, now = dict(t.get("spent") or {}), time.time() - _gone()
+    if s.get("step") == "done" or s.get("paused_at") or s.get("left_at") or not s.get("opened_at"):
+        if t.get("at"):
+            ap._write(time_file(h), {"spent": spent, "at": 0})
+        return spent
+    gap = now - float(t.get("at") or 0)
+    if 0 <= gap < 1:
+        return spent
+    if gap <= 10:
+        sid = stop_table()["stops"][stop_of(s["step"], s.get("view") or "")]["id"]
+        spent[sid] = round(float(spent.get(sid) or 0) + gap, 2)
+    ap._write(time_file(h), {"spent": spent, "at": now})
+    return spent
+
+
+def time_left(spent: dict, cur: int, skipped: list, far: int) -> int:
+    """Minutes left: the usual length of what is still ahead, at the pace this user has gone so far."""
+    stops = stop_table()["stops"]
+    done = [x for k, x in enumerate(stops) if k < max(cur, far) and x["id"] not in skipped and x["id"] != "voice" and spent.get(x["id"], 0) > 10]
+    usual = sum(x["sec"] for x in done)
+    pace = max(0.75, min(2.5, sum(spent[x["id"]] for x in done) / usual)) if usual else 1.0
+    ahead = sum(x["sec"] for k, x in enumerate(stops) if k > cur) * pace
+    here = max(stops[cur]["sec"] * pace - float(spent.get(stops[cur]["id"]) or 0), min(15, stops[cur]["sec"]))
+    return max(1, int((ahead + here + 30) // 60))
+
+
+# the bar's Next inside an application: what it says, and the press Aide gets (src/first-job-questions.ts)
+MATERIAL_NEXT = {"material": ("Skip", {"do": "answer", "text": "skip the rest"}),  # id: the open question
+                 "material-ready": ("Next", {"do": "answer", "id": "ready", "text": "choose"})}
+
+
+def guide(h: Path, s: dict) -> dict:
+    """What the bar shows (cc/first-nav.js)."""
+    table = stop_table()
+    stops = table["stops"]
+    cur = stop_of(s["step"], s.get("view") or "")
+    far, out = max(int(s.get("far") or 0), cur), list(s.get("skipped") or [])
+    here = stops[cur]["part"]
+    parts = []
+    for n, name in enumerate(table["parts"]):
+        mine = [(k, x) for k, x in enumerate(stops) if x["part"] == n]
+        parts.append({"name": name, "here": n == here, "open": mine[0][0] <= far,
+                      "done": n != here and all(k < far and x["id"] not in out for k, x in mine)})
+    spent = tick(h, s)
+    if here == len(table["parts"]) - 1:
+        left = "Last part, no rush"
+    else:
+        left = f"About {time_left(spent, cur, out, far)} min {'in all' if far == 0 else 'left'}"
+    job_back = s["step"] == "start" and bool(job(h)) and (s.get("view") or "") != "pick"
+    nxt = None if stops[cur]["id"] == "start" else "Skip" if _left_out(h, {**s, "far": far}, cur) else "Next"
+    # inside the last part: the questions of the application material can be left, and "ready" leads on to the programs
+    phase = (job(h) or {}).get("phase") if job_back else None
+    if phase in MATERIAL_NEXT:
+        nxt = MATERIAL_NEXT[phase][0]
+    return {"parts": parts, "n": here + 1, "left": left, "paused": bool(s.get("paused_at")), "gone": bool(s.get("left_at")),
+            "visit": int(s.get("visit") or 0), "back": job_back or _back_to(h, s) is not None,
+            "next": nxt,
+            "choose": stops[cur]["id"] not in ("start", "voice"), "again": cur < far}
+
+
+def _back_to(h: Path, s: dict):
+    stops = stop_table()["stops"]
+    k = stop_of(s["step"], s.get("view") or "") - 1
+    if k >= 0 and stops[k]["id"] == "eyes" and not _switches(h)[1]:
+        k -= 1
+    return k if k >= 0 and stops[k]["id"] != "voice" else None
+
+
+def nav(h: Path, what: str, part=None) -> None:
+    """A press on the bar. Back and Next bump "visit": Aide then drops what it was saying and says the new place's line,
+    and the page loads that place afresh. What was done stays: permissions, the name, the job, the answers."""
+    if what not in ("back", "next", "choose", "part", "pause", "resume", "leave"):
+        raise KeyError("no such act")
+    table = stop_table()
+    stops = table["stops"]
+    with locked(h):
+        s = state(h)
+        if s["step"] == "done":
+            return
+        if what in ("pause", "leave"):
+            s["paused_at" if what == "pause" else "left_at"] = _now()
+            return save_state(h, s)
+        if what == "resume" and not (s.get("paused_at") or s.get("left_at")):
+            return
+        cur = stop_of(s["step"], s.get("view") or "")
+        far = max(int(s.get("far") or 0), cur)
+        for k in ("paused_at", "left_at"):
+            s.pop(k, None)
+        s["visit"] = int(s.get("visit") or 0) + 1
+        to, how = None, "user"
+        if what == "back":
+            if s["step"] == "start" and job(h) and (s.get("view") or "") != "pick":
+                s["visit"] -= 1
+                save_state(h, s)
+                return press(h, {"do": "back"})
+            to = _back_to(h, s)
+        elif what == "next" and s["step"] == "start" and (s.get("view") or "") != "pick" and (job(h) or {}).get("phase") in MATERIAL_NEXT:
+            s["visit"] -= 1
+            save_state(h, s)
+            j = job(h)
+            act = MATERIAL_NEXT[j["phase"]][1]
+            return press(h, {"id": str((j.get("ask") or {}).get("id") or ""), **act})
+        elif what == "next" and stops[cur]["id"] != "start":
+            to, how = cur + 1, "skip" if _left_out(h, {**s, "far": far}, cur) else "user"
+            # one switch at a time, as Skip has always done it
+            if s["step"] == "see" and (s.get("view") or "") in ("", "ax") and not _switches(h)[1]:
+                to = None
+                enter(h, s, ("see", "scr"), "skip")
+                s["view"], s["screen_at"] = "scr", _now()
+            elif stops[to]["id"] == "eyes" and not _switches(h)[1]:
+                to += 1
+        elif what == "choose":
+            to, how = len(stops) - 1, "skip"
+        elif what == "part":
+            first = next((k for k, x in enumerate(stops) if x["part"] == part), None)
+            if first is not None and first <= far and first != cur:
+                to, how = first, "skip" if first > cur and _left_out(h, {**s, "far": far}, cur) else "user"
+        if to is not None:
+            step, view = stops[to]["at"].split("/")
+            if stops[to]["id"] == "name" and s.get("name"):
+                view = "hi"
+            enter(h, s, (step, view), how)
+            s["step"] = step
+            for k in ("view", "say", "say_for", "missed", "restart_asked_at"):
+                s.pop(k, None)
+            if view:
+                s["view"] = view
+        save_state(h, s)
+        if page_file(h).exists():  # what the page said about the place that is left
+            ap._write(page_file(h), {k: v for k, v in (_read(page_file(h), {}) or {}).items() if k == "asks"})
 
 
 @contextmanager
@@ -314,6 +513,7 @@ def perms(h: Path) -> dict:
         return {"seen": False}
     return {"seen": True, "accessibility": bool(p.get("accessibility")), "screen": bool(p.get("screen")),
             "accessibility_refused": bool(p.get("accessibility_refused")), "screen_refused": bool(p.get("screen_refused")),
+            "screen_waits": bool(p.get("screen_waits")), "reopened": bool(p.get("reopened")),
             "microphone": str(p.get("microphone") or ""), "speech": str(p.get("speech") or ""), "at": p.get("at"),
             "typed": bool(p.get("typed"))}  # no microphone here (the real beta in a browser): every line asks to type
 
@@ -342,13 +542,14 @@ def journal(h: Path, since: str = "", limit: int = 30) -> list:
 def ask_file(h: Path) -> Path: return ap.me_dir(h) / "permissions-ask.json"
 
 
-def ask_mac(h: Path, what: str):
+def ask_mac(h: Path, what: str, pressed: bool = False):
     """Aide's helper reads this file and asks macOS once. "accessibility" and "screen" (step 3) put Aide in that Settings list.
-    "microphone" and "speech" (step 1) bring up the Mac's own Allow boxes. Only the helper can ask: the permission belongs to
+    "microphone" and "speech" (step 1) bring up the Mac's own Allow boxes. pressed: the user pressed the page's button, so the list
+    opens at once. "reopen": quit and reopen Aide for Screen Recording (the helper does it only if the switch is on). Only the helper can ask: the permission belongs to
     Aide.app, not to this server."""
-    if what not in ("accessibility", "screen", "microphone", "speech"):
+    if what not in ("accessibility", "screen", "microphone", "speech", "reopen"):
         raise KeyError("unknown permission")
-    ap._write(ask_file(h), {"ask": what, "at": _now()})
+    ap._write(ask_file(h), {"ask": what, "at": _now(), **({"open": True} if pressed else {})})
 
 
 # ---------------------------------------------------------------- what the page reads and changes
@@ -411,7 +612,10 @@ def _line(h: Path, s: dict) -> dict:
     t = t if isinstance(t, dict) else {}
     at, v = f"{s['step']}/{s.get('view') or ''}", t.get("voice")
     if isinstance(v, dict) and v.get("at") == at:
-        return {"told": v.get("state") in ("now", "over"), "over": v.get("state") == "over", "line_ms": v.get("ms") or 0, "cues": v.get("cues") or []}
+        if int(v.get("visit") or 0) == int(s.get("visit") or 0):
+            return {"told": v.get("state") in ("now", "over"), "over": v.get("state") == "over", "line_ms": v.get("ms") or 0, "cues": v.get("cues") or []}
+    if s.get("visit") and int((v or {}).get("visit") or 0) != int(s["visit"]):  # Aide has not said this place again yet
+        return {"told": False, "over": False, "line_ms": 0, "cues": []}
     return {"told": at in (t.get("told") or []), "over": False, "line_ms": 0, "cues": []}
 
 
@@ -430,7 +634,8 @@ def beat(h: Path) -> dict:
     s = state(h)
     return {"active": s["step"] != "done", "step": s["step"], "view": s.get("view") or "", "name": s.get("name") or "",
             "opened": bool(s.get("opened_at")), "missed": bool(s.get("missed")), "say": _say(s), "job": job(h), "mark": s.get("mark") or "",
-            "listening": key_held(h), "key_at": str((_read(key_file(h), None) or {}).get("at") or ""), "perms": perms(h), **_line(h, s)}
+            "listening": key_held(h), "key_at": str((_read(key_file(h), None) or {}).get("at") or ""), "perms": perms(h), **_line(h, s),
+            "guide": guide(h, s)}
 
 
 def view(h: Path) -> dict:
@@ -454,6 +659,7 @@ def view(h: Path) -> dict:
         "projects": [{k: r[k] for k in ("cwd", "name", "detail", "guarded", "on")} for r in rows],
         "voice": voice(h), "perms": p,
         "journal": journal(h, s.get("started_at", "")),
+        "guide": guide(h, s),
     }
 
 
@@ -473,12 +679,12 @@ def key_held(h: Path) -> bool:
         return False
 
 
-def _move(h: Path, step: str, view: str):
+def _move(h: Path, step: str, view: str, how: str = "user"):
     with locked(h):
-        _move_now(h, step, view)
+        _move_now(h, step, view, how)
 
 
-def _move_now(h: Path, step: str, view: str):
+def _move_now(h: Path, step: str, view: str, how: str = "user"):
     """Go to a place, only forwards: Aide may have moved on since the page last looked, and then this does nothing."""
     step, view = PLACES.get((step, view), (step, view))
     if step not in STEPS or (view and view not in VIEWS.get(step, ())):
@@ -486,6 +692,10 @@ def _move_now(h: Path, step: str, view: str):
     s = state(h)
     again = s["step"] == step == "start" and view in FREE and view != (s.get("view") or "")
     if not again and _rank(step, view) <= _rank(s["step"], s.get("view") or ""):
+        return
+    if how == "auto" and (s.get("paused_at") or s.get("left_at")):
+        return
+    if step != "done" and not enter(h, s, (step, view), how):
         return
     s["step"] = step
     for k in ("view", "say", "say_for", "missed"):  # they belong to the place that is left
@@ -506,11 +716,17 @@ def change(h: Path, body: dict) -> dict:
     """What the page may change: {"project": cwd, "on": bool} flips a switch; {"step": id} and {"view": id} (or both) move on,
     never back ("done" ends the welcome); {"opened": true} the black opening is over; {"asked": "screen"} the page asked macOS
     for Screen Recording again; {"restart": true} Restart Aide was pressed; {"job": {"do": ...}} the last page pressed
-    something (kept for Aide, see press()); "shown", "asks" and "fill" are the page's notes about its screen (page_note()).
+    something (kept for Aide, see press()); "shown", "asks" and "fill" are the page's notes about its screen (page_note());
+    {"nav": "back"|"next"|"choose"|"part"|"pause"|"resume"|"leave"} a press on the guide bar (nav()); "how" with a move:
+    "auto" (the page's own timers) or "skip".
     The last step fixes the path: any project on = "continue" (path B), all off = "scratch" (path A)."""
+    if "nav" in body:
+        nav(h, str(body["nav"]), body.get("part"))
     if "job" in body:
         press(h, body["job"])
     page_note(h, body)
+    if body.get("esc") and state(h)["step"] == "see":  # Escape typed in the page: Aide's Mac app closes its card
+        ap._write(ap.me_dir(h) / "first-run-esc.json", {"at": _now()})
     if "project" in body:
         set_project(h, str(body["project"]), bool(body.get("on")))
     if body.get("opened") or body.get("restart") or body.get("asked") == "screen":
@@ -529,7 +745,7 @@ def change(h: Path, body: dict) -> dict:
                 s.pop("back_at", None)
             save_state(h, s)
     if "step" in body:
-        _move(h, str(body["step"]), str(body.get("view") or ""))
+        _move(h, str(body["step"]), str(body.get("view") or ""), str(body.get("how") or "user"))
     elif "view" in body:  # inside the step it belongs to; a view of a step that is over does nothing
         v = str(body["view"] or "")
         here = state(h)["step"]  # "memory" is a view of two steps: the step the run is in decides
@@ -537,5 +753,5 @@ def change(h: Path, body: dict) -> dict:
         if not step:
             raise KeyError("no such view")
         if step == state(h)["step"]:
-            _move(h, step, v)
+            _move(h, step, v, str(body.get("how") or "user"))
     return beat(h) if not set(body) - {"shown", "asks", "fill"} else view(h)  # its notes come often: the quick answer is enough

@@ -10,6 +10,7 @@ import type { Program } from "./first-job-programs.js";
 
 export type Kind = "apply" | "fix" | "build";
 export type Field = { id: string; label: string; long: boolean; answer: string; source: string; quote: string; state: "empty" | "working" | "filled" | "ask" | "said" | "kept";
+  /** apply: found, but its source does not prove it: the user is asked to check it */ check?: boolean;
   /** apply, a box of a live form (first-job-form.ts) */ kind?: string; required?: boolean; max?: number; options?: string[] };
 /** fix: an agent of the project, and the proof it is suggested on. kit: one of the basic three */
 export type Agent = { name: string; does: string; may: string; access?: "read" | "change"; words?: string[]; why?: string; kit?: boolean };
@@ -29,7 +30,8 @@ export type Job = {
   programs?: Program[]; checked?: string; program?: Program | null;
   products?: { name: string; detail: string }[];
   form?: Field[];
-  ask?: { id: string; question: string } | null;
+  /** help: the short line under a question of the application material. check: it asks whether a found answer is right */
+  ask?: { id: string; question: string; help?: string; check?: boolean } | null;
   /** apply: none of the projects was it. The form is filled only from what the user says here */
   told?: boolean;
   check?: string;
@@ -65,7 +67,7 @@ export type Step = { n: number; asked: string; summary: string; state: "kept" | 
 export type JobDeps = FR.Deps & { point?: (o: { url: string; text?: string }) => Promise<boolean>; move: (view: string) => void;
   /** Aide's voice is sounding, or lines wait for it. Without it a line counts as begun when it is given to the voice. */ speaking?: () => boolean };
 /** What is kept beside the page's file: the engine's own notes (the page never reads it). */
-export type Work = { id?: string; words?: string; product?: string; queue?: string[]; saved?: number; pid?: number; touched?: string[]; bash?: boolean; spans?: [number, number][]; asked?: string;
+export type Work = { /** the line on how a project's tab differs from Claude Code was said */ tabSaid?: boolean; id?: string; words?: string; product?: string; queue?: string[]; saved?: number; pid?: number; touched?: string[]; bash?: boolean; spans?: [number, number][]; asked?: string;
   /** the change that is being made: its number (its copy and its card are named by it), and that the user said stop */
   n?: number; card?: string; stopping?: boolean; /** apply: what the user did not open */ shut?: string[]; /** fix: past chats stay unread */ nochats?: boolean; /** apply: the form's tab in Aide's browser */ tab?: string; where?: "inside" | "own" };
 /** The file with no job in it: only that a press was heard, and what Aide said to it. */
@@ -251,6 +253,11 @@ export function ask(id: string, system: string, prompt: string, timeoutMs = Numb
 export function jsonIn(text: string): any {
   try { return JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] ?? ""); } catch { return null; }
 }
+/** Words that ask for something to be done now, not an answer: "play morning coffee", "can you open my mail" */
+export const wish = (t: string) => /^\W*(?:(?:hey )?aide[,\s]+)?(?:(?:can|could|will|would) you |please (?!skip)|i want you to )\w/i.test(t)
+  || /^\W*(?:play|pause|resume|mute|unmute|turn (?:up|down|on|off)|open|close|show me|apply(?! (?:to|for)\b))\b/i.test(t) && t.trim().split(/\s+/).length <= 6;
+/** A name in the middle of a sentence's end: "Founders, Inc." gets no second full stop */
+export const period = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 export const oneLine = (s: unknown, max: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 const AGREE = "yes yeah yep yup sure ok okay please go ahead do it that this them all of the agents create make add allow sign in connect to github thanks thank you sounds good right correct fine let's lets us now".split(" ");

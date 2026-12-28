@@ -6,11 +6,31 @@
 // afterwards with Target.createTarget {background:true} (cdp.ts newBackgroundTab) opens without raising anything.
 // A tab the user asks to see ("open and show me") is raised on purpose elsewhere (activate / mux activate), not here.
 import { spawnSync } from "node:child_process";
-import { userInfo } from "node:os";
+import { homedir, userInfo } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as P from "./aide-paths.js";
 
 const CHROME_BIN = process.env.VS_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const frontPid = () => String(spawnSync("sh", ["-c", "lsappinfo info -only pid $(lsappinfo front) | tr -dc 0-9"], { encoding: "utf8" }).stdout ?? "").trim();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Aide's one browser: the profile and the port that the job search hands, the program forms and LinkedIn all use, so a
+ *  sign-in made once stays for all of them. port 0 means: a sample walk or a test, which takes a free port of its own. 0 is
+ *  never passed on to Chrome: it then marks every page as automated (navigator.webdriver) and Google refuses the sign-in
+ *  (measured 2026-12-28). */
+export function aideBrowser(): { port: number; profile: string } {
+  const real = !process.env.HOME || process.env.HOME === userInfo().homedir;
+  const usual = real && P.AIDE_HOME() === join(homedir(), ".aide");
+  const profile = process.env.VS_BROWSER_PROFILE ?? (usual ? fileURLToPath(new URL("../browser-data", import.meta.url)) : join(P.AIDE_HOME(), "browser-data"));
+  return { port: Number(process.env.AIDE_DEDICATED_CDP ?? process.env.VS_CDP_PORT ?? (usual ? 9444 : real ? 9474 : 0)), profile };
+}
+
+/** Its window comes in front of the user: only when they are asked to do something there */
+export function raiseChrome(port: number) {
+  const pid = Number(pidOn(port));
+  if (pid) spawnSync("osascript", ["-l", "JavaScript", "-e", `ObjC.import('AppKit'); const a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${pid}); a.unhide; a.activateWithOptions(2)`], { timeout: 8000 });
+}
 
 /** Start the dedicated Chrome without bringing it forward and without a window. Returns when it answers on `port`. */
 export async function launchDedicatedChrome(port: number, profile: string): Promise<void> {

@@ -39,6 +39,8 @@ const press = (body: object) => post("/api/firstrun", { job: body });
 const say = (text: string) => post("/act", { say: text });
 /** The "your things" step, as Command Center's page presses it */
 const things = (text: string) => post("/api/fundraising/press", { do: "things", id: "all", text });
+/** "Skip the rest" under the open question of the application material */
+const leaveQuestions = async () => post("/api/fundraising/press", { do: "material", id: (await job()).ask.id, text: "skip the rest" });
 
 let target: any;
 await until(async () => { try { target = (await (await fetch(`http://127.0.0.1:${CPORT}/json`)).json() as any[]).find((x) => x.type === "page"); } catch {} return !!target; });
@@ -194,6 +196,13 @@ ok("the things are found after a yes", await allowing(async () => (await job())?
 await things("latest");
 await card("missing", "Waiting for you to show me the rest");
 await things("skip");
+// the application material: the questions first, one at a time, then "ready"; only then a program
+await card("material", "Waiting for your answer");
+await suggests("Skip the rest.");
+await leaveQuestions();
+await card("material-ready", "Your application material is ready");
+await suggests("Choose a program.");
+await press({ do: "answer", id: "ready", text: "choose" });
 await card("program", "Waiting for you to pick a program");
 ok("the shortlist that comes with Aide is there", (await job()).programs.length >= 5);
 await press({ do: "program", id: (await job()).programs[0].id });
@@ -249,6 +258,10 @@ async function toPrograms() {
   await things("no");
   await until(async () => (await job())?.phase === "missing");
   await things("skip");
+  await until(async () => ["material", "material-ready"].includes((await job())?.phase), 20000);
+  if ((await job()).phase === "material") await leaveQuestions();
+  await until(async () => (await job())?.phase === "material-ready", 20000);
+  await press({ do: "answer", id: "ready", text: "choose" });
   await until(async () => (await job())?.phase === "program", 20000);
 }
 // apply from the three starts stays in the page: each program is a row with its own "Start application", the form opens in

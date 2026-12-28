@@ -114,6 +114,11 @@
 .fr-th em{flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #bbb;box-sizing:border-box;display:grid;place-items:center;font:700 11px var(--sans);color:#fff}.fr-th.found em,.fr-th.kept em{background:#171717;box-shadow:none}.fr-th.on em{box-shadow:none;border:2px solid #171717;border-right-color:transparent;animation:frsp .8s linear infinite}
 .fr-flow .fr-thh{margin:14px 0 7px!important;font:600 13px var(--sans);color:var(--ink-3)}.fr-thd{position:sticky;bottom:var(--fr-foot,0px);display:flex;gap:8px;align-items:center;margin:0;padding:14px 0;background:#fff}.fr-thd span{font-size:13px;color:var(--ink-3)}
 @media(prefers-reduced-motion:reduce){.fr-th.on em{animation:none}}
+.fr-quiet{margin:0 0 14px;font-size:12.5px;line-height:1.5;color:var(--ink-4)}
+.fr-mq{padding:11px 18px 12px;border-top:1px solid var(--line-2);font-size:14px;line-height:1.45}.fr-mq:first-child{border-top:0}.fr-mq-top{display:flex;gap:10px;align-items:flex-start}.fr-mq-top>div{flex:1;min-width:0}.fr-mq small{display:block;font-size:12px;color:var(--ink-4)}.fr-mq span.a{display:block;overflow-wrap:anywhere}.fr-mq.gap span.a{color:var(--ink-4)}.fr-mq .src{margin:2px 0 0;font-size:12px;color:var(--ink-4);overflow-wrap:anywhere}.fr-mq .fr-b{padding:4px 11px;font-size:12px;border-radius:99px;white-space:nowrap}
+.fr-check{display:inline-block;margin-left:6px;padding:0 8px;border-radius:99px;box-shadow:inset 0 0 0 1px #171717;font:600 11px var(--sans);font-style:normal;color:#171717}
+.fr-mq.now{background:#f1f1f1;box-shadow:inset 3px 0 0 #171717;padding-bottom:14px}.fr-mq.now .q{margin:8px 0 0;font:400 19px/1.3 var(--serif,Georgia,serif)}.fr-mq.now .h{margin:2px 0 8px;font-size:12.5px;color:var(--ink-3)}.fr-mq form{display:flex;flex-wrap:wrap;gap:8px}.fr-mq input{flex:1 1 220px;min-width:0;font:14px var(--sans);padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}.fr-mq:not(.now) form{margin-top:8px}
+.fr-ready{margin:0 0 14px;padding:14px 18px;border:1px solid #171717;border-radius:14px}.fr-ready p{margin:0 0 10px;font-size:15px}
 .fr-flow .fr-list .fr-line b{font-size:18px}.fr-flow .fr-none b{color:var(--ink-3)}
 </style>`);
 
@@ -185,28 +190,21 @@
   }
 
   const size = (text, most) => most?.words ? `${String(text).split(/\s+/).filter(Boolean).length} of ${most.words} words` : `${String(text).length} of ${most?.characters || 0} characters`;
-  const whence = a => a.state === "said" || /^you /.test(a.source || "") ? `You said this${/on (\d{4}-\d\d-\d\d)$/.test(a.source) ? ` on ${esc(day(a.source.slice(-10)))}` : ""}.` : a.source ? `From ${esc(a.source === "git" ? "the project's version history" : a.source)}: \u201c${esc(a.quote)}\u201d` : "";
+  const whence = a => / and you said it is right$/.test(a.source || "") ? `From ${esc(a.source.replace(/,? and you said it is right$/, "").replace(/,$/, ""))}, and you said it is right.` : a.state === "said" || /^you /.test(a.source || "") ? `You said this${/on (\d{4}-\d\d-\d\d)$/.test(a.source) ? ` on ${esc(day(a.source.slice(-10)))}` : ""}.` : a.source ? `From ${esc(a.source === "git" ? "the project's version history" : a.source)}: \u201c${esc(a.quote)}\u201d` : "";
   /** Where an answer comes from, in two or three words beside its name. The words it rests on open on a press */
   const from = a => !a.answer ? "" : ` <i>\u00b7 ${a.state === "said" || /^you /.test(a.source || "") ? "you said it" : `from ${esc(a.source === "git" ? "the version history" : a.source || "your project")}`}</i>`;
-  /** What the number of answers is made of, so that a larger one later is no surprise */
-  const made = (list, name) => {
-    const n = { project: 0, things: 0, you: 0 };
-    list.filter(a => a.answer).forEach(a => n[a.state === "said" || /^you /.test(a.source || "") ? "you" : /^your (CV|LinkedIn|pitch deck)$/.test(a.source || "") ? "things" : "project"]++);
-    return [n.project && `${n.project} from ${esc(name || "your project")}`, n.things && `${n.things} from your CV, LinkedIn or deck`, n.you && `${n.you} you said`].filter(Boolean).join(", ");
-  };
-  const why = (list, name) => { const text = made(list, name); return text ? `<p class="fr-made">${text}.</p>` : ""; };
   /** One answer: a line. A press opens where it comes from; Copy is always there */
   function answerRow(p, s, a, busy) {
     const key = `${setKey(p, s)}|${a.id}`, data = `data-set="${esc(setKey(p, s))}" data-id="${esc(a.id)}"`, editing = REAL.edit === key, on = !!REAL.open[`q-${key}`] || editing;
-    return `<div class="fr-one${on ? " on" : ""}${a.answer ? "" : " gap"}" data-answer-row="${esc(a.id)}"><div class="fr-one-top"><button type="button" class="fr-open" data-toggle="q-${esc(key)}" aria-expanded="${on}"><small>${esc(a.label)}${from(a)}</small><span>${esc(a.answer || "Still blank")}</span>${!on && String(a.answer).length > 48 ? `<em class="fr-more">Show all</em>` : ""}</button>
+    return `<div class="fr-one${on ? " on" : ""}${a.answer ? "" : " gap"}" data-answer-row="${esc(a.id)}"><div class="fr-one-top"><button type="button" class="fr-open" data-toggle="q-${esc(key)}" aria-expanded="${on}"><small>${esc(a.label)}${from(a)}${a.check ? ` <em class="fr-check">Please check</em>` : ""}</small><span>${esc(a.answer || "Still blank")}</span>${!on && String(a.answer).length > 48 ? `<em class="fr-more">Show all</em>` : ""}</button>
       ${a.answer ? `<button type="button" class="fr-b" data-copy ${data}>Copy</button>` : ""}</div>
       ${on ? `<p class="src">${a.answer ? `${whence(a)} ${esc(size(a.answer, a.most))}.` : `${a.skipped ? "You skipped this one." : "I found nothing I can show you a source for."} Still missing: ${esc(a.missing)}.`}${editing ? "" : ` <button type="button" class="fr-hon" data-edit ${data}${busy ? " disabled" : ""}>${a.answer ? "Change it" : "Add it"}</button>`}</p>` : ""}
       ${editing ? `<form data-fill ${data}><input name="text" data-keep="fill-${esc(key)}" value="${esc(a.answer)}" aria-label="${esc(a.label)}" autocomplete="off"><button class="fr-b main">Save</button><button type="button" class="fr-b text" data-noedit>Cancel</button></form>` : ""}</div>`;
   }
   function answerSet(r, p, s) {
     const busy = jobOn(r), ids = new Set(p.questions.map(q => q.id)), used = new Set(s.answers.map(a => a.asks)), first = l => [...l.filter(a => a.answer), ...l.filter(a => !a.answer)], mine = first(s.answers.filter(a => ids.has(a.asks))), rest = first(s.answers.filter(a => !ids.has(a.asks)));
-    const also = p.questions.filter(q => !used.has(q.id)), rows = l => l.map(a => answerRow(p, s, a, busy)).join(""), n = s.answers.filter(a => a.answer).length, b = s.answers.length - n;
-    return `<div class="fr-set" data-set-of="${esc(p.id)}"><h4>${n} of ${s.answers.length} answers prepared${b ? `, ${b} blank` : ""}${s.product ? ` \u00b7 for ${esc(s.product)}` : ""}</h4>${why(s.answers, s.project?.name)}
+    const also = p.questions.filter(q => !used.has(q.id)), rows = l => l.map(a => answerRow(p, s, a, busy)).join("");
+    return `<div class="fr-set" data-set-of="${esc(p.id)}"><h4>Answers for this form${s.product ? ` \u00b7 for ${esc(s.product)}` : ""}</h4>
       ${rows(mine)}${mine.length ? `<h4>Also on my practice form</h4>` : ""}${rows(rest)}
       ${also.length ? `<h4>It also asks, and I have no answer yet</h4>${also.map(q => `<div class="fr-one"><p class="src" style="margin:8px 0">${esc(q.question)}</p></div>`).join("")}` : ""}</div>`;
   }
@@ -217,7 +215,7 @@
     if (!list.length) return "";
     const n = list.filter(a => a.answer).length, you = list.filter(a => !a.answer && a.state === "ask").length, b = list.length - n - you;
     if (j.phase === "reading" && !n) return `<div class="fr-set" id="fr-draft"><h4>${list.length} answers to fill</h4>${list.map(a => `<div class="fr-one gap"><p class="src" style="margin:9px 0">${esc(a.label)}</p></div>`).join("")}</div>`;
-    return `<div class="fr-set" id="fr-draft"><h4>${j.told && j.phase === "ask" ? "First, two things from you" : `${n} of ${list.length} ${real ? "boxes filled" : "answers prepared"}${you ? ` \u00b7 ${you} for you` : ""}${b ? ` \u00b7 ${b === 1 ? "1 stays blank" : `${b} stay blank`}` : ""}`}</h4>${real ? "" : why(list, j.project?.name)}${list.map(a => { const k = `w-${a.id}`, on = !!REAL.open[k] || a.id === at && !!a.answer;
+    return `<div class="fr-set" id="fr-draft"><h4>${j.told && j.phase === "ask" ? "First, two things from you" : real ? `${n} of ${list.length} boxes filled${you ? ` \u00b7 ${you} for you` : ""}${b ? ` \u00b7 ${b === 1 ? "1 stays blank" : `${b} stay blank`}` : ""}` : "Answers for this form"}</h4>${list.map(a => { const k = `w-${a.id}`, on = !!REAL.open[k] || a.id === at && !!a.answer;
       return `<div class="fr-one${on ? " on" : ""}${a.id === at ? " now" : ""}${a.answer ? "" : " gap"}" data-answer-row="${esc(a.id)}"><button type="button" class="fr-open" style="width:100%" data-toggle="${esc(k)}" aria-expanded="${on}"><small>${esc(a.label)}${from(a)}</small><span>${esc(a.answer || (a.state === "working" ? "\u2026" : a.id === at ? "Only you know this" : a.state === "ask" ? "For you, soon" : j.told ? "Not yet" : "Stays blank for now"))}</span></button>${on && a.answer ? `<p class="src">${whence(a)}</p>` : ""}</div>`; }).join("")}</div>`;
   }
 
@@ -237,7 +235,7 @@
   const startLabel = p => p.passed ? "Prepare anyway" : p.status === "practiced" ? "Practice again" : "Start application";
   /** A program in the list: its name, when, and how far the user is. The rest is in the side panel */
   function line(r, p) {
-    const s = p.sets[0], far = GONE.has(p.status) || p.status === "practiced" ? STATUS[p.status] : s ? `${s.answers.filter(a => a.answer).length} of ${s.answers.length} answers` : p.status === "shortlisted" ? "" : STATUS[p.status] || p.status;
+    const s = p.sets[0], far = GONE.has(p.status) || p.status === "practiced" ? STATUS[p.status] : s ? "Answers ready" : p.status === "shortlisted" ? "" : STATUS[p.status] || p.status;
     return `<button type="button" class="fr-line${REAL.side === p.id ? " on" : ""}${p.passed ? " over" : ""}" data-real="${esc(p.id)}" data-side="${esc(p.id)}" aria-expanded="${REAL.side === p.id}"><b>${esc(p.name)}</b><span>${esc(far)}</span><i>${esc(short(p))}</i></button>`;
   }
   function drawer(r, p) {
@@ -260,7 +258,7 @@
    *  card asks; what can be clicked is here too. */
   /** What most programs ask of a founder, before any form: found, checked by the user, or shown by them. It is on
    *  Application material, where it stays as the user's own profile. */
-  const THINGS = { things: ["Your things for every form", "Aide would read your CV and deck in Documents and Downloads, your GitHub, your own LinkedIn page, and this project's files and Claude Code chats. Claude reads the text it finds."], finding: ["Looking for your things", "Only where you said yes. Claude reads the text Aide finds. Your files stay where they are."], latest: ["Are these your latest?", "Press Not this one if there is a newer one."], missing: ["Only these are missing", "Choose the file or type a link, or go on without. Claude reads the text of your CV and deck."], "ready-things": ["Your things are ready", "Aide keeps where they are, and uses them for the next form too."] };
+  const THINGS = { things: ["Your things for every form", "It also reads this project's files and your Claude Code chats. Claude reads the text Aide finds."], finding: ["Looking for your things", "Only where you said yes. Claude reads the text Aide finds. Your files stay where they are."], latest: ["Are these your latest?", "Press Not this one if there is a newer one."], missing: ["Only these are missing", "Choose the file or type a link, or go on without. Claude reads the text of your CV and deck."], "ready-things": ["Your things are ready", "Aide keeps where they are, and uses them for the next form too."] };
   const HINT = { cv: "Your background", portfolio: "What you have made", linkedin: "Your own profile page", github: "Your code and releases", cofounder: "Who builds it with you", deck: "The company in a few pages", demo: "The product at work" };
   const inThings = j => !!j?.flow && !!THINGS[j.phase];
   const PRESS = { choose: "Choose file", open: "Open my profile", connect: "Connect", solo: "It's just me", skip: "Skip", undo: "Undo" };
@@ -296,7 +294,7 @@
     const found = (j.things || []).filter(t => t.state === "found").length, turned = (j.things || []).some(t => can(t).includes("undo"));
     const yes = !found ? "Go on" : turned ? "Yes, the rest" : found === 1 ? "Yes, it is" : "Yes, all latest";
     const low = { things: press1("all", "yes", "Yes, look for them", 1) + press1("all", "no", "I'll show you myself"), latest: press1("all", "latest", yes, 1), missing: press1("all", "skip", "Go on without them") }[j.phase];
-    return `<section class="fr-flow" id="fr-things" data-real="flow"><h3 class="fr-th-t">${title}</h3><p class="fr-sub2">${sub}</p>${j.say && !["things", "latest"].includes(j.phase) ? `<p class="fr-say" role="status"><b>Aide:</b> ${esc(j.say)}</p>` : ""}${part("you", "About you")}${part("company", `About ${esc(j.project?.name || "the company")}`)}${saved(FR.last.r.mine)}${low ? `<div class="fr-thd">${low}</div>` : ""}</section>`;
+    return `<section class="fr-flow" id="fr-things" data-real="flow"><h3 class="fr-th-t">${title}</h3>${j.phase === "things" ? "" : `<p class="fr-sub2">${sub}</p>`}${j.say && j.phase !== "latest" ? `<p class="fr-say" role="status"><b>Aide:</b> ${esc(j.say)}</p>` : ""}${j.phase === "things" ? `<p class="fr-quiet">${sub}</p>` : ""}${part("you", "About you")}${part("company", `About ${esc(j.project?.name || "the company")}`)}${saved(FR.last.r.mine)}${low ? `<div class="fr-thd">${low}</div>` : ""}</section>`;
   }
   const FROM = { cv: "your CV", linkedin: "your LinkedIn", deck: "your pitch deck" };
   const shortDay = iso => iso ? new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${iso}T12:00:00Z`)) : "";
@@ -318,9 +316,43 @@
     return `<section class="fr-flow" id="fr-mine" data-real="flow"><p class="fr-sub2">Your things for every form. Aide keeps where each file is, not a copy. Claude reads their text to prepare answers.</p>${REAL.error?.id === "flow" ? `<p class="fr-err" role="alert">${esc(REAL.error.text)}</p>` : j?.say && REAL.said ? `<p class="fr-say" role="status"><b>Aide:</b> ${esc(j.say)}</p>` : ""}
       ${part("you", "About you")}${part("company", `About ${esc(m.project || "your project")}`)}${saved(m)}${group("Rules", m.rules.map(t => `<div class="fr-fact"><span>${esc(t)}</span></div>`).join(""))}</section>`;
   }
+  // ---------------------------------------------------------------- the application material: one box for each common question
+
+  /** While the job gets the material ready, the page is Application material and follows it */
+  const MATERIAL_PHASES = new Set(["things", "finding", "latest", "missing", "ready-things", "allow", "connect", "product", "reading", "material", "material-ready"]);
+  const inMaterial = j => !!j?.flow && (MATERIAL_PHASES.has(j.phase) || j.phase === "ask" && !!j.told);
+  const confirmedSource = s => /, and you said it is right$/.test(s || "");
+  const sourceSay = a => confirmedSource(a.source) ? `From ${esc(a.source.replace(/, and you said it is right$/, ""))}, and you said it is right` : a.state === "said" || /^you /.test(a.source || "") ? "You said this" : `From ${esc(a.source === "git" ? "the project's version history" : a.source)}: \u201c${esc(a.quote)}\u201d`;
+  function materialBox(r, m) {
+    const j = r.job, live = inMaterial(j) && j.project?.cwd === m.cwd, form = live ? j.form || [] : [];
+    const where = `data-cwd="${esc(m.cwd)}" data-product="${esc(m.product)}"`;
+    const button = (id, text, label, main) => `<button type="button" class="fr-b${main ? " main" : ""}" data-do="material" data-id="${esc(id)}" data-text="${esc(text)}" ${where}>${label}</button>`;
+    const box = x => {
+      const f = form.find(y => y.id === x.id), told = live && j.phase === "ask" && !!j.told, now = live && (j.phase === "material" || told) && j.ask?.id === x.id;
+      // while the answers are read they come in one by one
+      const a = live && j.phase === "reading" && f ? { ...x, answer: f.answer, source: f.source, quote: f.quote, state: f.state, check: f.check } : x;
+      const key = `m-${m.cwd}-${x.id}`, editing = REAL.edit === key, check = a.check && a.answer;
+      const text = a.answer ? esc(a.answer) : live && j.phase === "reading" ? "\u2026" : a.skipped ? "Skipped" : "Not answered yet";
+      const input = (label, value) => `<input name="text" data-keep="mat-${esc(x.id)}" value="${esc(value)}" aria-label="${esc(label)}" placeholder="${document.body.classList.contains("no-mic") ? "Type it here" : "Say it, or type it here"}" autocomplete="off"><button class="fr-b main">Save</button>`;
+      let low = "";
+      if (now) low = `<p class="q">${esc(j.ask.check ? "Is this right?" : j.ask.question)}</p><p class="h">${esc(j.ask.help || x.help || "")}</p><form data-mat="${esc(x.id)}" ${where}>${input(x.question, "")}${j.ask.check ? button(x.id, "yes", "Yes, that's right") : ""}${button(x.id, "skip", "Skip")}${told ? "" : button(x.id, "skip the rest", "Skip the rest")}</form>`;
+      else if (editing) low = `<form data-mat="${esc(x.id)}" ${where}>${input(x.question, a.answer)}<button type="button" class="fr-b text" data-noedit>Cancel</button></form>`;
+      const act = now || editing || live && j.phase === "reading" ? "" : `${check ? button(x.id, "yes", "It's right") : ""} <button type="button" class="fr-b" data-edit data-set="m-${esc(m.cwd)}" data-id="${esc(x.id)}">${a.answer ? "Change" : "Add"}</button>`;
+      return `<div class="fr-mq${now ? " now" : ""}${a.answer ? "" : " gap"}" data-mq="${esc(x.id)}"><div class="fr-mq-top"><div><small>${esc(x.label)}${check ? `<em class="fr-check">Please check</em>` : ""}</small><span class="a">${text}</span>${a.answer ? `<p class="src">${sourceSay(a)}</p>` : ""}</div><span class="fr-acts">${act}</span></div>${low}</div>`;
+    };
+    const common = m.items.filter(x => x.common), more = m.items.filter(x => !x.common), have = common.filter(x => x.answer).length;
+    const ask = { allow: ["files", "Allow"], connect: ["github", "Sign in"] }[j?.phase];
+    const sources = live && ["allow", "connect", "reading"].includes(j.phase) ? `<div class="fr-list" style="margin-bottom:12px">${(j.sources || []).map(s => `<div class="fr-src ${esc(s.state)}"><em aria-hidden="true">${s.state === "done" ? "\u2713" : ""}</em><b>${esc(s.name)}</b><span>${esc(s.note || "")}</span>${s.state === "ask" && ask && (s.id === "github" || s.id === "chats") ? `<button type="button" class="fr-b main" data-do="reach" data-id="${ask[0]}" data-text="yes">${ask[1]}</button>` : ""}</div>`).join("")}</div>` : "";
+    const say = live && ["allow", "connect", "reading", "product"].includes(j.phase) || live && (j.phase === "material" || j.phase === "ask") ? `<p class="fr-say" role="status" style="margin:0 0 12px"><b>Aide:</b> ${esc(j.say)}</p>` : "";
+    const product = live && j.phase === "product" ? `<div class="fr-act" style="margin:0 0 12px">${(j.products || []).map(x => `<button type="button" class="fr-b" data-do="answer" data-id="product" data-text="${esc(x.name)}">${esc(x.name)}</button>`).join("")}</div>` : "";
+    // the two ways on are equal: nothing here pushes
+    const ready = live && j.phase === "material-ready" ? `<div class="fr-ready" role="status"><p>${esc(j.say)}</p><div class="fr-act" style="margin:0"><button type="button" class="fr-b" data-do="answer" data-id="ready" data-text="choose">Choose a program</button><button type="button" class="fr-b" data-do="answer" data-id="ready" data-text="later">Later</button></div></div>` : "";
+    return `<section class="fr-flow" id="fr-material" data-real="flow"><h3 class="fr-th-t">Your answers \u00b7 ${have} of ${common.length}${m.name && m.name !== "your project" ? ` \u00b7 ${esc(m.name)}` : ""}</h3>${say}${ready}${product}${sources}<div class="fr-list">${common.map(box).join("")}</div>${more.length ? group("Some forms also ask", more.map(box).join("")) : ""}</section>`;
+  }
   /** The body of "Profile & rules": the step while it runs, then the user's own; the made-up example only until there is one */
   function profileBody(r) {
     if (inThings(r.job)) return things(r.job);
+    if (r.material) return materialBox(r, r.material) + (r.mine && !inMaterial(r.job) ? ownProfile(r) : "") + (inMaterial(r.job) && r.mine ? saved(r.mine) : "");
     if (r.mine) return ownProfile(r);
     return `<div class="fr-rows" id="fr-profile">${(r.profile || []).map(x => `<div class="fr-row" data-id="${esc(x.id || "")}"><span>${esc(x.label)}</span>
           <div${x.empty ? ' class="fr-empty"' : ""}>${esc(x.value)}</div></div>`).join("")}
@@ -330,7 +362,7 @@
    *  script may send the page to the programs when a job begins, so this holds until the user picks a page themselves. */
   function move(r, at) {
     const j = r.job;
-    if (inThings(j)) {
+    if (inMaterial(j)) {
       REAL.moved = j.id;
       if (at !== "material" && REAL.stay !== j.id) { FR.tab = "profile"; svcGo("fundraising", "material"); return true; }
     } else if (j?.flow && REAL.moved === j.id && !["done", "failed", "undone"].includes(j.phase)) {
@@ -343,14 +375,11 @@
   function flow(r) {
     const j = r.job, name = j.project?.name || "", pick = (title, sub, rows) => `<section class="fr-flow" data-real="flow"><h2 class="fr-t">${title}</h2>${sub ? `<p class="fr-sub2">${sub}</p>` : ""}<div class="fr-list">${rows}</div></section>`;
     if (j.phase === "which") return pick("Which project are you applying with?", "", (j.projects || []).map(x => `<button type="button" class="fr-line" data-do="project" data-cwd="${esc(x.cwd)}"><b>${esc(x.name)}</b><i>${esc(x.detail || "")}</i></button>`).join("") + `<button type="button" class="fr-line fr-none" data-do="none"><b>None of these</b><i>I'll tell you about it</i></button>`);
-    if (THINGS[j.phase]) return `<section class="fr-flow" data-real="flow"><h2 class="fr-t">Getting your things ready</h2><p class="fr-sub2">It is on Application material.</p><button type="button" class="fr-b main" data-to-material>Show it</button></section>`;
-    // the answers stay under the list: the page does not leave them before the user has started one
-    if (j.phase === "program") { const n = (j.form || []).filter(a => a.answer).length; return pick("Which program first?", `${n} of ${(j.form || []).length} answers are ready for ${esc(name)}. You can use them for every program, and read them below.`, r.real.programs.map(p => { const k = `v-${p.id}`, open = !!REAL.open[k]; return `<div class="fr-prog${p.passed ? " over" : ""}"><button type="button" class="fr-look" data-toggle="${esc(k)}" aria-expanded="${open}"><b>${esc(p.name)}</b><i>${esc(short(p))}</i></button>${GONE.has(p.status) ? `<span class="fr-sent">${esc(STATUS[p.status])}</span>` : `<button type="button" class="fr-b" data-do="program" data-id="${esc(p.id)}">${startLabel(p)}</button>`}${open ? `<dl class="fr-facts">${FACTS.map(([x, l]) => fact(p, x, l)).join("")}</dl>` : ""}</div>`; }).join("")).replace(/<\/section>$/, `${saved(r.mine)}${draft(j)}</section>`); }
-    if (["opening", "signin", "filling", "ready", "sent"].includes(j.phase) || j.phase === "ask" && !j.told) return `<section class="fr-flow" data-real="flow"><h2 class="fr-t">${esc(r.real.programs.find(p => p.id === j.program)?.name || "")}</h2><p class="fr-sub2">Aide has this form open in its own browser, for ${esc(name)}.</p>${saved(r.mine)}${draft(j)}</section>`;
-    const ask = { allow: ["files", "Allow"], connect: ["github", "Sign in"] }[j.phase];
-    const src = (j.sources || []).map(s => `<div class="fr-src ${esc(s.state)}"><em aria-hidden="true">${s.state === "done" ? "\u2713" : ""}</em><b>${esc(s.name)}</b><span>${esc(s.note || "")}</span>${s.state === "ask" && ask && (s.id === "github" || s.id === "chats") ? `<button type="button" class="fr-b main" data-do="reach" data-id="${ask[0]}" data-text="yes">${ask[1]}</button>` : ""}</div>`).join("");
-    const sub = j.phase === "reading" ? "This can take a little while. You can leave this page open and do something else." : j.phase === "ask" && j.ask ? "Tell Aide the answers it could not find." : "";
-    return `<section class="fr-flow" data-real="flow"><h2 class="fr-t">${esc(j.told ? "Tell me about it" : name)}</h2>${sub ? `<p class="fr-sub2">${sub}</p>` : ""}${src && !j.told ? `<div class="fr-list">${src}</div>` : ""}${draft(j)}${j.told ? "" : saved(r.mine)}</section>`;
+    if (inMaterial(j)) return `<section class="fr-flow" data-real="flow"><h2 class="fr-t">Getting your application material ready</h2><p class="fr-sub2">It is on Application material.</p><button type="button" class="fr-b main" data-to-material>Show it</button></section>`;
+    // the programs only: the answers are on Application material
+    if (j.phase === "program") return pick("Which program first?", `Your answers for ${esc(name)} are on Application material. You can use them for every program.`, r.real.programs.map(p => { const k = `v-${p.id}`, open = !!REAL.open[k]; return `<div class="fr-prog${p.passed ? " over" : ""}"><button type="button" class="fr-look" data-toggle="${esc(k)}" aria-expanded="${open}"><b>${esc(p.name)}</b><i>${esc(short(p))}</i></button>${GONE.has(p.status) ? `<span class="fr-sent">${esc(STATUS[p.status])}</span>` : `<button type="button" class="fr-b" data-do="program" data-id="${esc(p.id)}">${startLabel(p)}</button>`}${open ? `<dl class="fr-facts">${FACTS.map(([x, l]) => fact(p, x, l)).join("")}</dl>` : ""}</div>`; }).join(""));
+    // this program's own form: its boxes once they are the real ones
+    return `<section class="fr-flow" data-real="flow"><h2 class="fr-t">${esc(r.real.programs.find(p => p.id === j.program)?.name || name)}</h2><p class="fr-sub2">Aide has this form open in its own browser, for ${esc(name)}.</p>${j.real ? draft(j) : ""}</section>`;
   }
   function real(r) {
     const l = r.real;
@@ -377,6 +406,15 @@
   /** The row Aide is working on, or asks about, is never off the screen or under that bar */
   function inSight(el) {
     const low = covered(); el.style.setProperty("--fr-foot", `${low}px`);
+    const q = el.querySelector("#fr-material .fr-mq.now");
+    if (q) {
+      if (REAL.row === `q|${q.dataset.mq}`) return;
+      REAL.row = `q|${q.dataset.mq}`;
+      q.scrollIntoView({ block: "center", behavior: "smooth" });
+      // the box asked about takes the words that are typed
+      if (!document.activeElement || document.activeElement === document.body) q.querySelector("input")?.focus({ preventScroll: true });
+      return;
+    }
     const row = el.querySelector("#fr-things .fr-th.on") || [...el.querySelectorAll("#fr-things .fr-th.ask")].find(x => x.querySelector(".fr-acts button"));
     const key = row ? `${row.dataset.thing}|${row.classList.contains("on")}` : "";
     if (!row || key === REAL.row) return;
@@ -385,6 +423,7 @@
     if (x.top < 80 || x.bottom > innerHeight - low - foot - 8) row.scrollIntoView({ block: "center", behavior: "smooth" });
   }
   /** Draws only the real part again. What the user is typing stays, with the cursor. */
+  const seenNow = r => JSON.stringify([r.real, r.job, r.mine, r.kept, r.material]);
   function redraw() {
     const el = view();
     if (!el) return;
@@ -422,7 +461,7 @@
     clearTimeout(REAL.timer);
     if (!view()) return;
     try {
-      const r = await api("/api/fundraising/state"), now = JSON.stringify([r.real, r.job, r.mine, r.kept]);
+      const r = await api("/api/fundraising/state"), now = seenNow(r);
       if (REAL.busy && (r.job?.at || "") !== REAL.busy.was) {
         // Aide answered: the form it started, or words when there is nothing to start
         if (!r.job?.phase && r.job?.say) REAL.error = { id: REAL.busy.id, text: r.job.say };
@@ -433,7 +472,7 @@
         FR.last.r = r;
         const mat = view()?.id === "fr-mat";
         if (move(r, mat ? "material" : "programs")) { REAL.seen = ""; return; } // the other page draws itself and looks on
-        if (mat) { if (j?.phase !== was?.phase && ["things", "latest", "missing"].includes(j?.phase)) scrollTo(0, 0); } else follow(j, was);
+        if (mat) { if (j?.phase !== was?.phase && ["things", "latest", "missing", "reading", "material-ready"].includes(j?.phase)) scrollTo(0, 0); } else follow(j, was);
         redraw(); REAL.seen = now;
       }
     } catch (_) { /* the server is starting again: the next look tries once more */ }
@@ -470,8 +509,8 @@
       if ("change" in x) { REAL.edit = REAL.edit === `m-${x.change}` ? null : `m-${x.change}`; redraw(); el.querySelector(".fr-link input")?.focus(); return; }
       if ("prepare" in x) return press(id, { do: "prepare", id, ...(x.prepare === "other" ? { cwd: "" } : {}) });
       if (x.toggle) { REAL.open[x.toggle] = !REAL.open[x.toggle]; return redraw(); }
-      if (x.do) return press(id, { do: x.do, ...(x.id ? { id: x.id } : {}), ...(x.cwd ? { cwd: x.cwd } : {}), ...(x.text ? { text: x.text } : {}) });
-      if ("edit" in x) { REAL.edit = `${x.set}|${x.id}`; redraw(); const i = el.querySelector("[data-fill] input"); i?.focus(); i?.select(); return; }
+      if (x.do) return press(id, { do: x.do, ...(x.id ? { id: x.id } : {}), ...(x.cwd ? { cwd: x.cwd } : {}), ...(x.text ? { text: x.text } : {}), ...(x.product ? { product: x.product } : {}) });
+      if ("edit" in x) { const mat = x.set.startsWith("m-"); REAL.edit = mat ? `${x.set}-${x.id}` : `${x.set}|${x.id}`; redraw(); const i = el.querySelector(mat ? `[data-mq="${x.id}"] input` : "[data-fill] input"); i?.focus(); i?.select(); return; }
       if ("noedit" in x) { REAL.edit = null; return redraw(); }
       if ("copy" in x) {
         const a = setOf(p, x.set)?.answers.find(a => a.id === x.id);
@@ -483,6 +522,7 @@
       e.preventDefault();
       const f = e.target, id = rowOf(f), text = f.elements.text.value.trim();
       if (!text) return f.elements.text.focus();
+      if (f.dataset.mat) { REAL.edit = null; f.elements.text.value = ""; return press(id, { do: "material", id: f.dataset.mat, text, cwd: f.dataset.cwd, product: f.dataset.product }); }
       if (f.dataset.link) { REAL.edit = null; f.elements.text.value = ""; return press(id, { do: "things", id: f.dataset.link, text, ...(f.dataset.cwd ? { cwd: f.dataset.cwd } : {}) }); }
       if (f.dataset.answer) return press(id, { do: "answer", id: f.dataset.answer, text });
       const s = setOf(prog(id), f.dataset.set), a = s.answers.find(a => a.id === f.dataset.id), m = a.most || {}, words = text.split(/\s+/).length;
@@ -505,7 +545,7 @@
       <td class="fr-name">${esc(i.name || i.id)}</td><td>${esc(i.check || "")}</td><td>${esc(i.stage || "")}</td><td>${esc(i.note || "")}</td></tr>`).join("")}</tbody></table>`;
   }
 
-  const own = r => !!r.mine || inThings(r.job) || !!r.kept?.length || !!r.job?.form?.some(a => a.answer);
+  const own = r => !!r.mine || !!r.material || inThings(r.job) || !!r.kept?.length || !!r.job?.form?.some(a => a.answer);
   /** The answers really kept: those prepared for forms, what the user told Aide, and what was read in their documents */
   function answersOf(r) {
     if (!own(r)) return r.answers || [];
@@ -513,7 +553,7 @@
     const add = (q, a, from) => { const k = String(a || "").trim().toLowerCase(); if (k && !seen.has(k)) { seen.add(k); out.push({ q, a, from }); } };
     const whose = (source, state) => state === "said" || /^you /.test(source || "") ? "You said this" : `From ${source === "git" ? "the version history" : source || "your project"}`;
     for (const x of r.mine?.answers || []) add(x.q, x.a, `You said this${x.about ? ` \u00b7 ${x.about}` : ""}`);
-    for (const x of r.kept || []) add(x.q, x.a, whose(x.source, x.state));
+    for (const x of r.kept || []) add(x.q, x.a, `${whose(x.source, x.state)}${x.check ? " \u00b7 Please check" : ""}`);
     for (const x of r.job?.form || []) add(x.label, x.answer, whose(x.source, x.state));
     for (const f of r.mine?.facts || []) if (!CONTACT.includes(f.id)) add(f.label, f.answer, `From ${FROM[f.from] || f.from}: \u201c${f.quote}\u201d`);
     return out;
@@ -553,13 +593,13 @@
     // the page is only read again (Command Center does so now and then): what the user types, and where they are, stays
     if (there && JSON.stringify(FR.last.r.programs) === JSON.stringify(r.programs)) {
       const was = FR.last.r.job; FR.last = { box, v, r };
-      const now = JSON.stringify([r.real, r.job, r.mine, r.kept]);
+      const now = seenNow(r);
       if (now !== REAL.seen) { follow(r.job, was); redraw(); REAL.seen = now; }
       return;
     }
     if (onMat) { // what is being typed stays
       FR.last = { box, v, r };
-      const now = JSON.stringify([r.real, r.job, r.mine, r.kept]);
+      const now = seenNow(r);
       if (now !== REAL.seen) { redraw(); REAL.seen = now; }
       return;
     }
@@ -574,7 +614,7 @@
     box.innerHTML = `<div class="fr"><nav id="fr-side" aria-label="Program Apply"><div class="fr-h">Program Apply</div>${VIEWS.map(([k, n]) =>
       `<button type="button" data-view="${k}" class="${k === view ? "on" : ""}">${n}<span class="n">${k === "agents" ? AGENTS.length : ""}</span></button>`).join("")}</nav><div id="fr-pane">${inner}</div></div>`;
     const part = box.querySelector("#fr-real, #fr-mat");
-    if (part) { if (part.id === "fr-real") follow(r.job && jobOn(r) ? r.job : null, null); redraw(); wire(part); REAL.seen = JSON.stringify([r.real, r.job, r.mine, r.kept]); clearTimeout(REAL.timer); REAL.timer = setTimeout(look, 500); }
+    if (part) { if (part.id === "fr-real") follow(r.job && jobOn(r) ? r.job : null, null); redraw(); wire(part); REAL.seen = seenNow(r); clearTimeout(REAL.timer); REAL.timer = setTimeout(look, 500); }
     box.querySelectorAll("#fr-side [data-view]").forEach(b => b.onclick = () => { REAL.stay = FR.last.r.job?.id; svcGo("fundraising", b.dataset.view); });
     box.querySelectorAll("[data-frtab]").forEach(b => b.onclick = () => { FR.tab = b.dataset.frtab; draw(box, v, FR.last.r); svcHash(); });
     box.querySelectorAll("[data-fr-status]").forEach(sel => sel.onchange = async () => {

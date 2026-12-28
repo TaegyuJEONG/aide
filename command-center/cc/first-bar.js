@@ -158,7 +158,7 @@ body.first-bar .first-lit{outline:2px solid #111;outline-offset:3px;border-radiu
     if (v) {
       window.__firstjob = v.job || null; // the preview's shell reads the job here
       B.mute = [v.perms?.microphone, v.perms?.speech].some(x => x === "denied" || x === "restricted"); document.body.classList.toggle("no-mic", B.mute);
-      const on = v.active && v.step === "start", j = on && v.job && v.job.kind ? v.job : null;
+      const on = v.active && v.step === "start" && !v.guide?.gone, j = on && v.job && v.job.kind ? v.job : null;
       window.projJob?.(v); // a continued project has a tab of its own (project-tab.js)
       if (on && !j) return location.replace("/welcome"); // back to the three starts
       if (on && j.kind === "build" && (j.phase === "where" || j.phase === "words" && j.where)) return location.replace("/welcome"); // the ideas for something new are there

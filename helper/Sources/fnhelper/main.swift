@@ -640,6 +640,20 @@ func released() {
     }
 }
 
+// macOS's own "Quit & Reopen" starts a second Aide with no one reading it, while the engine starts its own again (the one
+// that counts: it writes to a file). The second one steps aside, so the talk key is never held by an Aide nobody hears.
+let pidFile = Perms.me.appendingPathComponent("app.pid")
+var out = stat()
+if fstat(1, &out) == 0 && (out.st_mode & S_IFMT) != S_IFREG {
+    for _ in 0..<10 {
+        Thread.sleep(forTimeInterval: 0.5)
+        if let s = try? String(contentsOf: pidFile, encoding: .utf8), let p = pid_t(s), p != getpid(), kill(p, 0) == 0 { exit(0) }
+    }
+} else {
+    try? FileManager.default.createDirectory(at: Perms.me, withIntermediateDirectories: true)
+    try? String(getpid()).write(to: pidFile, atomically: true, encoding: .utf8)
+}
+
 var hotKeyRef: EventHotKeyRef?
 var types = [
     EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),

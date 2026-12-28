@@ -24,7 +24,46 @@ function fresh(): boolean {
 export type Step = { step: string; path?: string; view?: string; name?: string; /** a line of Aide's own for one place (say_for), instead of the table's */ say?: string; say_for?: string;
   /** the Designer's question: what the user chose, and their own words */ mark?: Mark; answer?: string;
   /** how often the words did not fit at this place: the page may offer "Skip for now" */ missed?: number;
-  started_at?: string; opened_at?: string; restart_asked_at?: string; back_at?: string };
+  started_at?: string; opened_at?: string; restart_asked_at?: string; back_at?: string;
+  /** the guide bar (cc/firstrun.py nav): Pause and Finish later, how often Back or Next was pressed, the furthest stop reached and the stops left out */
+  paused_at?: string; left_at?: string; visit?: number; far?: number; skipped?: string[] };
+export type How = "auto" | "user" | "skip";
+type Stop = { id: string; part: number; at: string; has: string[] };
+const STOPS_FILE = fileURLToPath(new URL("../command-center/cc/firstrun-stops.json", import.meta.url));
+export const stops = (): Stop[] => { try { return JSON.parse(readFileSync(STOPS_FILE, "utf8")).stops ?? []; } catch { return []; } };
+/** The index of the stop a place belongs to (cc/firstrun.py stop_of, the same). */
+export const stopOf = (key: string): number => {
+  const all = stops();
+  for (const want of [key, key.split("/")[0]]) { const i = all.findIndex((x) => x.has.includes(want)); if (i >= 0) return i; }
+  return 0;
+};
+/** Paused, or left for later: nothing moves by itself and Aide says nothing of the walk. */
+export const halted = (s = step()): boolean => !!(s?.paused_at || s?.left_at);
+/** Pause, Finish later and Resume said in words (the bar's own presses are cc/firstrun.py nav). Resume bumps "visit": the
+ *  place's line is said again. */
+export function halt(what: "pause" | "resume" | "leave"): boolean {
+  return locked(() => {
+    const s = step();
+    if (!s || (what === "resume" ? !halted(s) : what === "pause" ? halted(s) : !!s.left_at)) return false;
+    const at = new Date().toISOString();
+    writeState(what === "resume" ? { paused_at: undefined, left_at: undefined, visit: (s.visit ?? 0) + 1 } : what === "pause" ? { paused_at: at } : { left_at: at });
+    return true;
+  });
+}
+/** The furthest stop and what was left out, on the way from s to the place `to`. null: an automatic step waits, because the
+ *  user went back to an earlier stop (cc/firstrun.py enter(), the same). */
+function enter(s: Step, to: string, how: How): Pick<Step, "far" | "skipped"> | null {
+  const all = stops(), i = stopOf(keyOf(s)), j = stopOf(to), far = Math.max(s.far ?? 0, i);
+  let out = s.skipped ?? [];
+  if (how === "auto" && i < j && i < far) return null;
+  const p = permissions(), ax = p.accessibility !== false, sc = p.screen !== false;
+  for (let k = i; k < j; k++) {
+    const id = all[k].id, off = (id === "screen" && !(ax && sc)) || (id === "eyes" && !sc), skip = how === "skip" || k > i;
+    if (!skip && !off) out = out.filter((x) => x !== id);
+    else if (k >= far && !out.includes(id)) out = [...out, id];
+  }
+  return { far: Math.max(far, j), skipped: out };
+}
 export type Mark = "underline" | "color" | "any" | "other";
 
 /** Ids of earlier first runs, still found in a home's file: the step that took their place. */
@@ -101,7 +140,7 @@ export function typing(line: string): string {
     .replace(/hold the right Command key, say what you need, then let go/g, "type what you need")
     .replace(/Hold the (?:right Command )?key and (?:tell me|say it whenever)/g, (x) => (/whenever/.test(x) ? "Type it whenever" : "Type it to me"))
     .replace(/Keep the key down while you say the words, then let go\./g, "Type the words, then press Return.")
-    .replace(/To bring me back, hold the right Command key\./g, "To bring me back, click the pen on my card.")
+    .replace(/To bring me back, hold the right Command key or click the pen\./g, "To bring me back, click the pen on my card.")
     .replace(/Hold the right Command key, then let go\./g, "Click the pen on my card.")
     .replace(/at the moment the right Command key is pressed/g, "at the moment you send your words")
     .replace(/at the moment you press the key/g, "at the moment you send your words").replace(/when you press the key/g, "when you send your words")
@@ -166,15 +205,17 @@ function writeState(patch: Record<string, unknown>) {
 
 /** Moves from one place to the next, only when the first run is still at `from` (the page may have moved it meanwhile).
  *  more: what is kept with it. more.say is Aide's own line for the new place. */
-export function move(from: string, to: string, more: Partial<Step> = {}): boolean {
-  return locked(() => moveNow(from, to, more));
+export function move(from: string, to: string, more: Partial<Step> = {}, how: How = "user"): boolean {
+  return locked(() => moveNow(from, to, more, how));
 }
-function moveNow(from: string, to: string, more: Partial<Step>): boolean {
+function moveNow(from: string, to: string, more: Partial<Step>, how: How): boolean {
   const s = step();
-  if (!s || keyOf(s) !== from) return false;
+  if (!s || keyOf(s) !== from || (how === "auto" && halted(s))) return false;
   to = placed(to);
   const [id, view] = to.split("/");
-  writeState({ missed: undefined, say: undefined, ...more, say_for: more.say ? to : undefined, step: id, view: view || undefined });
+  const kept = enter(s, to, how);
+  if (!kept) return false;
+  writeState({ missed: undefined, say: undefined, ...kept, ...more, say_for: more.say ? to : undefined, step: id, view: view || undefined });
   return true;
 }
 /** Inside the last step the job says where the page is (src/first-job.ts "move"): the picks, the job, its end, or "done",
@@ -199,7 +240,7 @@ const permissions = (): any => { try { return JSON.parse(readFileSync(join(meDir
 /** The welcome page's black opening and its voice step: Aide's card is not on screen. Not for longer than ten minutes: a page
  *  that was closed must not leave a Mac with no Aide to see. */
 export function solo(s = step()): boolean {
-  if (s?.step !== "voice" || !existsSync(stateFile())) return false;
+  if (s?.step !== "voice" || s.left_at || !existsSync(stateFile())) return false;
   return Date.now() - (Date.parse(s.opened_at ?? s.started_at ?? "") || 0) < 24 * 60 * 60_000;  // a page left open stays on its first screen
 }
 /** When this Aide started: a restart asked before that is the one it came back from. */
@@ -209,12 +250,14 @@ const BOOT = Date.now() - process.uptime() * 1000;
  *  is waited for. Back, but still not allowed: only back_at is written, and the page says what to do. True when it moved. */
 export function resumeAfterRestart(boot = BOOT): boolean {
   const s = step();
-  if (!s || s.step !== "see" || !["", "ax", "scr"].includes(s.view ?? "")) return false;
+  if (!s || halted(s) || s.step !== "see" || !["", "ax", "scr"].includes(s.view ?? "")) return false;
   const asked = s.restart_asked_at && !s.back_at ? Date.parse(s.restart_asked_at) : 0;
   if (asked > boot || !(asked || s.view === "scr")) return false;
   const back_at = new Date().toISOString();
   if (permissions().screen !== true) { if (asked) keep(keyOf(s), { back_at }); return false; }
-  return move(keyOf(s), "see/fish", { back_at });
+  if (move(keyOf(s), "see/fish", { back_at }, "auto")) return true;
+  if (!s.back_at) keep(keyOf(s), { back_at }); // the user went back to look at this stop: it stays
+  return false;
 }
 
 const keyFile = () => join(meDir(), "first-run-key.json");
@@ -243,7 +286,8 @@ export type Look = { icon: string; title: string; why: string; pack?: string | n
 const PA = "Program Apply";
 const tour = (n: number, what: string, why: string): Look => ({ icon: "cursorarrow.rays", title: `Tour, ${n} of 4: ${what}`, why, pack: "Aide" });
 const LOOKS: Record<string, Look> = {
-  "name/": { icon: "person.fill", title: "Asking your name", why: "to check that I hear you, and to remember you", hint: "big" },
+  "paused": { icon: "pause.fill", title: "Paused", why: "press Resume on the page", over: true },
+  "name/": { icon: "person.fill", title: "Asking your name", why: "to check that I hear you, and to remember you" },
   "name/hi": { icon: "brain", title: "Saved your name to memory", why: "so you never have to tell me twice" },
   "see/": { icon: "eye", title: "Asking to see your screen", why: "so I can look at the same thing as you" },
   "see/ax": { icon: "accessibility", title: "Waiting for the Accessibility switch", why: "so I can read the words and click" },
@@ -303,7 +347,8 @@ const JOB_LOOKS: Record<string, Look> = {
   "apply/connect": row("hand.raised.fill", "Waiting for you to connect GitHub", "you can go on without it"),
   "apply/product": row("ear", "Waiting for you to pick a product", "one form is for one product"),
   "apply/ask": row("questionmark.bubble.fill", "Waiting for your answer", "I don't make answers up"),
-  "apply/found": row("checkmark", "Found your answers", "each one shows where it came from"),
+  "apply/material": row("questionmark.bubble.fill", "Waiting for your answer", "skip any you like"),
+  "apply/material-ready": row("checkmark", "Your application material is ready", "choose a program now or later"),
   "apply/opening": row("globe", "Opening the form in my browser", "your own windows stay as they are"),
   "apply/signin": row("hand.raised.fill", "Waiting for you to sign in", "I never type your password"),
   "apply/filling": row("pencil", "Filling the form", ALONE),

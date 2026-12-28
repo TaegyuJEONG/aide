@@ -222,7 +222,10 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
   const look = lastCall();
   ok("8 fish: a small model with no tools read the real picture", look.args.includes("--input-format") && look.args[look.args.indexOf("--tools") + 1] === "" && look.input.includes('"FISH"') && look.args[look.args.indexOf("--model") + 1] === "haiku");
   await heardLine(x, "see/sodo");
-  await heardLine(x, "see/esc"); step("see/esc", "see/ready");
+  await heardLine(x, "see/esc");
+  T.cardClosed();
+  ok("8 see: the card was closed: now waiting to be brought back", at() === "see/back");
+  ok("8 see: the talk key ends the step, and its words are not answered", T.cameBack(true) && at() === "see/ready" && (await T.heard("I clicked", {} as any)) === undefined);
   await heardLine(x, "see/ready"); await new Promise((r) => setTimeout(r, 150)); step("see/ready", "project/");
   await heardLine(x, "project/programs");
   const tour = ["project/", "project/sources", "project/mem", "project/programs"];
@@ -278,7 +281,7 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
   for (const [a, b] of [["<p><b>Note</b></p>", "Note"], ["<span><em>very</em> good</span>", "very good"], ["I added the missing `</div>` tag.", "I added the missing div tag."], ["It is <title>Tasty</title> now.", "It is Tasty now."]])
     ok(`said: ${a}`, T.spoken(a) === b, T.spoken(a));
   ok("said: a tag in a result is said by its name", T.spoken("I changed the `<title>` and the heading (<h1>) to <b>Tasty</b>, a List<String> now.") === "I changed the title and the heading (h1) to Tasty, a List<String> now.", T.spoken("I changed the `<title>` and the heading (<h1>) to <b>Tasty</b>, a List<String> now."));
-  ok("cards: every place Aide speaks at after the welcome has its row and its Why", order.filter((k: string) => !k.startsWith("voice/") && k !== "start/pick").every((k: string) => { const l = card.lookOf(k); return !!l?.title && !!l.why; }) && card.lookOf("name/")!.hint === "big" && !card.lookOf("apply/")!.hint);
+  ok("cards: every place Aide speaks at after the welcome has its row and its Why", order.filter((k: string) => !k.startsWith("voice/") && k !== "start/pick").every((k: string) => { const l = card.lookOf(k); return !!l?.title && !!l.why; }) && !card.lookOf("name/")!.hint && !card.lookOf("apply/")!.hint);   // the page draws the keyboard itself
 }
 // words that may come at a step
 for (const [t, want] of [["I'm Sam", "Sam"], ["Sam", "Sam"], ["sam.", "Sam"], ["Sam?", "Sam"], ["You can call me Sam Lee, thanks", "Sam Lee"], ["Hi Aide, it's Mary-Ann", "Mary-Ann"], ["Ana is my name", "Ana"], ["Call me José please", "José"], ["Jordan Park", "Jordan Park"],

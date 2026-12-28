@@ -20,8 +20,10 @@ export function answers(): string[] {
   if (s?.step !== "start" || !j) return [];
   if (j.kind === "apply" && ["things", "latest", "missing"].includes(j.phase)) return G.choices(j);
   if (j.phase === "program") return [...(j.programs ?? []).filter((p: any) => !p.passed).slice(0, 3).map((p: any) => String(p.name).replace(/ \(.*\)$/, "")), ...(j.flow ? ["Not yet"] : [])];
+  if (j.phase === "material") return [...(j.ask?.check ? ["Yes, that's right"] : []), "Skip", "Skip the rest"];
+  if (j.phase === "material-ready") return ["Choose a program", "Later"];
   if (j.phase === "ask") return j.ask?.id === "files" ? ["Yes, add them", "No"] : j.told ? [] : [...(j.form?.find((f) => f.id === j.ask?.id)?.options ?? []).slice(0, 4), "Skip this one"];
-  if (j.phase === "signin") return ["Use my prepared answers", "Pick another program", "Not now"];
+  if (j.phase === "signin") return ["I'm signed in", "Use my prepared answers", "Pick another program", "Not now"];
   if (j.phase === "ready") return ["I'll do it later", "Pick another program"];
   if (j.phase === "which") return [...(j.projects ?? []).slice(0, 3).map((p: any) => p.name), "None of these", ...(j.kind === "fix" && j.projects?.length ? ["Keep my chats closed"] : [])];
   if (j.kind === "fix" && j.phase === "suggest") return K.choices(j);

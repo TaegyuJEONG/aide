@@ -90,13 +90,15 @@ struct HearButtons: View {
 struct WindowButton: View {
     let symbol: String
     let help: String
+    var text: String? = nil // a word instead of the symbol (ESC): same height and look, wider
     let action: () -> Void
     @State private var hover = false
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 8.5, weight: .bold)).foregroundColor(hover ? .white : ink.opacity(0.8))
-                .frame(width: 19, height: 18)
+            Group { if let text { Text(text) } else { Image(systemName: symbol) } }
+                .font(.system(size: 8.5, weight: .bold)).foregroundColor(hover ? .white : ink.opacity(0.8))
+                .frame(width: text == nil ? 19 : 34, height: 18)
                 .background(shape.fill(hover ? ink : Color.white))
                 .overlay(shape.stroke(ink.opacity(0.3), lineWidth: 0.8))
                 .shadow(color: ink.opacity(0.2), radius: 1.5, y: 1)
@@ -330,7 +332,6 @@ final class OverlayState: ObservableObject {
     @Published var usageAt: Date?
     @Published var usageLoading = false
     @Published var historyAlways = false         // Setting "Always show history" (off by default: tool lines are hidden)
-    @Published var historyOpen: Set<String> = [] // role cards whose tool lines were opened with "History" (role card ids)
     @Published var textOpen: Set<String> = []    // Where long text was opened with "Expand" (role box id, "resume")
     @Published var activityHidden = false        // Hidden with ✕ for the rest of this utterance
     @Published var flashGone: Set<String> = []
@@ -999,27 +1000,26 @@ struct OverlayView: View {
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .transition(.opacity)
-                } else if !(s.historyAlways || s.historyOpen.contains(r.id) || r.state == "fail") {
-                    // Past tool lines are hidden by default (2026-12-07). While working, the current-task chip ("Thinking" if there is none yet) is always visible.
-                    // A stopped (blocked) box shows the last line, as below
-                    if r.state == "run" {
-                        if r.steps.isEmpty { ThinkingDots() } else { NowChip(items: r.steps, s: s) }
+                } else if !s.expanded.contains("role-steps-\(r.id)") {
+                    // past tool lines are hidden by default; while it works the current one stays. A stopped box shows its last
+                    // line, and with "Always show history" a finished one does too
+                    if !r.steps.isEmpty && (r.state == "run" || r.state == "fail" || s.historyAlways) {
+                        NowChip(items: r.steps, s: s)
+                    } else if r.state == "run" {
+                        ThinkingDots()
                     } else if r.unheard {
                         Text(L.t("보고 대기", "Report waiting")).font(.system(size: 11, weight: .medium)).foregroundColor(ink.opacity(0.45))
+                    } else if r.state == "fail" {
+                        Text(L.t("멈춤", "Stopped")).font(.system(size: 11, weight: .medium)).foregroundColor(ink.opacity(0.45))
                     }
-                } else {
-                    Group {
-                        if r.steps.isEmpty && r.state != "run" {
-                            Text(r.unheard ? L.t("보고 대기", "Report waiting") : r.state == "fail" ? L.t("멈춤", "Stopped") : L.t("끝남", "Done")).font(.system(size: 11, weight: .medium)).foregroundColor(ink.opacity(0.45))
-                        } else if r.steps.isEmpty {
-                            ThinkingDots()
-                        } else {
-                            ActionChips(s: s, items: r.steps, key: "role-steps-\(r.id)")
-                        }
-                    }
-                    .padding(.horizontal, 8).padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(0.035)))
+                }
+                // the down arrow on the top edge: under whatever the card shows, the memories and tools of this role
+                if s.expanded.contains("role-steps-\(r.id)") && !r.steps.isEmpty {
+                    UsedList(s: s, items: r.steps)
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(0.035)))
+                        .transition(.opacity)
                 }
             }
             .padding(.top, 5) // So that the bottom of the top-edge tab doesn't cover the hat
@@ -1039,7 +1039,7 @@ struct OverlayView: View {
             }
         }
         // Model: small gray text in the top right corner (left of the collapse · close buttons). 2026-12-06 user
-        // To its right, "History": only on boxes that have tool lines to view and where that spot is currently the tool line (not on question · answer · stopped boxes). 2026-12-07
+        // To its right, the small down arrow that opens the memories and tools this role used: on every box that has tool lines
         .overlay(alignment: .topTrailing) {
             if open {
                 HStack(spacing: 4) {
@@ -1050,9 +1050,7 @@ struct OverlayView: View {
                             .overlay(Capsule().stroke(ink.opacity(0.12), lineWidth: 0.6))
                             .allowsHitTesting(false)
                     }
-                    if !s.historyAlways && !r.steps.isEmpty && r.state != "ask" && r.state != "fail" && !(r.state == "done" && !r.answer.isEmpty) {
-                        HistoryButton(s: s, key: r.id)
-                    }
+                    if !r.steps.isEmpty { ExpandButton(s: s, key: "role-steps-\(r.id)", onEdge: true) }
                 }
                 .offset(x: -44, y: -9)
             }
@@ -1456,7 +1454,15 @@ struct OverlayView: View {
 
     // Always in place: my box (my words + input line) → Aide's answer (5 lines each, scrolling)
     @ViewBuilder private var heads: some View {
-        mine.restartBlocked(restarting).zIndex(3)
+        // ESC sits on the input card's top right corner, where a role card has its X (the card keeps 11pt above it so the key
+        // and its shadow are not cut at the window's edge). It is laid over restartBlocked: the Esc key closes during a restart too
+        mine.restartBlocked(restarting)
+            .overlay(alignment: .topTrailing) {
+                WindowButton(symbol: "xmark", help: L.t("닫기 (Esc)", "Close (Esc)"), text: "ESC") { Overlay.shared.closeChat() }
+                    .offset(x: 4, y: -9)
+            }
+            .padding(.top, 11)
+            .zIndex(3)
         // Restarting: a small box right below my box (this app stays and shows it even while Aide is off)
         if let rs = s.restart {
             RestartBox(info: rs).zIndex(2.5).transition(cardFade)
@@ -2124,15 +2130,9 @@ final class Overlay {
             return e
         }
         if controlPath != nil { state.mini = true; fadeIn() } // So it's visible while idle too (as a small box)
-        // esc: close the chat and return to the circle wearing the gat. Even while looking at another app (a global key received through Accessibility permission)
-        let esc: (NSEvent) -> Bool = { [weak self] e in
-            guard e.keyCode == 53, let self, self.panel?.isVisible == true, !self.state.mini || self.state.writing else { return false }
-            DispatchQueue.main.async { self.closeChat() }
-            return true
-        }
-        NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { e in _ = esc(e) }
+        watchEsc()
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            if esc(e) { return nil }
+            if self?.escape(e) == true { return nil }
             // ⌘V etc.: the app has no key window, so AppKit doesn't deliver them to the input field. Handle them directly here.
             if let p = self?.panel as? KeyPanel, e.window === p, p.editShortcut(e) { return nil }
             return e
@@ -2141,6 +2141,29 @@ final class Overlay {
         // Needs-review count (aide 10.51): if the command center is off, leave it at 0 and don't show the number
         pollMyTurn()
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.pollMyTurn() }
+    }
+
+    // esc: close the chat and return to the circle wearing the gat. Even while looking at another app (a global key received through Accessibility permission)
+    private func escape(_ e: NSEvent) -> Bool {
+        guard e.keyCode == 53, panel?.isVisible == true, !state.mini || state.writing else { return false }
+        DispatchQueue.main.async { self.closeChat() }
+        return true
+    }
+    private var escMonitor: Any?
+    /// Made again when the Accessibility switch turns on: one made before that hears no key from other apps
+    func watchEsc() {
+        guard panel != nil else { return }
+        if let m = escMonitor { NSEvent.removeMonitor(m) }
+        escMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in _ = self?.escape(e) }
+    }
+    /// The first run's "press Escape": the open card takes the keyboard (the app is not brought to the front)
+    func takeKeys() {
+        guard panel != nil, !away else { return }
+        state.mini = false
+        hideWork?.cancel()
+        fadeIn(); place()
+        panel?.makeKey()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.panel?.makeKey() }
     }
 
     func pollMyTurn() {
@@ -2206,6 +2229,7 @@ final class Overlay {
             q.httpMethod = "POST"
             URLSession.shared.dataTask(with: q).resume()
         }
+        emit(["event": "opened"])   // Aide is open again (the first run's closing step)
         state.writing = true
         state.mini = false
         hideWork?.cancel()
@@ -2396,6 +2420,7 @@ final class Overlay {
         state.mini = true
         place()
         panel?.resignKey()
+        emit(["event": "closed"])   // the first run's "press Escape" step ends on this
     }
 
     func closeWrite() {

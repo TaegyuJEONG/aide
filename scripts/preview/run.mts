@@ -29,7 +29,7 @@ import { hold, letGo, lockAt, prepare, waiting } from "./beta-home.mjs";
 import { claudeState, findProgram, ownEnv, problemPage, PROBLEM, usual } from "./real.mjs";
 
 const rmSync = (f: string, o: any) => { for (let k = 0; ; k++) try { return rmOnce(f, { maxRetries: 8, retryDelay: 60, ...o }); } catch (e) { if (k > 5) throw e; } };
-await import("./clock.js" as string); // first: everything below goes by it
+await import("../../command-center/cc/clock.js" as string); // first: everything below goes by it
 const CLK = (globalThis as any).__clk;
 const HERE = dirname(fileURLToPath(import.meta.url)), REPO = resolve(HERE, "../..");
 const args = process.argv.slice(2);
@@ -376,7 +376,7 @@ const deps: import("../../src/first-run-talk.ts").Deps = {
 let stops: (() => void)[] = [];
 function start() {
   stops.push(T.watch(say, 50, {
-    speaking, sound, busy: () => S.held || S.working > 0, dress,
+    speaking, sound, busy: () => S.held || S.working > 0, dress, hush,
     show: (l) => { S.line = l; S.voiced = false; },
     away: (on) => { S.away = on; },
   }));
@@ -456,7 +456,12 @@ async function toForm(things = false): Promise<boolean> {
     void FJ.doAct({ do: "things", id: "all", text: "yes" }, d);
     for (let i = 0; i < 300 && FJ.jobNow()?.phase !== "latest"; i++) { const a = asking(); if (a) allow(a.what, true); await new Promise((r) => setTimeout(r, 30)); }
     void FJ.doAct({ do: "things", id: "all", text: "latest" }, d); if (!(await at("missing"))) return false;
-    void FJ.doAct({ do: "things", id: "all", text: "skip" }, d); return await at("program");
+    void FJ.doAct({ do: "things", id: "all", text: "skip" }, d);
+    // the questions of the application material are left, then on to the programs
+    for (let i = 0; i < 300 && !["material", "material-ready"].includes(FJ.jobNow()?.phase ?? ""); i++) await new Promise((r) => setTimeout(r, 40));
+    if (FJ.jobNow()?.phase === "material") void FJ.doAct({ do: "material", id: FJ.jobNow()!.ask!.id, text: "skip the rest" }, d);
+    if (!(await at("material-ready"))) return false;
+    void FJ.doAct({ do: "answer", id: "ready", text: "choose" }, d); return await at("program");
   } finally { clearInterval(quick); if (pace === undefined) delete process.env.VS_FIRST_RUN_PACE; else process.env.VS_FIRST_RUN_PACE = pace; }
 }
 async function toAgents(): Promise<boolean> {

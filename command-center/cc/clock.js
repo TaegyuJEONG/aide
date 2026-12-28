@@ -1,5 +1,5 @@
-// The preview's own clock (mockup only): Stop holds it, Continue lets it go on from the same moment. It is loaded by the
-// preview's server and, first of all scripts, by every page of the walk. While it is held no timer, animation or sound goes on.
+// A clock that can be held (the guide bar's Pause, cc/first-nav.js; the preview's Stop). It is loaded first of all scripts by
+// every page of the walk. While it is held no timer, animation or sound of the page goes on; __clk.raw are the real timers.
 (() => {
   const G = globalThis; if (G.__clk) return;
   const RD = G.Date, realNow = RD.now.bind(RD), perf = G.performance, perfNow = perf.now.bind(perf);
@@ -42,7 +42,7 @@
   }
   const inner = f => { if (page) for (let i = 0; i < G.frames.length; i++) try { f(G.frames[i].__clk); } catch (_) {} };
   G.__clk = {
-    get on() { return on; }, realNow, gone,
+    get on() { return on; }, realNow, gone, raw: { setTimeout: rST.bind(G), setInterval: rSI.bind(G) },
     hold() { if (!on) { at = realNow(); on = true; still(); rST(() => on && still(), 150); } inner(c => c.hold()); },
     go() { if (on) { off += realNow() - at; on = false; for (const f of paused.splice(0)) f(); const l = [...held]; held.clear(); for (const f of l) f(); } inner(c => c.go()); },
   };

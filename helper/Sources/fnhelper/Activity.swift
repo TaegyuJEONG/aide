@@ -57,53 +57,51 @@ struct WhyLine: View {
     }
 }
 
-/// History (2026-12-07, reason: tool lines are something developers look at, and non-developers don't need them. So it's less crowded even with many boxes open).
-/// Past tool lines are hidden by default (the current task is shown by NowChip) and appear only when you press this button to the right of the model name. With the setting "Always show history" (showHistory), they are always visible without the button.
-/// Role cards only (Aide's card has a small down arrow instead). key: the role card's id
-struct HistoryButton: View {
-    @ObservedObject var s: OverlayState
-    let key: String
-    var body: some View {
-        let open = s.historyOpen.contains(key)
-        Button(action: {
-            withAnimation(smooth) {
-                if open { s.historyOpen.remove(key) } else {
-                    // The one line for the current task is already visible, so opening expands straight to the past steps
-                    s.historyOpen.insert(key); s.expanded.insert("role-steps-\(key)")
-                }
-            }
-            Overlay.shared.relayout()
-        }) {
-            HStack(spacing: 3) {
-                Text(L.t("히스토리", "History")).font(.system(size: 9.5, weight: .semibold))
-                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0))
-            }
-            .foregroundColor(ink2.opacity(open ? 0.85 : 0.5))
-            .padding(.horizontal, 6).frame(height: 16)
-            .background(Capsule().fill(paper))
-            .overlay(Capsule().stroke(ink2.opacity(open ? 0.3 : 0.12), lineWidth: 0.6))
-            .contentShape(Capsule())
-            .fixedSize()
-        }.buttonStyle(.plain).help(open ? L.t("히스토리 접기", "Hide history") : L.t("에이드가 한 일 보기", "Show what was done"))
-    }
-}
-
-/// Aide's card: the small arrow that opens the memory used, the step count and the tool lines, where the History button was
+/// The small down arrow that opens what was used: on Aide's card the memory, the step count and the tool lines, on a role card
+/// the memories and tools of that role (in place of the "History" button). key: what it opens, in s.expanded
 struct ExpandButton: View {
     @ObservedObject var s: OverlayState
+    var key = "__all_actions"
+    var onEdge = false // sits on a card's top border: needs its own white ground
     var body: some View {
-        let open = s.expanded.contains("__all_actions")
+        let open = s.expanded.contains(key)
         Button(action: {
-            withAnimation(smooth) { if open { s.expanded.remove("__all_actions") } else { s.expanded.insert("__all_actions") } }
+            withAnimation(smooth) { if open { s.expanded.remove(key) } else { s.expanded.insert(key) } }
             Overlay.shared.relayout()
         }) {
             Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 180 : 0))
                 .foregroundColor(ink2.opacity(open ? 0.85 : 0.45))
                 .frame(width: 18, height: 18)
                 .background(Circle().fill(ink2.opacity(0.06)))
+                .background(Circle().fill(onEdge ? paper : Color.clear))
+                .overlay(Circle().stroke(ink2.opacity(onEdge ? 0.12 : 0), lineWidth: 0.6))
                 .contentShape(Circle())
-        }.buttonStyle(.plain).help(open ? L.t("접기", "Collapse") : L.t("도구, 기억, 단계 보기", "Show tools, memory and steps"))
-            .guideLight(s.light == "arrow", corner: 12)
+        }.buttonStyle(.plain).help(open ? L.t("접기", "Collapse") : L.t("쓴 기억과 도구 보기", "Show memory and tools used"))
+            .guideLight(key == "__all_actions" && s.light == "arrow", corner: 12)
+    }
+}
+
+/// The opened list of a role card: the memories it was given or looked up, then the tools it ran. A line opens its details.
+struct UsedList: View {
+    @ObservedObject var s: OverlayState
+    let items: [ActivityItem]
+    var body: some View {
+        // "brought in memory" rows come as tool lines with the brain icon (src/cc/loaded.ts)
+        let memory = items.filter { $0.kind == "memory" || $0.icon == "sf:brain" }
+        let tools = items.filter { $0.kind != "memory" && $0.icon != "sf:brain" }
+        VStack(alignment: .leading, spacing: 4) {
+            if !memory.isEmpty {
+                section(L.t("쓴 기억", "Memory used"))
+                ForEach(memory) { ActionChip(a: $0, s: s) }
+            }
+            if !tools.isEmpty {
+                section(L.t("쓴 도구", "Tools used") + " · \(tools.count)")
+                ForEach(tools) { ActionChip(a: $0, s: s) }
+            }
+        }
+    }
+    private func section(_ title: String) -> some View {
+        Text(title).font(.system(size: 10, weight: .semibold)).foregroundColor(ink2.opacity(0.45)).padding(.top, 2)
     }
 }
 

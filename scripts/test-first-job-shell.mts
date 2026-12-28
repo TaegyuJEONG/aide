@@ -46,7 +46,7 @@ async function walk(url: string, name: string) {
   const button = (re: string) => js(`(() => { const b = [...document.querySelectorAll("button")].find((b) => ${re}.test(b.textContent) && b.getClientRects().length); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const program = await until(async () => {
     if ((await state(url)).job?.phase === "program") return button("/Y Combinator/");
-    const on = await button("/Yes, all latest|Go on without them/");
+    const on = await button("/Yes, all latest|Go on without them|Skip the rest|Choose a program/");
     if (on) { await click(on); await sleep(800); }
     return null;
   });

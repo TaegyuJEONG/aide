@@ -98,6 +98,8 @@ async function onward(pid: string | null, cwd = "") {
     const p = J.jobNow()?.phase ?? "";
     if (p === "things") await press({ do: "things", id: "all", text: "no" });
     else if (p === "latest" || p === "missing") await press({ do: "things", id: "all", text: "skip" });
+    else if (p === "material") await press({ do: "material", id: J.jobNow()!.ask!.id, text: "skip the rest" });
+    else if (p === "material-ready") await press({ do: "answer", id: "ready", text: "choose" });
     else if (p === "program") { if (pid !== null) await press({ do: "program", id: pid }); return; }
     else if (FORMS.includes(p)) return;
     await new Promise((r) => setTimeout(r, 25));
@@ -325,10 +327,10 @@ part = "continue: where the names come from";
 part = "none of these";
 {
   rmSync(A.answersFile(), { force: true }); rmSync(A.setsFile(), { force: true });
-  const three = (line: string) => { const NUM = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen"], n = (re: RegExp) => { const w = re.exec(line)?.[1]?.toLowerCase() ?? ""; return Number(w) || Math.max(0, NUM.indexOf(w)); }; return n(/^(\d+) of 15/) + n(/ask you (\w+)/) + n(/(\w+) stays? blank/); };
-  clear(); await applyTo("harbor"); await wait(() => said.some((l) => /of 15/.test(l)));
-  const counts = said.find((l) => /of 15/.test(l)) ?? "";
-  ok("filled, asked and blank add up to the whole form", three(counts) === 15, counts);
+  const three = (line: string) => { const NUM = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen"], n = (re: RegExp) => { const w = re.exec(line)?.[1]?.toLowerCase() ?? ""; return Number(w) || Math.max(0, NUM.indexOf(w)); }; return n(/^(\d+) of 16/) + n(/ask you (\w+)/) + n(/(\w+) stays? blank/); };
+  clear(); await applyTo("harbor"); await wait(() => said.some((l) => /of 16/.test(l)));
+  const counts = said.find((l) => /of 16/.test(l)) ?? "";
+  ok("filled, asked and blank add up to the whole form", three(counts) === 16, counts);
   await press({ do: "again" });
 
   // lane "form": what follows "none of these" is its flow; only that nothing but the user's own words goes in is held here
@@ -369,10 +371,10 @@ part = "none of these";
   clearInterval(look);
   const at = (re: RegExp) => began.find(([l]) => re.test(l))?.[1] ?? 0;
   ok("... no line is on the page before Aide begins it", !early.length, early);
-  ok("... and no line begins over the one before", at(/of 15/) - at(/reading that project/) >= 690 && at(/How many people/) - at(/of 15/) >= 690, began);
+  ok("... and no line begins over the one before", at(/of 16/) - at(/reading that project/) >= 690 && at(/How many people/) - at(/of 16/) >= 690, began);
   rmSync(A.answersFile(), { force: true });
   await go({ do: "again" }); void go({ do: "prepare", id: "harbor", cwd: SAMPLE });
-  await wait(() => /of 15/.test(job().say));
+  await wait(() => /of 16/.test(job().say));
   await J.hear("Two hundred people", v);
   ok("words said before the question came are no answer to it: it is asked", job().ask?.id === "active_users" && !field("active_users").answer && began.at(-1)![0] === job().ask!.question, [job().ask, began.at(-1)]);
   await go({ do: "again" }); C.clearJob(); clear();

@@ -57,6 +57,10 @@ struct Fake: UINode {
         // the long-running app: what it writes for the welcome page
         var asked: [String] = [], quits = 0
         Perms.onRequest = { asked.append($0) }
+        var opened: [String] = [], promptShown = false
+        Perms.openList = { opened.append($0) }          // never System Settings itself
+        Perms.promptUp = { promptShown }
+        Perms.tidy = {}
         Perms.quit = { quits += 1 }
         PermCheck.own = { no }; PermCheck.fresh = { no }; PermCheck.log = { _ in "" }
         write("first-run.json", ["step": "see", "view": "scr", "started_at": "x"])
@@ -68,6 +72,16 @@ struct Fake: UINode {
         Perms.tick(); spin(0.3)
         ok("the page's ask goes to macOS once", asked == ["screen"])
         ok("and does not look like a restart to the page", read("permissions.json")["at"] as? String == at)
+        spin(1.6)
+        ok("no box from the Mac: Aide opens the list itself", opened == ["screen"])
+        promptShown = true; Perms.showList("screen", pressed: false); spin(1.8)
+        ok("the Mac's box is up: its own button opens the list, not Aide", opened == ["screen"])
+        Perms.showList("accessibility", pressed: true); spin(0.7)
+        ok("the page's button opens the list at once", opened == ["screen", "accessibility"])
+        write("permissions-ask.json", ["ask": "reopen", "at": Perms.iso.string(from: Date().addingTimeInterval(1))])
+        Perms.tick(); spin(0.2)
+        ok("reopen is refused while the switch is off", quits == 0)
+        Perms.lastAsk = ""; write("permissions-ask.json", ["ask": "screen", "at": Perms.iso.string(from: Date())]); Perms.tick(); spin(0.2); asked = ["screen"]
         ok("the answered ask is remembered over a restart", read("permissions.json")["asked"] as? String == Perms.lastAsk && !Perms.lastAsk.isEmpty)
         Perms.lastAsk = ""; Perms.start(); spin(0.3)
         ok("so \"Quit & Reopen\" does not bring the same box again", asked == ["screen"])
@@ -80,7 +94,7 @@ struct Fake: UINode {
         ok("old entry removed: Aide asks again by itself, so it is back in the list", asked == ["screen", "screen"] && read("permissions.json")["screen_refused"] as? Bool == false)
 
         Perms.took(.init(accessibility: true, screen: true))
-        ok("switched on, Mac's restart box still open: the page waits", read("permissions.json")["screen"] as? Bool == false && quits == 0)
+        ok("switched on, Mac's restart box still open: not on yet, and the page asks for Quit & Reopen", read("permissions.json")["screen"] as? Bool == false && read("permissions.json")["screen_waits"] as? Bool == true && quits == 0)
         Perms.lateSince = Date().addingTimeInterval(-Perms.lateAfter - 1)
         fnDown = true; Perms.took(.init(accessibility: true, screen: true)); fnDown = false
         ok("never while the user is talking", quits == 0)

@@ -271,6 +271,9 @@ fi
 mkdir -p "$HOME/Applications"
 rm -rf "$AIDE_APP"
 ditto "$APP" "$AIDE_APP"
+# one Aide only: the copy it was built in is taken out, so macOS never lists two apps named Aide
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
+rm -rf "$APP"
 xcrun swiftc -O -swift-version 5 -target arm64-apple-macos14.0 -o "$ROOT/tts/player" "$ROOT/tts/player.swift" >>"$DATA_HOME/logs/build.log" 2>&1 \
   || fail "The voice player could not be built. The details are in ~/.aide/logs/build.log."
 codesign --force --sign - "$ROOT/tts/player" 2>/dev/null || true

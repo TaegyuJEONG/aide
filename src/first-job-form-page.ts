@@ -7,7 +7,8 @@ import { PAY_SRC, SEND_SRC } from "./v2/sendguard.mjs";
 
 export type Kind = "text" | "long" | "dropdown" | "radio" | "checkbox" | "file" | "date";
 export type Live = { key: string; kind: Kind; type: string; label: string; help: string; required: boolean; max: number; words: number; value: string; options: string[]; combo: boolean; prefix: string };
-export type Seen = { kind: "form" | "signin" | "code" | "check" | "blocked" | "noform"; url: string; fields: (Live & { frame: number })[]; buttons: string[]; sent: boolean; apply: string };
+/** hard: the page is the user's to pass (a sign-in, a code): Aide lets go of it and waits. loading: not all of it is there yet */
+export type Seen = { hard: boolean; loading: boolean; kind: "form" | "signin" | "code" | "check" | "blocked" | "noform"; url: string; fields: (Live & { frame: number })[]; buttons: string[]; sent: boolean; apply: string };
 
 /** Runs inside the page. job: what to do. Returns plain data. */
 function inPage(job: { do: string; key?: string; value?: string; values?: string[] }, SEND_SRC: string, PAY_SRC: string): any {
@@ -63,6 +64,9 @@ function inPage(job: { do: string; key?: string; value?: string; values?: string
     if (done.has(e) || e.disabled || e.closest("[aria-hidden=true]")) continue;
     const tag = e.tagName, type = (e.getAttribute("type") ?? "").toLowerCase(), role = e.getAttribute("role");
     if (/^(password|search)$/.test(type) || e.closest("[role=search]") || e.autocomplete === "one-time-code") continue;
+    // the site's own frame (a language picker, a newsletter line) is no question of the application
+    if (e.closest("header, footer, nav, [role=banner], [role=navigation], [role=contentinfo]") && !e.closest("main, [role=main], [role=dialog]")) continue;
+    if ((tag === "SELECT" || role === "combobox") && (/^(language|langue|sprache|idioma|언어)$/i.test(nameOf(e)) || (tag === "SELECT" && [...e.options].filter((o: any) => /^(English\b|Deutsch|Français|Español|한국어|日本語)/.test(clean(o.text))).length >= 3))) continue;
     if (role === "radiogroup") {
       const rs = [...e.querySelectorAll("[role=radio]")].filter(shown);
       if (rs.length) add([e, ...rs], { kind: "radio", type: "aria", label: nameOf(e) || before(e), options: rs.map((r: any) => clean(r.getAttribute("aria-label")) || textOf(r)), value: rs.filter((r: any) => r.getAttribute("aria-checked") === "true").map((r: any) => clean(r.getAttribute("aria-label")) || textOf(r))[0] ?? "" });
@@ -108,7 +112,7 @@ function inPage(job: { do: string; key?: string; value?: string; values?: string
     const captcha = all("iframe").some((f) => shown(f) && f.getBoundingClientRect().height > 60 && /recaptcha\/(api2|enterprise)\/(anchor|bframe)|hcaptcha\.com|challenges\.cloudflare\.com/i.test(f.src || ""));
     // followed only when there is one way to go: several (one for each city or batch) are the user's choice
     const ways = new Set(all("a[href]").filter((a) => shown(a) && /^(apply( now| today| here)?|start (your |an |my )?application|start applying)\s*\W*$/i.test(words(a)) && /^https?:/.test(a.href) && a.href.split("#")[0] !== location.href.split("#")[0]).map((a) => a.href));
-    return { url: location.href, head, text, passwords: all("input[type=password]").filter(shown).length, otp: all("input[autocomplete=one-time-code]").filter(shown).length, captcha, buttons, apply: ways.size === 1 ? [...ways][0] : "", fields: items.map((i) => i.f) };
+    return { url: location.href, loading: d.readyState !== "complete", head, text, passwords: all("input[type=password]").filter(shown).length, otp: all("input[autocomplete=one-time-code]").filter(shown).length, captcha, buttons, apply: ways.size === 1 ? [...ways][0] : "", fields: items.map((i) => i.f) };
   }
 
   // ---- doing
@@ -175,7 +179,17 @@ const SIGN_URL = /\/(log-?in|sign-?in|sign-?up|signin|signup|auth|register|sessi
 const NEW_ACCOUNT = /\/(registrations?|register|sign-?up)(\/|\?|#|$)/i;
 const SENT = /thank(s| you) for (your )?(applying|application|submitting|submission|pitch)|(application|submission|pitch) (has been |was )?(received|submitted|sent)|we(['’]ve| have)? received your (application|submission|pitch)|successfully submitted/i;
 
+/** A button that sends a code or a link to sign in with */
+const SEND_CODE = /^(send|e-?mail|get)( me)?( a| an| the| my)?( magic| sign.?in| log.?in| verification| one.?time)? ?(code|link)\b|magic link/i;
+const WITH = /^(continue|sign ?in|sign ?up|log ?in) with (google|linkedin|github|apple|microsoft)\b/i;
+/** A box that asks only who is signing in */
+const WHO = /^(your )?(work |personal )?(e-?mail|user ?name|phone|mobile)( address| number)?( or (e-?mail|user ?name|phone( number)?))?\W*$/i;
+const who = (f: Live) => f.type === "email" || WHO.test(f.label);
+
 export async function look(tab: B.Tab): Promise<Seen> {
+  const away: Seen = { kind: "signin", hard: true, loading: false, url: "", fields: [], buttons: [], sent: false, apply: "" };
+  // a sign-in provider's page is in front: nothing of this tab is read at all
+  if ((await B.outside(tab)).signingIn) { await B.letGo(tab); return away; }
   const frames = await B.frames(tab), seen: any[] = [], fields: Seen["fields"] = [];
   for (const [i, f] of frames.entries()) {
     await B.call("Runtime.evaluate", { expression: NAME, contextId: f.context }, f.sid).catch(() => {});
@@ -183,24 +197,37 @@ export async function look(tab: B.Tab): Promise<Seen> {
     seen[i] = r;
   }
   // the newest tab that has a form is the one to fill; its frames count as one page
-  const withForm = seen.findIndex((r) => r && fillable(r.fields));
+  const withForm = seen.findIndex((r) => r && (fillable(r.fields) || shortStep(r)));
   const sid = withForm >= 0 ? frames[withForm].sid : "";
   for (const [i, r] of seen.entries()) if (r && (frames[i].sid === sid || frames.some((x) => x.sid === sid && !x.main))) fields.push(...r.fields.map((x: Live) => ({ ...x, frame: i })));
   const main = seen.find((r, i) => r && frames[i].main), status = frames.find((f) => f.main)?.status ?? 200;
-  const some = seen.filter(Boolean), head = some.map((r) => r.head).join(" "), buttons = some.flatMap((r) => r.buttons);
+  const some = seen.filter(Boolean), head = some.map((r) => r.head).join(" "), buttons: string[] = some.flatMap((r) => r.buttons);
   // every box on the page, also when they are too few to be a form
-  const every: Live[] = some.flatMap((r) => r.fields), n = every.filter((f) => f.kind !== "checkbox").length, few = n <= 1;
-  const password = some.some((r) => r.passwords > 0);
+  const every: Live[] = some.flatMap((r) => r.fields), boxes = every.filter((f) => f.kind !== "checkbox"), few = boxes.length <= 1;
+  const password = some.some((r) => r.passwords > 0), otp = some.some((r) => r.otp > 0);
+  // a long answer or a file is what an application has and a sign-in has not
+  const strong = every.some((f) => f.kind === "long" || f.kind === "file"), url = main?.url ?? "";
+  const isForm = fillable(fields) || some.some(shortStep);
+  // a sign-in or an account being made: a password, an address that says so, a code to be sent, only "who are you"
+  const signing = password || (!strong && (NEW_ACCOUNT.test(url) || SIGN_URL.test(url) || buttons.some((b) => SEND_CODE.test(b)) || (few && buttons.some((b) => WITH.test(b))) ||
+    (SIGN.test(head) && boxes.length > 0 && boxes.every(who))));
+  const coded = otp || (CODE.test(head) && few);
   const kind: Seen["kind"] = status >= 400 && !password && !fillable(fields) || BLOCKED.test(head) && few ? (HUMAN.test(head) ? "check" : "blocked")
-    : (HUMAN.test(head) && few) || (some.some((r) => r.captcha) && n === 0) ? "check"
-    : password || (NEW_ACCOUNT.test(main?.url ?? "") && !fields.some((f) => f.kind === "long" || f.kind === "file")) ? "signin"
-    : some.some((r) => r.otp > 0) || (CODE.test(head) && few) ? "code"
-    : !fillable(fields) && (SIGN_URL.test(main?.url ?? "") || SIGN.test(head) || buttons.some((b: string) => /continue with (google|linkedin|github|apple|e-?mail)|^(sign|log) ?in\b/i.test(b)) || every.some((f) => f.type === "email")) ? "signin"
-    : fillable(fields) ? "form" : "noform";
-  return { kind, url: main?.url ?? "", fields: kind === "form" ? fields : [], buttons, sent: some.some((r) => SENT.test(`${r.head} ${r.text.slice(0, 600)}`)), apply: main?.apply ?? "" };
+    : (HUMAN.test(head) && few) || (some.some((r) => r.captcha) && boxes.length === 0) ? "check"
+    : password ? "signin" : coded ? "code" : signing ? "signin"
+    : !isForm && (SIGN.test(head) || buttons.some((b) => WITH.test(b) || /^(continue with e-?mail|(sign|log) ?in\b)/i.test(b)) || every.some((f) => f.type === "email")) ? "signin"
+    : isForm ? "form" : "noform";
+  // a heading or a "Log in" button alone may be a page still on its way to its form: that one is read again
+  const hard = kind === "code" || (kind === "signin" && (signing || boxes.length > 0));
+  return { kind, hard, loading: some.some((r) => r.loading), url, fields: kind === "form" ? fields : [], buttons, sent: some.some((r) => SENT.test(`${r.head} ${r.text.slice(0, 600)}`)), apply: main?.apply ?? "" };
 }
 /** A form, and not only a search box or a newsletter line */
 const fillable = (f: Live[]) => f.filter((x) => x.kind !== "checkbox").length >= 2 || f.some((x) => x.kind === "long" || x.kind === "file");
+/** The short first page of a form of several: a real question, and a Next */
+function shortStep(r: { fields: Live[]; buttons: string[]; head: string }): boolean {
+  const boxes = r.fields.filter((f) => f.kind !== "checkbox");
+  return boxes.length > 0 && !boxes.every(who) && !SIGN.test(r.head) && r.buttons.some((b) => /^(next|continue|next step)\b(?! with)/i.test(b));
+}
 
 // ---------------------------------------------------------------- one box
 

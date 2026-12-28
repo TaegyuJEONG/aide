@@ -195,12 +195,13 @@ def job(home):
     form = _dicts(j.get("form"))
     out = {k: j.get(k) for k in JOB_KEYS}
     out["program"] = (j.get("program") or {}).get("id") if isinstance(j.get("program"), dict) else None
-    out["form"] = [{k: x.get(k) for k in ("id", "label", "answer", "source", "quote", "state")} for x in form]  # the draft so far: the side panel shows it
+    out["real"] = any(x.get("kind") for x in form)  # the boxes are those of the program's own form
+    out["form"] = [{k: x.get(k) for k in ("id", "label", "answer", "source", "quote", "state", "check")} for x in form]  # the draft so far: the side panel shows it
     out["checking"] = next(({k: f.get(k) for k in ("id", "label", "answer", "source", "quote", "state")} for f in form if f.get("id") == j.get("check")), None)
     return out
 
 
-DOS = {"program": (), "reach": ("id", "text"), "things": ("id", "text"), "prepare": ("id",), "project": ("cwd",), "none": (), "answer": ("id", "text"), "keep": (), "shorter": ("id",), "stop": (), "fill": ("program", "cwd", "id", "text")}
+DOS = {"program": (), "reach": ("id", "text"), "things": ("id", "text"), "prepare": ("id",), "project": ("cwd",), "none": (), "answer": ("id", "text"), "keep": (), "shorter": ("id",), "stop": (), "fill": ("program", "cwd", "id", "text"), "material": ("id", "text")}
 WAIT = "Finish the welcome page first. Then press it again."
 
 
@@ -252,6 +253,20 @@ def mine(home, project=""):
             "rules": [r for r in p.get("rules") or [] if isinstance(r, str)], "answers": list(reversed(told))}
 
 
+def material(home, project=""):
+    """The application material (me/application-material.json, written only by src/first-job-questions.ts): that of the
+    project Aide is on, else the one changed last. None: there is none yet."""
+    m = _read_json(ap.me_dir(home) / "application-material.json", {})
+    m = m.get("projects") if isinstance(m, dict) else None
+    entries = _dicts(list(m.values())) if isinstance(m, dict) else []
+    mine_ = [e for e in entries if e.get("cwd") == project]
+    best = max(mine_ or entries, key=lambda e: str(e.get("at") or ""), default=None)
+    if not best:
+        return None
+    keys = ("id", "label", "question", "help", "answer", "source", "quote", "state", "common", "check", "skipped")
+    return {**{k: str(best.get(k) or "") for k in ("cwd", "name", "product")}, "items": [{k: x.get(k) for k in keys} for x in _dicts(best.get("items"))]}
+
+
 def answers(home):
     rows = [r for r in _lines(shared(home) / "answers.jsonl") if r.get("by") == "user" and r.get("q") and r.get("a")]
     return list(reversed(rows))  # newest first
@@ -261,7 +276,7 @@ def kept_answers(home):
     """The answers Aide prepared and keeps for the next form (me/program-answers.json), newest first."""
     k = _read_json(ap.me_dir(home) / "program-answers.json", {})
     sets = sorted(_dicts(k.get("sets")) if isinstance(k, dict) else [], key=lambda s: str(s.get("at") or ""), reverse=True)
-    return [{"q": _text(a.get("label")) or "", "a": _text(a.get("answer")), "source": _text(a.get("source")) or "", "state": str(a.get("state") or "")}
+    return [{"q": _text(a.get("label")) or "", "a": _text(a.get("answer")), "source": _text(a.get("source")) or "", "state": str(a.get("state") or ""), "check": bool(a.get("check"))}
             for s in sets for a in _dicts(s.get("answers")) if _text(a.get("answer"))]
 
 
@@ -274,6 +289,7 @@ def state(home, backlog=()):
     at = (now or {}).get("project")
     return {
         "mine": mine(home, at.get("cwd", "") if isinstance(at, dict) else ""),
+        "material": material(home, at.get("cwd", "") if isinstance(at, dict) else ""),
         "kept": kept_answers(home),
         "example": bool(prof.get("example")),
         "profile": prof.get("rows") if isinstance(prof.get("rows"), list) else [],

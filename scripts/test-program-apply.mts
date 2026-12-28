@@ -144,14 +144,16 @@ act({ do: "start", kind: "apply" });
 ok("first the project", await wait(() => phase() === "which"), phase());
 act({ do: "project", cwd: SAMPLE });
 ok("then the things, before any program", await wait(() => phase() === "things") && !J.jobNow()!.program, phase());
-for (let i = 0; i < 20 && !["program", "failed"].includes(phase()); i++) {
+for (let i = 0; i < 30 && !["program", "failed"].includes(phase()); i++) {
   const p = phase();
   if (p === "things") act({ do: "things", id: "all", text: "no" });
   if (p === "missing") act({ do: "things", id: "all", text: "skip" });
   if (p === "latest") act({ do: "things", id: "all", text: "latest" });
+  if (p === "material") act({ do: "material", id: J.jobNow()!.ask!.id, text: "skip the rest" });
+  if (p === "material-ready") act({ do: "answer", id: "ready", text: "choose" });
   await wait(() => phase() !== p, 4000);
 }
-ok("then the program, after the answers are found", phase() === "program" && said.some((l) => /of 15 answers/.test(l)), [phase(), said]);
+ok("then the program, after the answers are found", phase() === "program" && said.some((l) => /I found \d+ of 14 answers/.test(l)) && said.some((l) => /application material is ready: \d+ of 14/.test(l)), [phase(), said]);
 if (phase() === "program" && order.at(-1) !== "program") order.push("program"); // left again in this same moment, before the clock looks
 act({ do: "program", id: "yc" });
 ok("then the program's form, which wants a sign-in first", await wait(() => phase() === "signin", 20_000) && /sign in first/.test(J.jobNow()!.say), J.jobNow()?.say);
@@ -168,6 +170,116 @@ S.press("submit");
 ok("the user's Submit is seen", await wait(() => phase() === "done", 20_000) && J.jobNow()!.web!.sent === true, [phase(), J.jobNow()?.say]);
 ok("the phases came in that order", order.filter((p) => ["which", "things", "program", "opening", "signin", "filling", "ready", "sent", "done"].includes(p)).join(" ").match(/program opening signin filling.* ready/) !== null, order);
 clearInterval(seen);
+
+// ---------------------------------------------------------------- the application material
+const Q = await import("../src/first-job-questions.ts"), N = await import("../src/first-job-form-answers.ts"), G = await import("../src/first-job-things.ts");
+const wipe = () => { J.stopJob(true); F.stop(); for (const f of [A.setsFile(), A.answersFile(), Q.materialFile(), G.profileFile()]) rmSync(f, { force: true }); C.clearJob(); said = []; };
+const entry = () => Q.entry(J.jobNow()!.project!.cwd, C.work().product ?? "")!;
+const item = (id: string) => entry().items.find((x) => x.id === id)!;
+const asking = () => J.jobNow()?.ask?.id ?? "";
+const say = (text: string) => J.hear(text, d);
+const send = async (text: string) => { const q = asking(); await say(text); return q; };
+/** From the start to the first stop after the answers are read, the user showing nothing */
+const toMaterial = async (cwd = SAMPLE) => {
+  act({ do: "start", kind: "apply" }); await wait(() => phase() === "which");
+  act({ do: "project", cwd });
+  for (let i = 0; i < 20 && !["material", "material-ready", "failed"].includes(phase()); i++) {
+    const p = phase();
+    if (p === "things") act({ do: "things", id: "all", text: "no" });
+    if (p === "missing") act({ do: "things", id: "all", text: "skip" });
+    if (p === "latest") act({ do: "things", id: "all", text: "latest" });
+    await wait(() => phase() !== p, 4000);
+  }
+};
+
+wipe(); await toMaterial();
+ok("after the things it asks, and does not go to a program", phase() === "material" && !J.jobNow()!.program && !said.some((l) => /Which program/.test(l)), [phase(), said]);
+ok("it says what it found, then asks one question, with a short line under it", /^I found \d+ of 14 answers, and I kept where each one came from\. Now a few I couldn't find\. Skip any you like\. /.test(J.jobNow()!.say) && !!J.jobNow()!.ask!.help && J.jobNow()!.say.endsWith(J.jobNow()!.ask!.question), J.jobNow());
+ok("the material is written for the page, box by box", entry().items.filter((x) => x.common).length === 14 && item("company_name").answer === "Soup Shelf" && item("company_name").source === "README.md" && page().material.items.length >= 14);
+ok("the queue holds what is blank first, then what needs a look", asking() === "active_users" && C.work().queue!.indexOf("active_users") < C.work().queue!.indexOf("team"), C.work().queue);
+ok("a team read from a chat says Please check, and no form gets it", item("team").check === true && item("team").source.startsWith("your chat") && !N.known().some((k) => k.id === "team"), item("team"));
+ok("an answer the project's README says is taken as it is", !item("what_it_does").check && !item("url").check);
+const q1 = asking();
+await say("what do you mean?");
+ok("a question is no answer: the same box is still open", asking() === q1 && /say skip/.test(J.jobNow()!.say) && !item(q1).answer, J.jobNow()!.say);
+await say("play morning coffee");
+ok("another wish is answered plainly and not kept", asking() === q1 && /can't do that/.test(J.jobNow()!.say) && !item(q1).answer, J.jobNow()!.say);
+await say("18 people in the studio use it");
+ok("a spoken or typed answer is kept, and the next question comes", await wait(() => asking() && asking() !== q1) && item(q1).answer === "18 people in the studio use it" && item(q1).state === "said" && A.saved().products?.[A.productKey(SAMPLE, "")]?.[q1]?.answer === "18 people in the studio use it", item(q1));
+const q2 = await send("skip");
+ok("Skip leaves it blank and does not ask it again", await wait(() => asking() !== q2) && !item(q2).answer && item(q2).skipped === true, item(q2));
+{ // a start of Aide in the middle
+  const at = asking(), id = J.jobNow()!.id, w = J.watchActs(d, 20);
+  ok("after a restart the same question is open, with the answers kept", phase() === "material" && asking() === at && J.jobNow()!.id === id && item(q1).answer.startsWith("18 people") && page().job.ask.id === at);
+  w();
+}
+// drawer: a change of another box while a question is open
+act({ do: "material", id: "country", text: "Iceland", cwd: SAMPLE });
+ok("a box can be changed on the page while another is asked", await wait(() => item("country").answer === "Iceland") && item("country").state === "said", item("country"));
+while (phase() === "material" && !J.jobNow()!.ask!.check) { const q = await send("skip"); await wait(() => asking() !== q); }
+ok("then the ones to look at, as a question about them", phase() === "material" && J.jobNow()!.ask!.check === true && /not sure of/.test(J.jobNow()!.say), J.jobNow()?.say);
+const c1 = asking(), had = item(c1).answer;
+await say("yes, that's right");
+ok("yes: it is theirs now, with where it was found", await wait(() => asking() !== c1) && !item(c1).check && item(c1).answer === had && /and you said it is right/.test(item(c1).source) && N.known().some((k) => k.id === c1), item(c1));
+if (phase() === "material") {
+  const c2 = asking();
+  await say("no");
+  ok("no: it is taken out and asked plainly", asking() === c2 && !J.jobNow()!.ask!.check && !item(c2).answer && /took it out/.test(J.jobNow()!.say), [J.jobNow()?.say, item(c2)]);
+}
+await say("that's enough");
+ok("enough: ready, how many of how many, and no program is pushed", await wait(() => phase() === "material-ready") && /Your application material is ready: \d+ of 14\./.test(J.jobNow()!.say) && /Thank you\. I'll remember/.test(J.jobNow()!.say) && !J.jobNow()!.program, J.jobNow()?.say);
+await say("what happens now?");
+ok("a question at ready chooses nothing", phase() === "material-ready" && /Say choose a program, or say later/.test(J.jobNow()!.say));
+await say("later");
+ok("Later ends it, and nothing more is asked", await wait(() => phase() === "done") && /keep your answers for later/.test(J.jobNow()!.say), J.jobNow()?.say);
+ok("the answers stay after the job: the page still has them", page().material.items.find((x: any) => x.id === q1).answer.startsWith("18 people"));
+
+// a second time for the same project: only what is still open and not skipped
+J.stopJob(true); C.clearJob(); said = []; await toMaterial();
+ok("the next time, what was said and what was skipped are not asked again", !(C.work().queue ?? []).includes(q1) && !(C.work().queue ?? []).includes(q2), [phase(), C.work().queue]);
+
+// stop in the middle
+wipe(); await toMaterial(); await say("18 people"); await wait(() => asking() !== "active_users");
+await say("stop");
+ok("stop in the middle: it stops, and what was said is kept", phase() === "failed" && A.saved().products?.[A.productKey(SAMPLE, "")]?.active_users?.answer === "18 people" && page().material.items.find((x: any) => x.id === "active_users").answer === "18 people", phase());
+
+// a restart while the answers are being read
+wipe(); await toMaterial();
+{ const id = J.jobNow()!.id; C.patch(id, { phase: "reading", ask: null }); said = []; J.recover(d);
+  ok("a restart while reading reads again, and asks on", await wait(() => phase() === "material", 20_000) && J.jobNow()!.id === id && said.some((l) => /couldn't find/.test(l)), [phase(), said]); }
+
+// none of the projects: the two first questions, then the material, all on its page
+wipe();
+act({ do: "start", kind: "apply" }); await wait(() => phase() === "which"); act({ do: "none" });
+ok("none of these: the first question is in the material", await wait(() => phase() === "ask") && page().material.items[0].id === "company_name", J.jobNow());
+act({ do: "material", id: "company_name", text: "Kettle Club", cwd: "told" });
+ok("... its answer is taken from there", await wait(() => asking() === "what"), J.jobNow());
+act({ do: "material", id: "what", text: "A shared calendar for pottery studios", cwd: "told" });
+ok("... then the questions, with nothing to read", await wait(() => phase() === "material") && page().material.items.find((x: any) => x.id === "what").answer === "A shared calendar for pottery studios", [phase(), J.jobNow()?.say]);
+
+// everything found: nothing is asked
+wipe();
+writeFileSync(A.answersFile(), JSON.stringify({ me: Object.fromEntries(A.FORM.map((m) => [m.id, { answer: "Told before", at: "2026-12-01" }])), products: { [A.productKey(SAMPLE, "")]: Object.fromEntries(A.FORM.map((m) => [m.id, { answer: "Told before", at: "2026-12-01" }])) } }));
+await toMaterial();
+ok("everything there: ready at once, no question", phase() === "material-ready" && /ready: 14 of 14\./.test(J.jobNow()!.say) && !said.some((l) => /couldn't find/.test(l)), [phase(), said.at(-1)]);
+act({ do: "answer", id: "ready", text: "choose" });
+ok("Choose a program goes to the programs", await wait(() => phase() === "program"), phase());
+
+// a project with nothing to read
+wipe();
+const EMPTY = join(HOME, "projects", "empty-one");
+(await import("node:fs")).mkdirSync(EMPTY, { recursive: true });
+const ec = join(HOME, ".claude", "projects", EMPTY.replace(/[^A-Za-z0-9]/g, "-"));
+mkdirSync(ec, { recursive: true });
+writeFileSync(join(ec, "a.jsonl"), JSON.stringify({ type: "user", cwd: EMPTY, timestamp: "2026-12-01T10:00:00Z", message: { role: "user", content: "hi there" } }) + "\n");
+await toMaterial(EMPTY);
+ok("nothing to read: it does not fail, it asks from the first box", phase() === "material" && asking() === "company_name" && /couldn't find an answer/.test(J.jobNow()!.say), [phase(), J.jobNow()?.say]);
+
+// ---------------------------------------------------------------- what counts as proven
+ok("a working note does not prove a team, an address or a competitor", A.weak("team", "DESIGN-remote-service.md", "사용자가 늘어나도 혼자 운영한다") && A.weak("url", "docs/social-tab-prompt.md", "ftja.space") && A.weak("competitors", "docs/social-sources.md", "참고로 JobBoardPage는 일주일에") && A.weak("team", "README.md", "one person runs the service"));
+ok("the CV, the README and the user's own words do", !A.weak("country", "your CV", "Paris, France") && !A.weak("url", "README.md", "x.example") && !A.weak("team", "README.md", "I'm the only founder") && !A.weak("why", "DESIGN.md", "people lose recipes") && !A.weak("team", "you told me on 2026-12-01", "just me"));
+wipe();
+
 F.stop(); await B.closeBrowser(); site.closeAllConnections(); site.close();
 rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
 console.log(failed ? `${failed} of ${total} FAILED` : `all ${total} passed`);

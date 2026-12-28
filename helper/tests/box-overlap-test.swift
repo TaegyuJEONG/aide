@@ -240,8 +240,8 @@ struct Card { let name: String; var rect: CGRect; let alpha: CGFloat; var cut = 
         start(long, [role("a"), busyRole], more: ["activity": tools])
         watch("Aide's history opens") { press(smooth) { s.expanded.insert("__all_actions") } }
         watch("Aide's history closes") { press(smooth) { s.expanded.remove("__all_actions") } }
-        watch("role history opens") { press(smooth) { s.historyOpen.insert("b"); s.expanded.insert("role-steps-b") } }
-        watch("role history closes") { press(smooth) { s.historyOpen.remove("b"); s.expanded.remove("role-steps-b") } }
+        watch("role history opens") { press(smooth) { s.expanded.insert("role-steps-b") } }
+        watch("role history closes") { press(smooth) { s.expanded.remove("role-steps-b") } }
         watch("usage panel opens") { press(smooth) { s.usage = nil; s.usageOpen = true } }
         watch("usage panel closes") { press(smooth) { s.usageOpen = false } }
         watch("quick answers appear") { ui(["reply": long + " Shall I go on?", "asks": true, "picks": ["Yes", "No"]]) }

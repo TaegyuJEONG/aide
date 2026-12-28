@@ -14,7 +14,9 @@ enum PermCheck {
     enum Service: String { case accessibility = "kTCCServiceAccessibility", screen = "kTCCServiceScreenCapture" }
     struct Answer: Equatable { var accessibility: Bool; var screen: Bool }
     /// refused: the switch in System Settings belongs to another build of Aide, so turning it on does nothing
-    struct State: Equatable { var accessibility = false, screen = false, accessibilityRefused = false, screenRefused = false }
+    struct State: Equatable { var accessibility = false, screen = false, accessibilityRefused = false, screenRefused = false
+        /// Screen Recording is switched on but this process has to be reopened to use it (set by Perms, never guessed)
+        var screenWaits = false }
 
     // Where the answers come from. A test puts its own in (helper/tests/run.sh).
     static var own: () -> Answer = { Answer(accessibility: AXIsProcessTrusted(), screen: CGPreflightScreenCaptureAccess()) }

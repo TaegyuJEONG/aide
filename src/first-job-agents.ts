@@ -43,11 +43,18 @@ function teamOf(cwd: string): C.Agent[] | undefined {
 type Seen = { sources: Sources; issues: R.Issue[]; chats: number };
 const NONE: Seen = { sources: new Map(), issues: [], chats: 0 };
 
+/** Said once, the first time a project gets its tab here: how this differs from the Claude Code app */
+export const OWN_TAB = "Unlike the Claude Code app, this project gets its own tab here: more memory on top of Claude Code's, new agents when you need them, and skills for what you repeat.";
+
 export async function begin(d: C.JobDeps, id: string): Promise<void> {
   const j = C.jobNow();
   if (j?.id !== id || !j.project) return;
   const cwd = j.project.cwd, had = teamOf(cwd);
   if (had) return ready(d, id, had, had.length ? "Your agents are here already." : "Okay.", issueIdea(openIssues(cwd)[0]));
+  if (!C.work().tabSaid) {
+    C.keepWork({ tabSaid: true });
+    if (!(await C.say(d, id, OWN_TAB))) return;
+  }
   C.patch(id, { sources: [{ id: "chats", name: "Your Claude Code conversations", state: "wait", note: "" }, { id: "files", name: "Your project's files", state: "wait", note: "" }, { id: "github", name: "GitHub", state: "wait", note: "" }] });
   return reach(d, id);
 }

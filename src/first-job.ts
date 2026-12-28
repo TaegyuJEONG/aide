@@ -13,6 +13,7 @@ import { found, isOff } from "./claude-projects.js";
 import * as C from "./first-job-core.js";
 import * as A from "./first-job-apply.js";
 import * as G from "./first-job-things.js";
+import * as Q from "./first-job-questions.js";
 import * as Fm from "./first-job-form.js";
 import * as F from "./first-job-fix.js";
 import * as K from "./first-job-agents.js";
@@ -27,7 +28,7 @@ export type { Job, JobDeps, Kind } from "./first-job-core.js";
 export const jobNow = C.jobNow;
 
 /** These words are for the last page: the first run is at its "start" step. */
-export const wants = (text: string): boolean => !!text.trim() && FRC.step()?.step === "start";
+export const wants = (text: string): boolean => !!text.trim() && FRC.step()?.step === "start" && !FRC.halted();
 
 const PICK_LINE = "You can apply to a startup program, continue a project, or start something new. Which one?";
 /** Words that name none of the three. Something to do goes on the board's Later list (its Now gives it to Aide); the rest is only answered */
@@ -54,7 +55,7 @@ function notHere(t: string, d: C.JobDeps) {
 export const HOME_LINE = "This is your Command Center. To give me a job, hold the right Command key, say what you need, then let go.";
 const NO_PROJECT = "I don't see a Claude Code project that is switched on, so there is none to pick. You can start something new.";
 /** Where the names on the buttons come from is said with them */
-const WHICH = (_n: number) => "This is like a new Claude Code session with your project attached, and I also remember what you do and act for you. Picking one is your yes to reading its files and past chats. Which project?";
+const WHICH = (_n: number) => "This is just like a new Claude Code session, with your project attached. The difference is that I can also hear you, see what you see, remember what you do, and act for you. Which project should I attach?";
 /** "Don't read my chats", "no chats", "keep my chats closed" */
 const NO_CHATS = /\b(?:no|not|don'?t|do not|never|skip|without)\b[^.?!]{0,30}\b(?:chats?|conversations?)\b|\bchats?\b[^.?!]{0,12}\bclosed\b/i;
 const CHATS_KEPT = "Okay, I won't read your past chats there.";
@@ -193,7 +194,7 @@ function again(d: C.JobDeps) {
 }
 
 const IN_FORM = new Set(["opening", "signin", "filling", "ask", "ready"]);
-const AFTER_PROJECT = new Set(["things", "finding", "latest", "missing", "ready-things", "program", "product", "reading", "allow", "connect", "ask", "check"]);
+const AFTER_PROJECT = new Set(["things", "finding", "latest", "missing", "ready-things", "material", "material-ready", "program", "product", "reading", "allow", "connect", "ask", "check"]);
 /** Where Back goes from here: one step of an application where that keeps what was found and said, else the three starts */
 export function backTo(j: C.Job | null = C.jobNow()): "programs" | "projects" | "starts" {
   if (j?.kind !== "apply" || !j.flow) return "starts";
@@ -285,7 +286,8 @@ const ENOUGH = /^(?:(?:okay|ok|no)[, ]+)?(?:that(?:'?s| is| was) (?:all|it|enoug
 const CARRY = /^(?:(?:yes|yeah|okay|ok|sure|please|let'?s)[, ]+)*(?:(?:carry|go|keep) (?:on|going)|continue|do|finish)(?: with)?(?: that| it| this| the last one)?(?: one)?[.! ]*$|^(?:yes|yeah|yep|sure)[.! ]*$/i;
 const SHORTER = /\b(shorter|shorten|too long|trim it|cut it down)\b/i;
 
-const ASKS = new Set(["product", "ask", "check", "look", "signin", "ready"]);
+const ASKS = new Set(["product", "ask", "material", "check", "look", "signin", "ready"]);
+const CANT = "I can't do that from here. Say a program's name to go on, or say not yet.";
 export async function hear(text: string, d: C.JobDeps): Promise<void> {
   deps = d;
   const t = text.trim();
@@ -338,7 +340,7 @@ async function heard(t: string, j: C.Job | null, d: C.JobDeps): Promise<void> {
     case "program": {
       const id = A.programSaid(t), other = kindIn(t);
       if (id !== null) return A.program(d, j.id, id, offered());
-      return other && other !== "apply" ? start(other, d, t) : C.hint(d, j.programs?.length ? A.NOT_LISTED : "I have no program to pick from. Say: just practice.");
+      return other && other !== "apply" ? start(other, d, t) : C.wish(t) ? C.hint(d, CANT) : C.hint(d, j.programs?.length ? A.NOT_LISTED : "I have no program to pick from. Say: just practice.");
     }
     case "which": {
       if (j.kind === "fix" && NO_CHATS.test(t)) {
@@ -366,6 +368,14 @@ async function heard(t: string, j: C.Job | null, d: C.JobDeps): Promise<void> {
     case "allow": case "connect": return (j.kind === "fix" ? K : A).reachSaid(d, t) ? undefined : C.hint(d, j.phase === "allow" ? "Say yes, and your Mac asks you. Or say skip." : "Say yes to sign in. Or say skip.");
     case "product": return A.chooseProduct(d, j.id, t);
     case "ask": return A.answer(d, j.id, j.ask!.id, t);
+    case "material": {
+      const other = otherStart(t, j.kind), to = /\bapply(?:ing)? (?:to|for)\b/i.test(t) ? A.programSaid(t) : null;
+      return to ? Q.choose(d, j.id, to) : other && other !== "apply" ? start(other, d, t) : Q.answer(d, j.id, j.ask!.id, t);
+    }
+    case "material-ready": {
+      const other = otherStart(t, j.kind);
+      return other && other !== "apply" ? start(other, d, t) : Q.readySaid(d, j.id, t);
+    }
     case "check": return SHORTER.test(t) ? A.shorter(d, j.id, j.check!) : KEEP.test(t) ? A.keep(d, j.id) : C.hint(d, "Say keep it, or make it shorter.");
     case "words": {
       const other = otherStart(t, j.kind);
@@ -395,7 +405,7 @@ async function heard(t: string, j: C.Job | null, d: C.JobDeps): Promise<void> {
       C.heardIt("I can add cards here. Say add, and then what it is.", C.oneLine(t, 200));
       return void d.say(C.jobNow()!.say);
     }
-    default: return C.hint(d, "I'm still on it. Say stop if you want me to stop.");
+    default: return C.hint(d, C.wish(t) ? "I can't do that while I'm on your application. Say stop if you want me to stop." : "I'm still on it. Say stop if you want me to stop.");
   }
 }
 
@@ -431,6 +441,7 @@ async function pressed(a: any, d: C.JobDeps): Promise<void> {
     case "start": return ["apply", "fix", "build"].includes(a.kind) ? start(a.kind, d, "", "", typeof a.cwd === "string" ? a.cwd : "") : undefined;
     case "prepare": return prepare(d, String(a.id), typeof a.cwd === "string" ? a.cwd : undefined);
     case "fill": return A.fill(d, a);
+    case "material": return Q.press(d, a);
     case "program": return j && typeof a.id === "string" ? A.program(d, j.id, a.id, offered()) : undefined;
     case "things": return G.press(d, String(a.id), text, typeof a.cwd === "string" ? a.cwd : undefined);
     case "reach": if (G.granted(String(a.id), text === "open", d)) return; return j?.kind === "fix" ? K.reached(d, String(a.id), text) : A.reached(d, String(a.id), text);
@@ -444,6 +455,7 @@ async function pressed(a: any, d: C.JobDeps): Promise<void> {
     case "answer":
       if (!j || control(text.trim(), d)) return;
       // the question is over: the words count as any other words said here
+      if (j.phase === "material") return Q.answer(d, j.id, String(a.id), text);
       if (j.phase !== "ask" && j.phase !== "product") return hear(text, d);
       return j.phase === "product" && a.id === "product" ? A.chooseProduct(d, j.id, text) : A.answer(d, j.id, String(a.id), text);
     case "keep": return !j ? undefined : j.kind === "apply" ? A.keep(d, j.id) : F.keep(d, j.id);
@@ -478,6 +490,9 @@ export function recover(d: C.JobDeps) {
   if (j.kind === "apply" && j.web && ["opening", "signin", "filling", "ready"].includes(j.phase)) return void Fm.resume(d, j.id);
   if (j.phase === "working") return F.recover(d, j.id);
   if (j.phase === "finding") return G.recover(d, j.id);
+  // the application material: reading begins again, a question that was being asked is still there
+  if (j.kind === "apply" && j.flow && j.project && (j.phase === "reading" || j.phase === "ready-things")) return void A.readAgain(d, j.id);
+  if (j.phase === "material" && !j.ask) return void Q.next(d, j.id);
   if (j.phase === "making" && j.where === "own") return O.recover(d, j.id);
   if (j.phase === "reading" || j.phase === "making") {
     C.cardNote(j.id, { status: "failed", summary: "Aide was restarted before it ended." });

@@ -337,7 +337,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/firstrun":
             home = aide.aide_home()[0]
             return self._send(200, firstrun.beat(home) if "beat=1" in url.query.split("&") else firstrun.view(home))
-        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/project-tab.js", "/first-bar.js", "/welcome-ring.js", "/agenttree.js", "/agenttree.css"):  # Storage and use under Aide › Memory (cc/memuse.js)
+        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/project-tab.js", "/first-bar.js", "/first-nav.js", "/clock.js", "/welcome-ring.js", "/agenttree.js", "/agenttree.css"):  # Storage and use under Aide › Memory (cc/memuse.js)
             return self._send(200, (ROOT / "cc" / url.path[1:]).read_bytes(), "text/css" if url.path.endswith(".css") else "text/javascript")
         if url.path in ("/docs", "/docs/"):
             return self._send(200, page(DOCS_HTML), "text/html")
@@ -582,7 +582,7 @@ class Handler(BaseHTTPRequestHandler):
                 if origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1"):
                     return self._send(403, {"error": "forbidden"})
                 try:
-                    firstrun.ask_mac(aide.aide_home()[0], str(body.get("ask") or ""))
+                    firstrun.ask_mac(aide.aide_home()[0], str(body.get("ask") or ""), body.get("open") is True)
                     return self._send(200, {"ok": True})
                 except KeyError as e:
                     return self._send(400, {"error": str(e).strip("'")})

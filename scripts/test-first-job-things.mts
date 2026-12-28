@@ -145,7 +145,8 @@ py(`F.seed(H, H/"cc-data"); print("0")`);
 const begin = async (cwd: string) => { void press({ do: "start", kind: "apply" }); await wait(() => phase() === "which"); void press({ do: "project", cwd }); };
 
 await begin(SAMPLE);
-ok("it asks first, and names all it will read, and that Claude reads it", await wait(() => phase() === "things") && ["Documents and Downloads", "GitHub", "LinkedIn", "project's files", "Claude Code chats", "Claude reads the text"].every((w) => J.jobNow()!.say.includes(w)) && G.choices(J.jobNow()!)[0] === "Yes, look for them", J.jobNow());
+const beside = readFileSync(join(REPO, "command-center/cc/fundraising.js"), "utf8");
+ok("it asks first in the guide's own words, and the page names what else is read and that Claude reads it", await wait(() => phase() === "things") && J.jobNow()!.say === "First, let me get your things ready, so I can ask you less later. Can I look in Documents and Downloads, and at your LinkedIn and GitHub?" && ["project's files", "Claude Code chats", "Claude reads the text"].every((w) => beside.includes(w)) && G.choices(J.jobNow()!)[0] === "Yes, look for them", J.jobNow());
 ok("nothing is saved before the user says anything", mine() === null);
 for (const words of ["can you skip my chats and read only my CV?", "read only my CV, not the chats", "what will you look at"]) {
   await press({ do: "say", text: words });

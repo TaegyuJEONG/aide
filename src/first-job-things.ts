@@ -58,8 +58,9 @@ const miss = (id: string, x: string, note: string) => set(id, [x], { ...EMPTY, s
 const missing = () => rows().filter((t) => t.state === "ask");
 const list = (a: string[]) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
 
-/** Everything that will be read, and who reads it */
-const ASK = "To ask you less later, can I look in Documents and Downloads, at your GitHub and LinkedIn page, and in this project's files and Claude Code chats? Claude reads the text I find.";
+/** The agreed guide's own question. What else is read (this project's files and Claude Code chats), and that Claude reads the
+ *  text, stands beside it on the page (cc/fundraising.js, THINGS.things) */
+const ASK = "First, let me get your things ready, so I can ask you less later. Can I look in Documents and Downloads, and at your LinkedIn and GitHub?";
 let then: (() => void | Promise<void>) | null = null;
 const waits = new Map<string, (yes: boolean) => void>();
 
@@ -139,13 +140,13 @@ async function files(d: C.JobDeps, id: string, kinds: F.Kind[]) {
 
 async function linkedin(d: C.JobDeps, id: string) {
   const here = alive(id), skipped = () => rows().find((t) => t.id === "linkedin")?.state === "off";
-  const line = `Now LinkedIn. I open your own profile in ${LI.inTheirBrowser() ? "your" : "my"} browser, and read only that page.`;
+  const line = LI.inTheirBrowser() ? "Now LinkedIn. I open your own profile in a new window, read only that page, and close it again." : "Now LinkedIn. I open your own profile in my browser, and read only that page.";
   if (!(await C.say(d, id, line, { peek: R.sample() })) || !here()) return;
-  set(id, ["linkedin"], { state: "on", note: "Reading your profile", can: ["skip"] });
+  set(id, ["linkedin"], { state: "on", note: "Reading your name, headline, About, experience and education", can: ["skip"] });
   await C.turn(d); await sleep(1500); if (!here()) return;
   const r = await LI.readProfile({
     on: () => here() && !skipped(),
-    signIn: (w) => void C.say(d, id, `LinkedIn wants you to sign in. Please do that in ${w === "mine" ? "the browser I opened" : "your browser"}. I never type your password.`, { peek: false }),
+    signIn: (w) => void C.say(d, id, `LinkedIn wants you to sign in. Please do that in ${w === "mine" ? "the browser I opened" : "the new window"}, or press Skip. I never type your password.`, { peek: false }),
   });
   if (!here()) return;
   C.patch(id, { peek: false });
@@ -153,10 +154,13 @@ async function linkedin(d: C.JobDeps, id: string) {
   if (!r.ok) return miss(id, "linkedin", "I couldn't read it. On LinkedIn, press More, then Save to PDF. Or type your link.");
   const link = LI.profileLink(r.url);
   pages.set(link, r.text);
-  set(id, ["linkedin"], { state: "found", value: link, where: r.how, note: headline(r.text), url: r.url, can: undefined });
+  set(id, ["linkedin"], { state: "found", value: link, where: r.how, note: took(r), url: r.url, can: undefined });
 }
-/** The first words under the name, as the page has them */
-const headline = (t: string) => C.oneLine(t.split("\n").map((l) => l.trim()).filter(Boolean)[1] ?? "", 90);
+/** The row's note: the headline, and what was taken, so a wrong one is seen */
+const took = (r: { headline: string; took: string[] }) => {
+  const rest = r.took.filter((x) => x !== "name" && x !== "headline");
+  return [C.oneLine(r.headline, 90), rest.length ? `Took: ${rest.join(", ")}` : "Only the headline could be read"].filter(Boolean).join(". ");
+};
 
 /** Fills the GitHub row from gh. false: it can't be read */
 function github(id: string): boolean {
@@ -342,7 +346,7 @@ async function done(d: C.JobDeps, id: string, line = "") {
   // their contact details came with the CV: said once, when they are first kept (never the values)
   const also = list(CONTACT.filter((c) => c.id !== "name" && !had.has(c.id) && profile()?.facts.some((f) => f.id === c.id)).map((c) => c.label.toLowerCase()));
   const some = rows().some((t) => t.state === "kept");
-  const ready = also ? `Ready, and I remember where these are. I also saved your ${also}, for the forms.` : "Ready. I remember where these are, so the next form won't ask you again.";
+  const ready = `Ready. I remember where these are, so the next form won't ask you again.${also ? ` I also saved your ${also}, for the forms.` : ""}`;
   if (await C.say(d, id, line || (some ? ready : "Okay. Then I'll ask you when a form needs one."), { phase: "ready-things" })) { await C.turn(d); await sleep(also ? 3500 : 1500); if (C.isNow(id)) await then?.(); }
 }
 const stamp = () => new Date().toISOString();

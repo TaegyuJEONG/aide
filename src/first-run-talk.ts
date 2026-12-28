@@ -28,6 +28,8 @@ import * as PW from "./project-work.js";
 import * as C from "./first-run-card.js";
 import * as FJ from "./first-job.js";
 import { retain } from "./aide-memory.js";
+import { foreign, latinName } from "./latin.js";
+import { isEn } from "./lang.mjs";
 import * as P from "./aide-paths.js";
 
 export const talkFile = () => join(P.meDir(), "first-run-talk.json");
@@ -36,7 +38,7 @@ export type Task = { at: string; path: Path; asked: string; project: string; cwd
 export type Pending = { cwd: string; args: string[]; where: string; at: string; asked: string; project: string; /** the worker, for a send of a later request (src/project-work.ts) */ role?: string };
 /** The line of the place the run is at, for the page's lights: "wait" (asked for, no sound yet), "now" (since when, how long, and
  *  when each thing it names is named), "over" */
-export type Voice = { at: string; state: "wait" | "now" | "over"; since?: string; ms?: number; cues?: { id: string; ms: number }[] };
+export type Voice = { at: string; state: "wait" | "now" | "over"; visit?: number; since?: string; ms?: number; cues?: { id: string; ms: number }[] };
 type Talk = { told?: string[]; voice?: Voice; /** the project the user named without saying what to do in it */ named?: string; tasks: Task[]; sessions?: Record<string, string>; pending?: Pending | null; proved?: string };
 export type Path = "scratch" | "continue";
 
@@ -150,6 +152,7 @@ export type Stage = {
    *  counts as begun when it is given to the voice */ sound?: () => { at: number; ms?: number } | null;
   /** the user is talking, or their words are being worked on */ busy?: () => boolean;
   /** the line on the card with no voice (it was said before a restart) */ show?: (line: string) => void;
+  /** cut what is being said and drop what waits: Pause, Finish later, Back or Next */ hush?: () => void;
   /** the card's look for a place; "": the first run is over, take its things away */ dress?: (key: string) => void;
   /** the welcome page's opening has the screen to itself, as designed: no card until the name is asked */ away?: (on: boolean) => void;
 };
@@ -160,11 +163,11 @@ export const thinkingNow = () => answering > 0;
 /** New words cleared the card's rows (coworker.ts "turn"): watch() puts them back. */
 let undressed = false;
 /** Aide leads the user through the steps now: up to the first real job, not at it. */
-export const leading = () => { const s = C.step(); return !!s && s.step !== "start" && existsSync(C.stateFile()); };
+export const leading = () => { const s = C.step(); return !!s && s.step !== "start" && !s.left_at && existsSync(C.stateFile()); };
 
 const told = (key: string, on = true) => { const t = talk(), l = (t.told ?? []).filter((x) => x !== key); save({ ...t, told: on ? [...l, key] : l }); };
 
-const voiceNow = (voice: Voice) => save({ ...talk(), voice });
+const voiceNow = (voice: Voice) => { const visit = C.step()?.visit; save({ ...talk(), voice: visit ? { ...voice, visit } : voice }); };
 
 /** The short tour can be asked for again: its lines are said again */
 export const untell = (...keys: string[]) => keys.forEach((k) => told(k, false));
@@ -173,6 +176,7 @@ export const untell = (...keys: string[]) => keys.forEach((k) => told(k, false))
  *  again), and moves on after it where AFTER says so. Stops when the run is over, or at once on a home that never had one. */
 export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {}): () => void {
   let at = "", ended = 0, away = false, live = "", asked = { key: "", since: 0 }, line = "", spoke = 0, state: Voice["state"] | "" = "";
+  let still = false, visit = C.step()?.visit ?? 0;
   // cut off by the restart, or never heard: the fish question is asked again when Aide is back
   if (C.step() && C.keyOf(C.step()!) === "see/fish") told("see/fish", false);
   const liveLook = (key: string) => (C.LIVE.has(key) ? JSON.stringify([C.lookOf(key), key === "apply/fill" ? C.page().fill : ""]) : "");
@@ -199,6 +203,19 @@ export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {
     if (hide !== away) { away = hide; o.away?.(hide); }
     if (!s) { clearInterval(timer); if (at) o.dress?.(""); return; }
     const key = C.keyOf(s), now = Date.now();
+    // Paused, or left for later (the guide bar): no voice, no timers, no step goes on by itself
+    if (C.halted(s)) {
+      if (!still) { still = true; o.hush?.(); if (state && state !== "over") { state = "over"; voiceNow({ at, state }); } o.dress?.(s.left_at ? "" : "paused"); }
+      return;
+    }
+    // Back, Next or Resume: what was being said is dropped, and this place and those after it are said again
+    if ((s.visit ?? 0) !== visit) {
+      visit = s.visit ?? 0; o.hush?.();
+      const from = C.stopOf(key), t = talk();
+      save({ ...t, told: (t.told ?? []).filter((k) => C.stopOf(k) < from) });
+      at = ""; ended = 0; live = ""; asked = { key: "", since: 0 };
+    } else if (still) at = "";
+    still = false;
     // no screen permission: the fish is not asked about, as if Aide could see it
     if (key === "see/fish" && C.noScreen()) { C.move(key, "see/esc"); return; }
     // a job's row follows its phase at once, also while Aide is still talking (and is taken away at once, back at the picks);
@@ -211,7 +228,8 @@ export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {
         if (o.busy?.() || answering || o.speaking?.()) return; // no line is cut by the next one
         if (!screen(key, now)) return;
         at = key; ended = 0; undressed = false;
-        line = C.typing(C.line(s) ?? "");
+        // back at the two switches with both on: the screen shows them on, and there is nothing to ask
+        line = key === "see/" && (s.far ?? 0) > C.stopOf(key) && !C.switchOff() ? "" : C.typing(C.line(s) ?? "");
         told(key);
         o.dress?.(key);
         live = liveLook(key);
@@ -233,7 +251,7 @@ export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {
     ended ||= now;
     over(key);
     const a = AFTER[key];
-    if (a && now - ended >= a.ms * pace()) C.move(key, a.to);
+    if (a && now - ended >= a.ms * pace()) C.move(key, a.to, {}, "auto");
   };
   const timer = setInterval(tick, everyMs);
   tick();
@@ -242,7 +260,7 @@ export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {
 
 // ---------------------------------------------------------------- what the words mean at a step (code, no model)
 
-type StepAct = { kind: "job" } | { kind: "asks" } | { kind: "name"; name: string } | { kind: "rename"; name: string } | { kind: "fish" } | { kind: "to"; to: string } | { kind: "mark"; mark: C.Mark }
+type StepAct = { kind: "job" } | { kind: "asks" } | { kind: "name"; name: string } | { kind: "rename"; name: string } | { kind: "fish" } | { kind: "to"; to: string; how?: C.How } | { kind: "mark"; mark: C.Mark }
   | { kind: "stay" } | { kind: "tell" } | { kind: "question" } | { kind: "miss" } | { kind: "ok" };
 export type Route = { kind: "recall" } | { kind: "job"; at?: string } | { kind: "yes" } | { kind: "no" } | (StepAct & { at: string });
 
@@ -314,7 +332,7 @@ const NOT_YET = /^(?:no|nope|nah|not|wait|hold on|later|one (?:moment|second)|ju
 function stepRoute(text: string, at: string): Route {
   const q = isQuestion(text);
   const other = { at, kind: q ? "question" : "miss" } as Route;
-  if (SKIP.test(text.trim())) { const to = at === "see/scr" ? (C.noScreen() ? "see/esc" : "see/fish") : SKIP_TO[at] ?? AFTER[at]?.to; return to ? { at, kind: "to", to } : { at, kind: "stay" }; }
+  if (SKIP.test(text.trim())) { const to = at === "see/scr" ? (C.noScreen() ? "see/esc" : "see/fish") : SKIP_TO[at] ?? AFTER[at]?.to; return to ? { at, kind: "to", to, how: "skip" } : { at, kind: "stay" }; }
   switch (at) {
     case "name/": { const name = nameIn(text); return name ? { at, kind: "name", name } : other; }
     case "name/hi": case "see/": {
@@ -355,8 +373,8 @@ export function sayWhat(at: string): string {
   switch (at) {
     case "name/": return "Just your first name is fine.";
     case "see/fish": return "Say what you see on the page, in your own words.";
-    case "see/esc": return "Press the esc key, at the top left of your keyboard.";
-    case "see/back": return "Hold the right Command key, then let go.";
+    case "see/esc": return "Press the esc key, or click ESC on my card.";
+    case "see/back": return "Hold the right Command key, or click the pen.";
     case "project/programs": case "apply/": case "apply/go": case "change/": return "Keep the key down while you say the words, then let go.";
     case "build/ask": return "Say the one you like, color or underline.";
     case "yours/ready": return "Press the Tour button, or just say: Tour.";
@@ -408,6 +426,14 @@ export function rememberName(name: string) {
   P.savePack("me", me);
 }
 
+/** The name as it is kept and shown. In English a name heard in another script (dictation wrote "태그" for "Tego") is kept in
+ *  Latin letters: as the Mac's own recogniser heard it, else romanised. A typed name stays as the user writes it. */
+export function nameToKeep(name: string, o: { typed?: boolean; alt?: string } = {}): string | null {
+  if (!isEn() || o.typed || !foreign(name)) return name;
+  const heard = o.alt ? nameIn(o.alt) : null;
+  return heard && !foreign(heard) ? heard : latinName(name);
+}
+
 /** The answer to the Designer's question: always in the user's own words, said or typed */
 function choose(mark: C.Mark, answer: string): boolean {
   return C.move("build/ask", "build/chose", { mark, answer: answer.trim().slice(0, 120), say: mark === "color" ? LINES.color : mark === "other" ? LINES.passedOn : undefined });
@@ -436,13 +462,16 @@ async function stepWork(r: StepAct & { at: string }, text: string, d: Deps): Pro
     case "ok": return;
     case "miss": miss(); return;
     case "stay": return d.say(LINES.tryAgain);
-    case "to": C.move(at, r.to); return;
-    case "name": case "rename":
-      rememberName(r.name);
-      d.remembered?.(`Name: ${r.name}`);
-      if (r.kind === "name") C.move(at, "name/hi", { name: r.name });
-      else { C.keep(at, { name: r.name }); d.say(C.lineOf("name", "hi", r.name)!); }
+    case "to": C.move(at, r.to, {}, r.how); return;
+    case "name": case "rename": {
+      const name = nameToKeep(r.name, d);
+      if (!name) return miss(); // no Latin letters for it: asked again, and typing keeps it as written
+      rememberName(name);
+      d.remembered?.(`Name: ${name}`);
+      if (r.kind === "name") C.move(at, "name/hi", { name });
+      else { C.keep(at, { name }); d.say(C.lineOf("name", "hi", name)!); }
       return;
+    }
     case "mark": choose(r.mark, text); return;
     case "job": return;
     case "tell": tellMe(d); return;
@@ -504,13 +533,14 @@ export function cancel(): boolean {
 }
 
 /** What the first run does with these words, or null when the normal Aide takes them. */
-export function route(text: string): Route | null {
+export function route(text: string, typed = false): Route | null {
   const send = sendAnswer(text);
   if (send) return send;
   const s = C.step(), at = s ? C.keyOf(s) : stage();
   if (!at) return null;
   // a new home where the welcome page was never opened (Command Center first): the normal Aide
   if (s && !existsSync(C.stateFile())) return null;
+  if (s && C.halted(s)) return null; // paused or left: the normal Aide, but for the words that take the walk up again (heard)
   // the last step: the job takes the words that are for it, the normal Aide the rest
   if (s?.step === "start") return FJ.wants(text) ? { kind: "job" } : null;
   const t = talk();
@@ -518,6 +548,11 @@ export function route(text: string): Route | null {
   if (isRecall(text) && t.tasks.length) return { kind: "recall" };
   // the first run's own task is the first one only: after one that finished, Aide is the normal Aide
   if (at === "done" || t.tasks.some((x) => x.ok)) return null;
+  // the name just said was heard wrong: typing it again is enough
+  if (typed && (at === "name/hi" || at === "see/") && !SKIP.test(text.trim()) && !CHAT.test(text.trim()) && text.trim().split(/\s+/).length <= 2) {
+    const name = nameIn(text);
+    if (name) return { at, kind: "rename", name };
+  }
   return stepRoute(text, at);
 }
 /** The waiting send question and these words: a yes, a no, or neither (then the question is over). It holds in the first run
@@ -733,7 +768,7 @@ export function writeJournal(x: Task, error?: string) {
   }) + "\n");
 }
 
-export type Deps = { say: (line: string) => void; card?: (line: string) => void; openPreview?: (url: string) => Promise<unknown>;
+export type Deps = { say: (line: string) => void; /** these words were typed, not said; alt: what the Mac's own recogniser heard of the same recording */ typed?: boolean; alt?: string; card?: (line: string) => void; openPreview?: (url: string) => Promise<unknown>;
   /** what is in front of the user, asked only when the words name no project (src/user-projects.ts choose) */
   front?: () => Promise<UP.Front>;
   /** the screen as it was when the talk key went down (now, for typed words), as a base64 PNG; null: no picture */
@@ -954,15 +989,35 @@ export function watchJob(d: Deps): () => void {
   return FJ.watchActs(jobDeps(d));
 }
 
+const PAUSE = /^pause(?: (?:this|the)(?: (?:tour|welcome|onboarding|walk|setup))?)?$/i;
+const RESUME = /^(?:resume|continue|go on|carry on|keep going|unpause|finish (?:the )?(?:welcome|onboarding|setup))$/i;
+
 /** Called by the coworker for every sentence the user says: null when the normal Aide takes it, else the first run's work
  *  (the coworker does not wait for it, so the user can talk, or say stop, while a task runs). */
+/** Until when the words of the press that just ended the closing step are dropped: they were not a question */
+let eatUntil = 0;
+/** The user closed Aide's card (Escape or its button): the next thing is to bring it back */
+export function cardClosed() { C.move("see/esc", "see/back"); }
+/** The talk key went down, or the pen was clicked: at the closing step that is what was asked for, in whichever order.
+ *  true: this press ended the step, so its words are not answered */
+export function cameBack(byKey: boolean): boolean {
+  const s = C.step(), key = s ? C.keyOf(s) : "", done = (key === "see/esc" || key === "see/back") && C.move(key, "see/ready");
+  if (byKey) eatUntil = done ? Date.now() + 30_000 : 0;
+  return done;
+}
+/** The press gave no words (too short, cancelled): nothing is waiting to be dropped */
+export const noWords = () => { eatUntil = 0; };
+
 export function heard(text: string, d: Deps): Promise<unknown> | null {
+  if (Date.now() < eatUntil) { eatUntil = 0; return Promise.resolve(); }
   d = typed(d);
   // the answer to "Which project?" (src/project-work.ts): the request given before it goes there
   const a = PW.answered(text);
   if (a && "no" in a) return Promise.resolve(d.say("Okay, I won't start it."));
   if (a) return a.choice.first ? doTask(a.choice.text, d, a.cwd) : PW.goOn(a.choice, a.cwd);
-  const r = route(text);
+  const s = C.step(), bare = text.trim().replace(LEAD, "").replace(/[.!?\s]+$/, "");
+  if (s && (C.halted(s) ? RESUME : PAUSE).test(bare)) { C.halt(C.halted(s) ? "resume" : "pause"); return Promise.resolve(); }
+  const r = route(text, d.typed);
   if (!r) return null;
   if (r.kind === "recall") return recall(text, d);
   if (r.kind === "yes") return runYes(d);

@@ -1,0 +1,16 @@
+{
+ "_note": "The first run's guide bar (cc/first-nav.js). stops = the places Back, Next and the time left count by, in the order of the walk; has = places (or whole steps) inside each; sec = how long it takes, in seconds (measured; a tester needed 7 minutes for the whole). Read by cc/firstrun.py and src/first-run-card.ts.",
+ "parts": ["Permission", "Practice", "Build your own"],
+ "stops": [
+  {"id": "voice", "part": 0, "at": "voice/", "sec": 30, "has": ["voice"]},
+  {"id": "name", "part": 0, "at": "name/", "sec": 40, "has": ["name"]},
+  {"id": "screen", "part": 0, "at": "see/", "sec": 100, "has": ["see/", "see/ax", "see/scr"]},
+  {"id": "eyes", "part": 0, "at": "see/fish", "sec": 30, "has": ["see/fish", "see/sodo"]},
+  {"id": "keys", "part": 0, "at": "see/esc", "sec": 45, "has": ["see/esc", "see/back", "see/ready"]},
+  {"id": "how", "part": 1, "at": "project/", "sec": 60, "has": ["project/", "project/sources", "project/mem", "project/own", "project/kit"]},
+  {"id": "programs", "part": 1, "at": "project/programs", "sec": 25, "has": ["project/ask", "project/built", "project/programs", "project/memory", "project/skills"]},
+  {"id": "apply", "part": 1, "at": "apply/", "sec": 60, "has": ["apply"]},
+  {"id": "change", "part": 1, "at": "change/", "sec": 40, "has": ["change", "build", "yours"]},
+  {"id": "start", "part": 2, "at": "start/pick", "sec": 0, "has": ["start", "project/tree", "done"]}
+ ]
+}

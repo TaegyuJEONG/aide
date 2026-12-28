@@ -58,7 +58,8 @@ export function known(): Known[] {
   const mine = A.saved();
   for (const [id, k] of Object.entries({ ...mine.products?.[A.productKey(j.project!.cwd, product)], ...mine.me })) add(id, k.answer, `you told me on ${k.at}`, k.answer, true);
   const set = A.answerSets().find((s) => s.program === j.program?.id && s.project.cwd === j.project!.cwd && s.product.toLowerCase() === product.toLowerCase());
-  for (const a of set?.answers ?? []) add(a.id, a.answer, a.source, a.quote, a.state === "said");
+  // one that still says "Please check" is not put into a form
+  for (const a of set?.answers ?? []) if (!a.check) add(a.id, a.answer, a.source, a.quote, a.state === "said");
   for (const f of G.facts()) add(f.id, f.answer, f.source, f.quote);
   // a link the user kept, or typed, for one of their things
   for (const t of j.things ?? []) if (t.state === "kept" && ["linkedin", "github", "portfolio", "demo"].includes(t.id) && /^(https?:\/\/)?[\w-]+(\.[\w-]+)+\/?\S*$/.test(t.value) && !/\.(pdf|mp4|mov|key|pptx?|docx?|pages)$/i.test(t.value))

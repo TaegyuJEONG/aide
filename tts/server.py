@@ -140,7 +140,7 @@ def voiced_seconds(on):
 for line in sys.stdin:
     try:
         req = json.loads(line)
-        lang = req.get("lang") if req.get("lang") in styles else "ko"
+        lang = req.get("lang") if req.get("lang") in styles else "en" if str(os.environ.get("VS_LOCALE", "")).lower().startswith("en") else "ko"
         t0 = time.time()
         # Quotation marks are not read aloud, but when they are in a short chunk the model mangles words (measured by transcription on 2026-12-08: 역할 안은 나누지 않는다 ("the role proposal is not split") was wrong 6 of 7 times on both the old and new server; with the quotes removed, all 6 were correct). So they are removed before being given to the model.
         # English contraction apostrophes (I'll, don't) are kept.
@@ -190,6 +190,6 @@ for line in sys.stdin:
             os.unlink(raw)
         else:
             sf.write(req["out"], wav, tts.sample_rate)
-        print(json.dumps({"ok": True, "out": req["out"], "ms": int((time.time() - t0) * 1000), "tries": tries, "speech_ms": speech_ms, "even": round(even, 3), "removed": removed}, ensure_ascii=False), flush=True)
+        print(json.dumps({"ok": True, "out": req["out"], "ms": int((time.time() - t0) * 1000), "tries": tries, "speech_ms": speech_ms, "lang": lang, "voice": VOICES[lang], "even": round(even, 3), "removed": removed}, ensure_ascii=False), flush=True)
     except Exception as e:  # The server keeps running even if one request fails
         print(json.dumps({"ok": False, "error": str(e)[:300]}), flush=True)

@@ -1,6 +1,6 @@
 // First run, "Let Aide see what you see" (first-version spec 8.5; Command Center cc/firstrun.py and cc/welcome.html).
 // Only this app can tell what macOS allowed it, and only this app can ask: the permissions belong to Aide.app, not to
-// Command Center. So every 2 seconds it writes what it has to <Aide home>/me/permissions.json (only when it changed),
+// Command Center. So every second it writes what it has to <Aide home>/me/permissions.json (only when it changed),
 // how it finds that out is in PermCheck.swift,
 // and when the welcome page writes me/permissions-ask.json, it asks macOS once, which puts Aide
 // in that System Settings list (Accessibility or Screen Recording) with its switch.
@@ -78,13 +78,16 @@ enum Perms {
 
     static func tick() {
         let own = PermCheck.own()
+        let had = state.accessibility
         if own.accessibility { state.accessibility = true; state.accessibilityRefused = false } else if !watching() { state.accessibility = false }
-        if own.screen { state.screen = true; state.screenRefused = false }
+        if own.screen { state.screen = true; state.screenRefused = false; state.screenWaits = false }
         write()
         ask()
         let open = firstRun()
+        switched(on: seen && !had && own.accessibility, screen: own.screen, open: open)
+        closeAsked()
         SwitchLabel.shared.follow(own.accessibility && !state.screen && open?["step"] as? String == "see" && open?["view"] as? String == "scr")
-        guard !looking, !(own.accessibility && own.screen), lookedAt == .distantPast || (watching() && Date().timeIntervalSince(lookedAt) >= 4) else { return }
+        guard !looking, !(own.accessibility && own.screen), lookedAt == .distantPast || (watching() && Date().timeIntervalSince(lookedAt) >= 1.5) else { return }
         looking = true
         work.async {
             let s = PermCheck.look()
@@ -96,7 +99,8 @@ enum Perms {
     /// works. Two looks without the refusal in a row, because one look can miss the line in the log.
     static func took(_ new: PermCheck.State) {
         var s = new
-        if s.screen && !PermCheck.own().screen && !lateScreen() { s.screen = false }
+        // the switch is on (a new process says so) but this one cannot use it yet: not "on", and the page asks for Quit & Reopen
+        if s.screen && !PermCheck.own().screen && !lateScreen() { s.screen = false; s.screenWaits = true }
         let gone = (screen: state.screenRefused && !s.screenRefused && !s.screen,
                     accessibility: state.accessibilityRefused && !s.accessibilityRefused && !s.accessibility)
         clean = gone.screen || gone.accessibility ? clean + 1 : 0
@@ -112,9 +116,10 @@ enum Perms {
     /// Reopen". Whoever clicks "Later" there gets the restart from here: the app ends, and Aide starts the installed app again
     /// (coworker.ts launchHelper). Once: if the new process says no too, the new answer is simply used. True = use it now.
     static var lateSince: Date?
+    static var reopened = false
     static var restartedAt = Date.distantPast
     static var quit: () -> Void = { exit(0) }
-    static let lateAfter = 15.0
+    static let lateAfter = 25.0   // long enough to read the Mac's own "Quit & Reopen" box
     private static func lateScreen() -> Bool {
         if Date().timeIntervalSince(restartedAt) < 600 { return true }
         let since = lateSince ?? Date()
@@ -131,10 +136,12 @@ enum Perms {
     static func write() {
         var now: [String: Any] = ["accessibility": state.accessibility, "screen": state.screen,
                                   "accessibility_refused": state.accessibilityRefused, "screen_refused": state.screenRefused,
+                                  "screen_waits": state.screenWaits,
                                   "microphone": mic(), "speech": speech()]
         let a = (try? JSONSerialization.data(withJSONObject: now, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
         if a != answers { answers = a; answersAt = iso.string(from: Date()) }
         now["asked"] = lastAsk
+        now["reopened"] = reopened
         now["restarted"] = restartedAt == .distantPast ? "" : iso.string(from: restartedAt)
         if let d = try? JSONSerialization.data(withJSONObject: now, options: [.sortedKeys]),
            let key = String(data: d, encoding: .utf8), key != lastWritten || !FileManager.default.fileExists(atPath: me.appendingPathComponent("permissions.json").path) {
@@ -156,8 +163,55 @@ enum Perms {
         lastAsk = at
         write()
         guard let when = iso.date(from: at), Date().timeIntervalSince(when) < 60 else { return }
-        if what == "accessibility" || what == "screen" { watchUntil = Date().addingTimeInterval(600); lookedAt = .distantPast }
+        // "Quit and reopen Aide" on the welcome page: only when the switch really is on
+        if what == "reopen" { if state.screenWaits { restartedAt = Date(); write(); quit() }; return }
+        let list = what == "accessibility" || what == "screen"
+        if list { watchUntil = Date().addingTimeInterval(600); lookedAt = .distantPast }
         request(what)
+        if list { showList(what, pressed: o["open"] as? Bool ?? false) }
+    }
+
+    /// The list in System Settings. After a press on the page's button it opens at once. When Aide asks on its own, the Mac's
+    /// box comes first and its "Open System Settings" opens the list: only if no box came (macOS shows it once) do we open it.
+    static var promptUp: () -> Bool = {
+        let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return all.contains { ["universalaccessauthwarn", "usernotificationcenter"].contains(($0[kCGWindowOwnerName as String] as? String ?? "").lowercased()) }
+    }
+    static var openList: (String) -> Void = { what in
+        let anchor = what == "accessibility" ? "Privacy_Accessibility" : "Privacy_ScreenCapture"
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") { NSWorkspace.shared.open(url) }
+    }
+    static func showList(_ what: String, pressed: Bool) {
+        // the short wait lets the request put Aide into the list before the list is shown
+        DispatchQueue.main.asyncAfter(deadline: .now() + (pressed ? 0.4 : 1.5)) { if pressed || !promptUp() { openList(what) } }
+    }
+
+    /// System Settings out of the way, politely: hidden, never quit, and only when it is in front
+    static var tidy: () -> Void = {
+        if let a = NSWorkspace.shared.frontmostApplication, a.bundleIdentifier == "com.apple.systempreferences" { a.hide() }
+    }
+    private static var seen = false, tidiedBack = false, escFor = "", escAsked = ""
+    /// What follows a switch turning on, and the step that closes Aide
+    static func switched(on accessibility: Bool, screen: Bool, open: [String: Any]?) {
+        let step = open?["step"] as? String ?? "", view = open?["view"] as? String ?? ""
+        if accessibility {
+            Overlay.shared.watchEsc()   // a key monitor made before the switch was on hears nothing
+            if step == "see" { tidy() }
+        }
+        // back after "Quit & Reopen": the list it was pressed in may still be in front
+        if !seen && screen && step == "see" && ["scr", "fish"].contains(view) && !tidiedBack { tidiedBack = true; tidy() }
+        seen = true
+        // the step "press Escape": the card takes the keyboard itself, so Escape works without a click first
+        let at = "\(step)/\(view)"
+        if at != escFor { escFor = at; if at == "see/esc" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Overlay.shared.takeKeys() } } }
+    }
+    /// Escape pressed in the welcome page (cc/firstrun.py): the card is closed from here
+    static func closeAsked() {
+        guard let d = try? Data(contentsOf: me.appendingPathComponent("first-run-esc.json")),
+              let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let at = o["at"] as? String, at != escAsked else { return }
+        escAsked = at
+        if let when = iso.date(from: at), Date().timeIntervalSince(when) < 10 { Overlay.shared.closeChat() }
     }
 
     // Test: what would have been asked, instead of asking macOS
@@ -186,8 +240,9 @@ enum Perms {
            let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let a = o["asked"] as? String {
             lastAsk = a
             restartedAt = iso.date(from: o["restarted"] as? String ?? "") ?? .distantPast
+            reopened = o["screen_waits"] as? Bool ?? false   // this run is the one after "Quit & Reopen"
         }
         tick()
-        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in tick() }
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in tick() }
     }
 }

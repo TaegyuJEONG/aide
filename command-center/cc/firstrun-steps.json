@@ -39,12 +39,12 @@
     "scr": "The second lets me see. Click Open System Settings, turn on Aide, then Quit and Reopen.",
     "fish": "I'm back. Let's check my eyes. What do you see?",
     "sodo": "Me too. A black ink fish.",
-    "esc": "When you don't need me, press Escape. To bring me back, hold the right Command key. Try it.",
+    "esc": "When you don't need me, press Escape. To bring me back, hold the right Command key or click the pen. Try it.",
     "back": "",
     "ready": "Okay, we're ready. I can see what you see, remember what you tell me, and act for you across your Mac."
    },
    "off": {
-    "ready": "Okay, let's go on. Some switches are off, so there is less I can do for now."
+    "ready": "Okay, we're ready. What's still off, you can turn on later in Settings."
    },
    "cues": {
     "ready": {
@@ -63,11 +63,11 @@
   {
    "id": "project",
    "name": "Program Apply",
-   "say": "So, how do I do all that? Let me show you.",
+   "say": "So, how do I do all that? Let me show you in Command Center. It's my control room: what I can reach, what I remember, and what you can ask me to do.",
    "views": {
-    "sources": "Let's start here. I use your Claude Code as my brain. Whatever services you connect there, like mail or calendar, I can use too.",
-    "mem": "Your Claude Code memory comes with me too: the instructions you wrote, and what it learned along the way.",
-    "own": "On top of that, I keep my own. A journal of what we do together, even outside Claude Code, like on Reddit or LinkedIn. And what you tell me about yourself, like your name and your taste. All of that is saved on this Mac. What Claude reads to help you goes to Anthropic.",
+    "sources": "Let's start here. I use your Claude Code as my brain. So the services you connected there, like your mail or calendar, are here for me, too.",
+    "mem": "I brought your Claude Code memory as well. That's the instructions you wrote for each project, and what it learned along the way.",
+    "own": "On top of that, I keep my own. A journal of what we do together, even outside Claude Code, like on Reddit or LinkedIn. And what you tell me about yourself, like your name and your taste.",
     "ask": "Okay. So, what exactly can you do with me?",
     "built": "The best way to understand me is to use me. So I built a project you can try right now, called Program Apply.",
     "programs": "The best way to understand me is to use me. So I built a project you can try right now, called Program Apply. It applies to startup programs. Say: Let's apply this.",
@@ -121,7 +121,7 @@
    "name": "Your change",
    "say": "Before you do, look at this answer. It sounds like AI. So let's build a tool that catches that. Say: Find AI-sounding words.",
    "views": {
-    "two": "Okay. Two helpers, a Coder and a Designer, are building it for you now."
+    "two": "Okay. Two agents are building it for you now."
    },
    "example": true,
    "hear": "Find AI-sounding words."

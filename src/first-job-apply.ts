@@ -12,6 +12,7 @@ import * as R from "./first-job-reach.js";
 import * as G from "./first-job-things.js";
 import * as Fm from "./first-job-form.js";
 import * as UP from "./user-projects.js";
+import * as Q from "./first-job-questions.js";
 
 type Def = { id: string; label: string; /** what a blank one says is still missing */ missing: string; long?: boolean; limit: string; max: number; question: string; /** only about the person, the same for every product */ me?: boolean;
   /** which common question of the programs this is (program-list.json "questions") */ asks?: string };
@@ -24,6 +25,7 @@ export const FORM: Def[] = [
   { id: "competitors", label: "Competitors, or what people use today", missing: "what people use today instead", limit: "up to 40 words", max: 300, question: "What do people use today instead?", asks: "competitors" },
   { id: "founder", label: "Founder", missing: "your background", limit: "background, and why this person, up to 40 words", max: 300, question: "In a line, what is your background?", me: true, asks: "why-you" },
   { id: "team", label: "Team", missing: "who works on it with you", limit: "who works on it and how they know each other, up to 40 words", max: 300, question: "Who are you working with, and how do you know each other?", asks: "team" },
+  { id: "builder", label: "Who writes the code", missing: "who writes the code", limit: "who builds the product, up to 40 words", max: 300, question: "Who writes the code?" },
   { id: "active_users", label: "Active users", missing: "how many people use it now", limit: "a number", max: 80, question: "How many people use it now?", asks: "progress" },
   { id: "has_revenue", label: "Revenue", missing: "whether it makes money yet", limit: "yes or no, and how much", max: 80, question: "Is it making money yet?", asks: "progress" },
   { id: "money", label: "How it will make money", missing: "how it will make money", limit: "up to 40 words", max: 300, question: "How will it make money?", asks: "money" },
@@ -31,6 +33,25 @@ export const FORM: Def[] = [
   { id: "proud", label: "The most impressive thing you have built", missing: "the most impressive thing you have built", limit: "up to 40 words", max: 300, question: "What is the most impressive thing you have built?", me: true, asks: "proud" },
   { id: "what", label: "What are you making?", missing: "what you are making", long: true, limit: "up to 80 words", max: 600, question: "What are you making?", asks: "what" },
   { id: "why", label: "The problem, and why it matters", missing: "the problem it solves, and why that matters", long: true, limit: "up to 80 words", max: 600, question: "What problem are you working on, and why does it matter?", asks: "problem" },
+];
+/** The application material: what most startup applications ask, in the order Aide asks for it. Kept: the company's name and
+ *  one line, and what two or more programs ask (program-list.json, "questions" and "requirements"). The question is the box's
+ *  own (FORM); helper: the short line under it. */
+export const MATERIAL: { id: string; help: string }[] = [
+  { id: "company_name", help: "The name you put on forms." },
+  { id: "what_it_does", help: "50 characters at most." },
+  { id: "what", help: "Who it is for and what it does, in 80 words or fewer." },
+  { id: "why", help: "Who has the problem today, and what it costs them." },
+  { id: "founder", help: "Also why you are the one to build it." },
+  { id: "active_users", help: "Who they are, if you like. None yet is fine." },
+  { id: "has_revenue", help: "Yes or no, and how much a month." },
+  { id: "how_long", help: "Also whether it is full time. Several programs ask that." },
+  { id: "team", help: "If you are on your own, say so." },
+  { id: "builder", help: "Several programs want a team that can build its own product." },
+  { id: "proud", help: "Any project, at work or your own." },
+  { id: "funding", help: "Yes or no, and how much." },
+  { id: "url", help: "A link to the product or a short video." },
+  { id: "country", help: "Where you live now." },
 ];
 const MOST = 5;
 const ORDER = ["active_users", "has_revenue", "proud", "url", "team", "funding", "what", "why", "founder", "competitors", "money", "how_long", "country", "company_name", "what_it_does"];
@@ -47,17 +68,42 @@ const blank = (state: C.Field["state"] = "empty"): C.Field[] => FORM.map((f) => 
 // ---------------------------------------------------------------- what the user said before
 
 /** An empty answer: the user skipped it, so it is not asked again */
-type Kept = { answer: string; at: string; /** the form's own words, for a question that is not one of the usual */ label?: string };
+type Kept = { answer: string; at: string; /** the form's own words, for a question that is not one of the usual */ label?: string;
+  /** an answer Aide found and the user said is right: where it was found */ from?: string };
 export type Saved = { me?: Record<string, Kept>; products?: Record<string, Record<string, Kept>> };
 export const answersFile = () => join(P.meDir(), "first-job-answers.json");
 export const saved = (): Saved => { try { return JSON.parse(readFileSync(answersFile(), "utf8")); } catch { return {}; } };
 export const productKey = (cwd: string, product?: string) => `${cwd}|${(product ?? "").toLowerCase()}`;
-function keepAnswer(cwd: string, product: string | undefined, id: string, answer: string, label?: string) {
-  const s = saved(), v = { answer, at: today(), ...(label && !FORM.some((f) => f.id === id) ? { label } : {}) };
+function keepAnswer(cwd: string, product: string | undefined, id: string, answer: string, label?: string, from?: string) {
+  const s = saved(), v = { answer, at: today(), ...(label && !FORM.some((f) => f.id === id) ? { label } : {}), ...(from ? { from } : {}) };
   if (FORM.find((f) => f.id === id)?.me) s.me = { ...s.me, [id]: v };
   else s.products = { ...s.products, [productKey(cwd, product)]: { ...s.products?.[productKey(cwd, product)], [id]: v } };
   C.write(answersFile(), s);
   try { showTold(s); } catch {}
+}
+/** An answer to a question of the material, for the job's own project. "" is a skip. */
+export function keepMine(field: string, answer: string) {
+  const j = C.jobNow()!;
+  changed(j.project!.cwd, C.work().product ?? "", field, answer);
+}
+/** The same for any project: the material page changes an answer also when no job is there */
+export function changed(cwd: string, product: string, field: string, answer: string) {
+  keepAnswer(cwd, product, field, answer);
+  if (answer) spread(cwd, product, field, answer);
+}
+/** The user says a found answer is right: kept as theirs, with where it was found. Returns the source as it reads now. */
+export function confirmed(cwd: string, product: string, field: string, answer: string, from: string, quote: string): string {
+  const source = `${from}, and you said it is right`;
+  keepAnswer(cwd, product, field, answer, undefined, from);
+  Q.change(cwd, product, field, { answer, source, quote, state: "said", check: undefined, skipped: undefined });
+  C.write(setsFile(), { sets: answerSets().map((s) => (s.project.cwd === cwd && s.product.toLowerCase() === product.toLowerCase()
+    ? { ...s, answers: s.answers.map((a) => (a.id === field && a.check ? { ...a, source, state: "said" as const, check: undefined } : a)) } : s)) });
+  return source;
+}
+/** The user says a found answer is wrong: it leaves the answers kept for each program too */
+export function forget(cwd: string, product: string, field: string) {
+  C.write(setsFile(), { sets: answerSets().map((s) => (s.project.cwd === cwd && s.product.toLowerCase() === product.toLowerCase()
+    ? { ...s, answers: s.answers.map((a) => (a.id === field && a.check ? { ...a, answer: "", source: "", quote: "", state: "blank" as const, check: undefined } : a)) } : s)) });
 }
 /** An answer to a question of a live form: kept like the others, a question of its own under its words. "" is a skip. */
 export function remember(field: string, label: string, answer: string) {
@@ -95,7 +141,7 @@ function showTold(s: Saved) {
 // ---------------------------------------------------------------- the answers kept for each program
 
 /** One answer as Program Apply shows it. "blank": nothing with a source was found, and "missing" says what is. */
-export type KeptAnswer = { id: string; label: string; asks?: string; limit: string; most: { words?: number; characters: number }; answer: string; source: string; quote: string; state: "found" | "said" | "blank"; missing: string; skipped?: boolean };
+export type KeptAnswer = { id: string; label: string; asks?: string; limit: string; most: { words?: number; characters: number }; answer: string; source: string; quote: string; state: "found" | "said" | "blank"; missing: string; skipped?: boolean; /** not proven by its source: not put into a form until the user says it is right */ check?: boolean };
 export type AnswerSet = { program: string; name: string; project: { cwd: string; name: string }; product: string; at: string; played: boolean; answers: KeptAnswer[] };
 /** Read by Command Center (cc/fundraising.py), written only here. One set for each program and project. */
 export const setsFile = () => join(P.meDir(), "program-answers.json");
@@ -110,8 +156,8 @@ function keepSet(id: string) {
   const answers = FORM.map((d): KeptAnswer => {
     const f = j.form!.find((x) => x.id === d.id)!, told = (d.me ? mine.me : here)?.[d.id];
     const said = !!f.answer && !!told?.answer && (f.state === "said" || f.source.startsWith("you "));
-    return { id: d.id, label: d.label, asks: d.asks, limit: d.limit, most: most(d), answer: f.answer, source: said ? `you told me on ${told!.at}` : f.source, quote: f.quote,
-      state: !f.answer ? "blank" : said ? "said" : "found", missing: d.missing, ...(told && !told.answer ? { skipped: true } : {}) };
+    return { id: d.id, label: d.label, asks: d.asks, limit: d.limit, most: most(d), answer: f.answer, source: said && !told!.from ? `you told me on ${told!.at}` : f.source, quote: f.quote,
+      state: !f.answer ? "blank" : said ? "said" : "found", missing: d.missing, ...(told && !told.answer ? { skipped: true } : {}), ...(f.check && f.answer ? { check: true } : {}) };
   });
   const set: AnswerSet = { program: j.program.id, name: j.program.name, project: j.project, product, at: new Date().toISOString(), played: j.played, answers };
   C.write(setsFile(), { sets: [set, ...answerSets().filter((x) => !sameSet(x, set.program, set.project.cwd, product))] });
@@ -119,8 +165,9 @@ function keepSet(id: string) {
 /** What the user said fills the same blank, or replaces what they said before, in every other set it is true for. */
 function spread(cwd: string, product: string, field: string, answer: string, target?: string) {
   const d = FORM.find((f) => f.id === field)!, source = `you told me on ${today()}`;
+  Q.change(cwd, product, field, { answer, source, quote: answer, state: "said", check: undefined, skipped: undefined });
   C.write(setsFile(), { sets: answerSets().map((s) => (!d.me && !(s.project.cwd === cwd && s.product.toLowerCase() === product.toLowerCase()) ? s
-    : { ...s, answers: s.answers.map((a) => (a.id === field && (a.state !== "found" || s.program === target) ? { ...a, answer, source, quote: answer, state: "said" as const, skipped: undefined } : a)) })) });
+    : { ...s, answers: s.answers.map((a) => (a.id === field && (a.state !== "found" || a.check || s.program === target) ? { ...a, answer, source, quote: answer, state: "said" as const, skipped: undefined, check: undefined } : a)) })) });
 }
 /** Longer than the answer may be: the words that say so, or "" */
 export function tooLong(text: string, d: Def): string {
@@ -163,7 +210,7 @@ export function statusOf(program: string): string {
   } catch {}
   return status;
 }
-const sentAlready = (p: Program) => `You already sent an application to ${short(p)}. Pick another one, or change its status to apply again.`;
+const sentAlready = (p: Program) => `You already sent an application to ${C.period(short(p))} Pick another one, or change its status to apply again.`;
 /** The project of the last form, so the next program does not ask for it again. */
 export function lastProject(): { cwd: string; product: string } | null {
   const s = answerSets()[0];
@@ -216,6 +263,22 @@ export function verified(a: any, sources: Sources): { answer: string; source: st
 }
 
 const SOURCE_NAME = (s: string) => (s.startsWith("chat ") ? `your chat, ${s.slice(5)}` : s);
+/** Facts a sentence in a working note can easily only seem to say */
+const FACTUAL = new Set(["company_name", "url", "country", "how_long", "competitors", "team", "builder", "active_users", "has_revenue", "funding"]);
+const ABOUT: Record<string, RegExp> = {
+  team: /\b(founders?|co-?founders?|team(?:mate)?s?|we are|we're|together|partner|just me|only me|by myself|on my own|i'?m|i am|my friend)\b|창업|공동|팀원/i,
+  builder: /\b(i (?:write|wrote|build|built|code|coded|made|make)|founders?|developer|engineer|we (?:write|build))\b/i,
+  competitors: /\b(competitors?|compet\w+|instead|alternatives?|compared?|unlike|versus|vs|rivals?|today|currently)\b|경쟁|대신/i,
+};
+/** Found, but not proven: it rests on a chat or a working note, or its words are not really about the box. A CV, a profile, a
+ *  deck, the project's own README and front page, its version history and the user's own words are taken as they are. */
+export function weak(id: string, source: string, quote: string): boolean {
+  if (/^you(r (CV|LinkedIn|pitch deck)$| )/.test(source)) return false;
+  if (ABOUT[id] && !ABOUT[id].test(quote)) return true;
+  if (/^(git|GitHub)$/.test(source)) return false;
+  if (/^(README[^/]*|package\.json|(public\/|src\/)?index\.html?)$/i.test(source)) return false;
+  return FACTUAL.has(id) || /^your chat|prompt|todo|draft|notes?\b|idea/i.test(source);
+}
 
 // ---------------------------------------------------------------- which program
 
@@ -231,7 +294,7 @@ const NO_PROJECT = "I see no project of yours here, so I'll use only what you te
 export const NOT_LISTED = "That one isn't on my list. Say or type the name of one on the list, click it there, or go back to the three starts.";
 /** Where a project's folder would be: there is none, the user tells Aide what it is */
 export const TOLD = "told";
-const READY = "Which program do you want to apply to first? I'll open its form and ask you only what's missing.";
+export const READY = "Which program do you want to apply to first? I'll open its form and ask you only what's missing.";
 /** One is picked, or "" for just practice. The picked row stays with the job to its end. */
 export function program(d: C.JobDeps, id: string, pid: string, projects: NonNullable<C.Job["projects"]>, known?: { cwd: string; name: string; product: string }): void | Promise<void> {
   const j = C.jobNow();
@@ -246,7 +309,7 @@ export function program(d: C.JobDeps, id: string, pid: string, projects: NonNull
   const p = pid ? j.programs?.find((x) => x.id === pid) : null;
   if (p === undefined) return C.hint(d, NOT_LISTED);
   projects = [...toldOnes(), ...projects];
-  const lead = !p ? "Okay, just practice." : p.passed ? `The deadline of ${p.name} has passed: it was ${dayWords(p.deadline!)}. We can still prepare the answers.` : `Okay, ${p.name}.`;
+  const lead = !p ? "Okay, just practice." : p.passed ? `The deadline of ${p.name} has passed: it was ${dayWords(p.deadline!)}. We can still prepare the answers.` : `Okay, ${C.period(p.name)}`;
   if (known) {
     C.patch(id, { program: p, programs: undefined });
     return pick(d, id, { cwd: known.cwd, name: known.name }, { line: `${lead} I'm reading ${known.name} again, the same project as last time.`, product: known.product });
@@ -264,6 +327,8 @@ export function tell(d: C.JobDeps, id: string, name = "", line = "Okay. I'll use
   const field = name ? "what" : "company_name", said = name ? "I don't see that one here, so I'll use only what you tell me. In one sentence, what is it?" : line;
   if (name) { keepAnswer(TOLD, name, "company_name", name); C.patch(id, { form: put(C.jobNow()!.form!, "company_name", name) }); }
   void C.say(d, id, said, { phase: "ask", ask: { id: field, question: name ? ONE : "What is it called?" }, form: C.jobNow()!.form!.map((f) => (f.id === field ? { ...f, state: "ask" as const } : f)) });
+  // the page asks these two in the application material too
+  if (C.jobNow()?.flow) Q.keep(id);
 }
 const ONE = "In one sentence, what is it?";
 const put = (form: C.Field[], id: string, text: string) => form.map((f) => (f.id === id ? { ...f, answer: text, source: "you said it just now", quote: text, state: "said" as const } : f));
@@ -382,9 +447,12 @@ async function read(d: C.JobDeps, id: string, product?: string) {
   const shut = C.work().shut ?? [], sources: Sources = shut.includes("files") ? new Map() : material(j.project.cwd, P.AIDE_HOME());
   const hub = shut.includes("github") ? "" : R.githubText(j.project.cwd);
   sources.delete("git"); if (hub) sources.set("GitHub", hub);
-  if (!sources.size) return C.fail(d, id, "I found nothing to read in that project. You can try another one.", { form: blank() });
+  // the application material goes on with nothing found: everything is asked
+  if (!sources.size && !j.flow) return C.fail(d, id, "I found nothing to read in that project. You can try another one.", { form: blank() });
+  if (j.flow) { C.patch(id, { form: blank("working") }); Q.keep(id); }
   const prompt = `${product ? `Product: ${product}\n\n` : ""}${asText(sources)}`;
-  const [r] = await Promise.all([C.ask(id, SYSTEM(product), prompt), walked(id, sources)]);
+  const nothing = { ok: true, played: false, text: '{"answers":[]}', why: undefined };
+  const [r] = await Promise.all([sources.size ? C.ask(id, SYSTEM(product), prompt) : nothing, walked(id, sources)]);
   if (!C.isNow(id) || C.jobNow()?.phase !== "reading") return;
   if (r.played) C.patch(id, { played: true });
   if (!r.ok) return C.fail(d, id, C.WHY[r.why!], { form: blank() });
@@ -397,21 +465,24 @@ async function read(d: C.JobDeps, id: string, product?: string) {
     return;
   }
   if (!Array.isArray(out?.answers)) return C.fail(d, id, C.WHY.unreadable, { form: blank() });
-  const form = blank(), mine = saved(), before = mine.products?.[productKey(j.project.cwd, product)] ?? {};
+  const form = blank(), mine = saved(), before = mine.products?.[productKey(j.project.cwd, product)] ?? {}, was = Q.entry(j.project.cwd, product);
   for (const f of form) {
     // what the user told Aide themselves comes first
     const told = FORM.find((x) => x.id === f.id)!.me ? mine.me?.[f.id] : before[f.id];
-    if (told?.answer) { Object.assign(f, { answer: told.answer, source: `you told me on ${told.at}`, quote: told.answer, state: "said" }); continue; }
+    if (told?.answer) { Object.assign(f, { answer: told.answer, source: told.from ? `${told.from}, and you said it is right` : `you told me on ${told.at}`, quote: told.answer, state: "said" }); continue; }
     const v = out.answers.filter((a: any) => a?.id === f.id).map((a: any) => verified(a, sources)).find(Boolean);
-    if (v) Object.assign(f, { answer: v.answer, source: SOURCE_NAME(v.source), quote: v.quote, state: "filled" });
+    if (v && v.answer !== was?.items.find((x) => x.id === f.id)?.wrong) Object.assign(f, { answer: v.answer, source: SOURCE_NAME(v.source), quote: v.quote, state: "filled", ...(weak(f.id, SOURCE_NAME(v.source), v.quote) ? { check: true } : {}) });
   }
-  for (const x of G.facts()) { const f = form.find((y) => y.id === x.id); if (f && f.state !== "said" && (!f.answer || x.id === "founder")) Object.assign(f, { answer: x.answer, source: x.source, quote: x.quote, state: "filled" }); }
+  for (const x of G.facts()) { const f = form.find((y) => y.id === x.id); if (f && f.state !== "said" && (!f.answer || f.check || x.id === "founder")) Object.assign(f, { answer: x.answer, source: x.source, quote: x.quote, state: "filled", check: undefined }); }
   // each answer comes in as it is found
-  if (!product) for (const f of form.filter((x) => x.answer)) { await sleep(260); if (!C.isNow(id) || C.jobNow()?.phase !== "reading") return; C.patch(id, { form: C.jobNow()!.form!.map((x) => (x.id === f.id ? f : x)) }); }
-  if (!form.some((f) => f.answer)) return C.fail(d, id, "I couldn't find answers I can show a source for in that project. You can try another one.", { form });
+  if (!product) for (const f of form.filter((x) => x.answer)) { await sleep(260); if (!C.isNow(id) || C.jobNow()?.phase !== "reading") return; C.patch(id, { form: C.jobNow()!.form!.map((x) => (x.id === f.id ? f : x)) }); if (j.flow) { C.keepWork({ product: "" }); Q.keep(id); } }
+  if (!j.flow && !form.some((f) => f.answer)) return C.fail(d, id, "I couldn't find answers I can show a source for in that project. You can try another one.", { form });
   C.keepWork({ product });
   await begun(d, id, form);
 }
+
+/** A restart came while the answers were being read, or just before: they are read again */
+export const readAgain = (d: C.JobDeps, id: string) => read0(d, id);
 
 // ---------------------------------------------------------------- the program's form, in Aide's own browser
 
@@ -419,7 +490,7 @@ export const short = (p: Program) => p.name.replace(/ \(.*\)$/, "");
 async function openForm(d: C.JobDeps, id: string) {
   const j = C.jobNow()!, p = j.program!, name = short(p), web = { run: Date.now(), at: "", done: [] };
   C.keepWork({ queue: [], saved: 0 });
-  if (!(await C.say(d, id, `Okay, ${name}. I'm opening its form in my own browser.`, { phase: "opening", ask: null, error: "", web }))) return;
+  if (!(await C.say(d, id, `Okay, ${C.period(name)} I'm opening its form in my own browser.`, { phase: "opening", ask: null, error: "", web }))) return;
   keepSet(id);
   C.cardStart(d, id, { pack: "Program Apply", role: "Applier", title: `Fill the form for ${name}`, asked: `Fill the application form of ${name}.`, cwd: j.project!.cwd === TOLD ? C.jobDir() : j.project!.cwd, model: C.MODEL() });
   return Fm.open(d, id);
@@ -445,14 +516,14 @@ export function over(d: C.JobDeps, id: string) {
   const j = C.jobNow()!, name = short(j.program!), n = j.web?.done.length ? j.form!.filter((f) => f.answer).length : 0, filled = n ? `${n} of ${j.form!.length}` : "no", gone = !!j.web?.sent;
   const what = !gone ? "Nothing was sent." : R.sample() ? "Practice: nothing was sent." : "You sent it yourself.";
   C.patch(id, { phase: "done" });
-  C.cardEnd(d, id, { ok: true, text: `Opened the form of ${name}. ${what}` });
-  C.cardNote(id, { summary: `Filled ${filled} boxes for ${name}. ${what}`, look: n > 0 }, d);
-  FR.writeJournal({ at: new Date().toISOString(), path: "continue", asked: `Fill the application form of ${name}`, project: j.project!.name, cwd: j.project!.cwd, ok: true, did: `Filled ${filled} boxes of the form of ${name}. ${what}` });
+  C.cardEnd(d, id, { ok: true, text: `Opened the form of ${C.period(name)} ${what}` });
+  C.cardNote(id, { summary: `Filled ${filled} boxes for ${C.period(name)} ${what}`, look: n > 0 }, d);
+  FR.writeJournal({ at: new Date().toISOString(), path: "continue", asked: `Fill the application form of ${name}`, project: j.project!.name, cwd: j.project!.cwd, ok: true, did: `Filled ${filled} boxes of the form of ${C.period(name)} ${what}` });
   d.move("end");
 }
 /** The user goes to another program: this one's agent is not at work any more */
 function leave(d: C.JobDeps, id: string) {
-  const text = `Left the form of ${short(C.jobNow()!.program!)}. Nothing was sent.`;
+  const text = `Left the form of ${C.period(short(C.jobNow()!.program!))} Nothing was sent.`;
   Fm.stop();
   C.cardEnd(d, id, { ok: true, text });
   C.cardNote(id, { summary: text, look: false }, d);
@@ -491,18 +562,17 @@ async function walked(id: string, sources: Sources) {
   }
 }
 
-const NUM = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen"];
+const NUM = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen"];
 /** The first answers are there: how many, which ones Aide asks for, and what stays blank. The three add up to the whole form. */
 async function begun(d: C.JobDeps, id: string, form: C.Field[], how = "") {
   const j = C.jobNow()!, w = C.work(), mine = saved(), before = mine.products?.[productKey(j.project!.cwd, w.product)] ?? {};
   if (j.flow) {
-    // what is missing is asked in the program's own form, where the user sees the box it is for
-    const n = form.filter((f) => f.answer).length;
-    if (!(await C.say(d, id, how ? `I have ${n} of ${FORM.length} answers, ${how}.` : `I found ${n} of ${FORM.length} answers, and I kept where each one came from.`, { phase: "found", ask: null, form }))) return;
-    C.keepWork({ queue: [], saved: 0 });
-    C.cardEnd(d, id, { ok: true, text: `Found ${n} of ${FORM.length} answers, each with where it came from.` });
-    if (j.program) return openForm(d, id);
-    return void C.say(d, id, READY, { phase: "program", ask: null });
+    C.patch(id, { form });
+    Q.keep(id);
+    const e = Q.entry(j.project!.cwd, w.product ?? ""), n = Q.counted(e);
+    const found = e?.items.filter((x) => x.common && x.answer).length ?? 0;
+    C.cardEnd(d, id, { ok: true, text: `Found ${found} of ${n.of} answers, each with where it came from.` });
+    return Q.start(d, id, how ? `I have ${found} of ${n.of} answers, ${how}.` : found ? `I found ${found} of ${n.of} answers, and I kept where each one came from.` : "I couldn't find an answer I can show a source for.");
   }
   const skipped = (x: string) => (FORM.find((f) => f.id === x)!.me ? mine.me : before)?.[x]?.answer === "";
   const queue = askFirst(programList().questions, j.program?.id).filter((x) => form.find((f) => f.id === x)!.state === "empty" && !skipped(x)).slice(0, MOST);
@@ -563,6 +633,7 @@ export function answer(d: C.JobDeps, id: string, field: string, text: string) {
   C.keepWork({ queue: (w.queue ?? []).filter((x) => x !== field), saved: (w.saved ?? 0) + (skip ? 0 : 1) });
   C.patch(id, { form, ask: null });
   keepSet(id);
+  if (j.flow && j.told) Q.keep(id);
   next(d, id);
 }
 

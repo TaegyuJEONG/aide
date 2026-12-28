@@ -51,10 +51,12 @@
   #about{position:fixed;left:50%;top:18px;transform:translateX(-50%);width:min(560px,calc(100vw - 32px));margin:0;padding:8px 16px;border-radius:14px;background:rgba(255,255,255,.93);text-align:center;color:#171717;opacity:0;transition:opacity .6s .7s;pointer-events:none}
   body.lit #about{opacity:1}
   #about b{display:block;font-size:16px;font-weight:600;line-height:1.35;text-wrap:balance}#about span{display:block;margin-top:3px;font-size:13px;line-height:1.4;color:#555;text-wrap:balance}
-  #open{position:fixed;inset:0;cursor:pointer}
+  #open{position:fixed;inset:0;cursor:pointer;z-index:5}
+  #open p{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);margin:0;text-align:center;color:#fff;font:600 clamp(19px,2.4vw,26px)/1.3 -apple-system,system-ui,sans-serif;letter-spacing:.01em;animation:softly 2.4s ease-in-out infinite}
+  @keyframes softly{50%{opacity:.6}}
 
   /* the keyboard on the name step, and the see-through key with the words to say */
-  .kbd{position:fixed;left:calc((100vw - var(--room)) / 2);bottom:15vh;transform:translateX(-50%) scale(var(--kk,1));transform-origin:bottom center;pointer-events:none}
+  .kbd{position:fixed;left:calc((100vw - var(--room)) / 2);bottom:max(15vh,calc(var(--nav,0px) + 14px));transform:translateX(-50%) scale(var(--kk,1));transform-origin:bottom center;pointer-events:none}
   .kb{padding:10px;border-radius:16px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
   .kr{display:flex;gap:6px;margin-bottom:6px;position:relative}.kr:last-child{margin:0}
   .key{height:40px;min-width:40px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.13);font-size:12px;color:rgba(255,255,255,.85);display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;transition:all .12s}
@@ -64,24 +66,36 @@
   .key.lit.hold{background:#171717;color:#fff;transform:translateY(2px);animation:none}
   @keyframes kp{50%{box-shadow:0 0 0 13px rgba(255,255,255,.05)}}
   /* the two switches Aide asks for, while System Settings is not open yet: what each is for, and which ones are on */
-  #two{position:fixed;left:calc((100vw - var(--room)) / 2);top:50%;transform:translate(-50%,-50%);width:min(400px,calc(100vw - var(--room) - 48px));margin:0;padding:0;list-style:none;display:grid;gap:10px;color:#fff}
-  #two[hidden]{display:none}
-  #two li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 16px;padding:14px 16px;border-radius:14px;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);transition:background .3s}
-  #two li.now{background:rgba(255,255,255,.17);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
-  #two b{font-size:16px;font-weight:600} #two small{grid-column:1;font-size:14px;color:rgba(255,255,255,.78)} #two em{grid-column:2;grid-row:1/3;font:500 14px/1 inherit;font-style:normal;color:rgba(255,255,255,.78)} #two li.on em{color:#fff;font-weight:600}
+  #two{position:fixed;left:calc((100vw - var(--room)) / 2);top:50%;transform:translate(-50%,-50%);width:min(570px,calc(100vw - var(--room) - 16px));padding:8px 25px;max-height:100vh;overflow:auto;color:#fff;text-align:center}
+  #two .n{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:rgba(255,255,255,.7)}
+  #two h1{margin:0 0 clamp(12px,3.5vh,28px);font-size:clamp(28px,4.2vw,42px);line-height:1.15;text-wrap:balance}
+  #two .pane{background:#fff;color:var(--ink);border-radius:16px;text-align:left;box-shadow:0 14px 40px rgba(0,0,0,.35);overflow:hidden}
+  #two .pane .where{margin:0;padding:8px 16px;font-size:12.5px;color:var(--mute);border-bottom:1px solid var(--line)}
+  #two .row{display:flex;align-items:center;gap:12px;padding:clamp(8px,2vh,16px) 16px;font-size:18px;font-weight:600}
+  #two .row img{width:36px;height:36px}
+  #two .tg{margin-left:auto;width:48px;height:28px;border-radius:99px;background:#d4d4d4;position:relative;flex:none;animation:tgb 3.2s ease-in-out infinite}
+  #two .tg::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);animation:tgk 3.2s ease-in-out infinite}
+  #two .on .tg{animation:none;background:#171717}#two .on .tg::after{animation:none;transform:translateX(20px)}
+  @keyframes tgb{0%,35%,95%,100%{background:#d4d4d4}50%,85%{background:#171717}}
+  @keyframes tgk{0%,35%,95%,100%{transform:none}50%,85%{transform:translateX(20px)}}
+  #two .go{margin-top:clamp(12px,3vh,24px);background:#fff;color:#111;border:0;border-radius:99px;padding:13px 28px;font-weight:600;font-size:17px;box-shadow:0 0 0 7px rgba(255,255,255,.16)}
+  #two .next{margin:clamp(12px,2.5vh,20px) auto 0;max-width:440px;font-size:14px;line-height:1.5;color:rgba(255,255,255,.75);text-wrap:balance}
+  @media (max-height:520px){#two .n{margin:0}#two h1{font-size:26px;margin-bottom:8px}#two .go{margin-top:10px;padding:9px 22px}#two .next{margin-top:10px}}
+  @media (prefers-reduced-motion:reduce){#two .tg,#two .tg::after{animation:none}}
   #kbdbox .tk{position:fixed;left:calc((100vw - var(--room)) / 2);top:9vh;transform:translateX(-50%);margin:0;padding:0;list-style:none;display:grid;gap:14px;width:max-content;max-width:calc(100vw - var(--room) - 40px);color:rgba(255,255,255,.5);font-size:17px}
   .tk li{display:flex;align-items:center;gap:12px;transition:color .3s}.tk li.now{color:#fff;font-size:clamp(19px,2.5vw,27px);font-weight:600}
   .tk i{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid currentColor;display:grid;place-items:center;font-style:normal;font-weight:600;font-size:15px;line-height:1}.tk li.now i{background:#fff;color:#000;border-color:#fff}
   .tk kbd{font:inherit;font-size:.86em;border:1.5px solid currentColor;border-radius:7px;padding:1px 9px;margin:0 3px;white-space:nowrap}
   #kbdbox.two .key.fk{flex:1;min-width:0}#kbdbox.two .off{opacity:.25}#kbdbox.two .off .key.lit{animation:none}
-  #kbdbox.two .key.lit{pointer-events:auto;cursor:pointer}#kbdbox.two .kbd{bottom:17vh}
-  .tkn{position:fixed;left:calc((100vw - var(--room)) / 2);bottom:8.5vh;transform:translateX(-50%);margin:0;color:rgba(255,255,255,.78);font-size:14px;white-space:nowrap}
+  #kbdbox.two .key.lit{pointer-events:auto;cursor:pointer}#kbdbox.two .kbd{bottom:max(17vh,calc(var(--nav,0px) + 36px))}
+  .tkn{position:fixed;left:calc((100vw - var(--room)) / 2);bottom:max(8.5vh,calc(var(--nav,0px) + 4px));transform:translateX(-50%);margin:0;color:rgba(255,255,255,.78);font-size:14px;white-space:nowrap}
+  #kbdbox:has(.tkn) .kbd{bottom:max(17vh,calc(var(--nav,0px) + 48px))}
   .tkf{position:fixed;left:calc((100vw - var(--room)) / 2);bottom:32vh;transform:translateX(-50%);border:0;border-radius:99px;background:#fff;color:#000;font-family:inherit;font-weight:600;font-size:19px;line-height:1;padding:17px 30px;cursor:pointer;box-shadow:0 0 0 8px rgba(255,255,255,.18)}
   .typeit{position:fixed;left:calc((100vw - var(--room)) / 2);top:50%;transform:translate(-50%,-50%);width:max-content;max-width:calc(100vw - var(--room) - 40px);color:#fff;font-weight:600;font-size:18px;text-align:center}
   .keytip{position:absolute;left:478px;top:calc(100% + 6px);transform:translateX(-50%);font-weight:600;font-size:calc(14px / var(--kk,1));color:#fff;white-space:nowrap}
   /* the key with the words to say, and the small way on: a strip of their own under the page, which ends above it (--dock) */
   #dock{display:contents}
-  body.docked #dock{position:fixed;left:0;right:var(--room);bottom:0;z-index:32;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;padding:7px 14px 9px;background:#151515;color:#fff}
+  body.docked #dock{position:fixed;left:0;right:var(--room);bottom:var(--nav,0px);z-index:32;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;padding:7px 14px 9px;background:#151515;color:#fff}
   #ask{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:14px;color:#fff;max-width:calc(100% - 104px)}
   @keyframes popc{from{opacity:0;transform:translate(-50%,6px)}}   /* centered while it comes in: the key must not slide sideways */
   #ask .cap{flex:none;width:70px;height:54px;border-radius:15px;background:#2c2c2c;border:1.5px solid rgba(255,255,255,.75);box-shadow:0 4px 0 #000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;color:#fff;user-select:none;-webkit-user-select:none;animation:bob 1.9s ease-in-out infinite;cursor:default}
@@ -93,12 +107,12 @@
   #ask small{font-size:13px;display:block;opacity:.92}
   #ask b{display:block;margin-top:1px;font:600 18px/1.25 -apple-system,system-ui,sans-serif}
 
-  #chip{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;font-size:13px;color:#444;background:rgba(245,245,245,.95);border-radius:99px;padding:4px 14px;white-space:nowrap}
+  #chip{position:fixed;left:50%;bottom:calc(var(--nav,0px) + 18px);transform:translateX(-50%);z-index:20;font-size:13px;color:#444;background:rgba(245,245,245,.95);border-radius:99px;padding:4px 14px;white-space:nowrap}
   #chip .bar{display:inline-block;width:90px;height:5px;border-radius:3px;background:rgba(0,0,0,.12);overflow:hidden;margin:0 6px;vertical-align:2px}
   #chip .bar i{display:block;height:100%;background:#222}
 
   /* the pages sit left of Aide's card, which floats at the top right of the screen (--room: how much of this window it covers) */
-  #sheet{position:fixed;left:0;top:0;bottom:var(--dock,0px);right:var(--room);background:#fff;overflow:hidden;box-shadow:0 14px 44px rgba(0,0,0,.16)}
+  #sheet{position:fixed;left:0;top:0;bottom:calc(var(--dock,0px) + var(--nav,0px));right:var(--room);background:#fff;overflow:hidden;box-shadow:0 14px 44px rgba(0,0,0,.16)}
   body.room #sheet{border-radius:0 12px 12px 0}
   #sheet iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;visibility:hidden;background:#fff}
   #sheet iframe.on{visibility:visible}
@@ -150,8 +164,8 @@
   #spot.right b{left:auto;right:0}
   #spot b:empty{display:none}
   /* only when something waits too long: one line that says what to do, and a small way on */
-  #help{position:fixed;left:calc((100vw - var(--room)) / 2);bottom:24px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:14px;width:max-content;max-width:min(760px,calc(100vw - var(--room) - 32px));background:rgba(255,255,255,.97);color:var(--ink);border-radius:14px;padding:8px 16px;font-size:13.5px;line-height:1.4;box-shadow:0 8px 26px rgba(0,0,0,.3),0 0 0 .5px rgba(0,0,0,.12);animation:popc .4s ease both}
-  #help.low{left:12px;bottom:12px;transform:none;animation:none;padding:6px 14px}   /* with the pictured keyboard: in the corner */
+  #help{position:fixed;left:calc((100vw - var(--room)) / 2);bottom:calc(var(--nav,0px) + 16px);transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:14px;width:max-content;max-width:min(760px,calc(100vw - var(--room) - 32px));background:rgba(255,255,255,.97);color:var(--ink);border-radius:14px;padding:8px 16px;font-size:13.5px;line-height:1.4;box-shadow:0 8px 26px rgba(0,0,0,.3),0 0 0 .5px rgba(0,0,0,.12);animation:popc .4s ease both}
+  #help.low{left:12px;bottom:calc(var(--nav,0px) + 6px);transform:none;animation:none;padding:6px 14px}   /* with the pictured keyboard: in the corner */
   body.docked #help{position:static;transform:none;animation:none;padding:0;background:none;box-shadow:none;border-radius:0;color:#fff;max-width:100%}body.docked #help .link{color:#d2d2d2}body.docked #help .btn{background:#fff;color:#111}
   #help b{font-weight:600}
   #help .btn{flex:none;background:var(--ink);color:#fff;border:0;border-radius:99px;padding:6px 14px;font-weight:500}
@@ -162,7 +176,7 @@
 <style>
   /* the last page: the user's own first job. Black glass. Only the three starts live here; what they start happens in Command Center.
      Three rows: a head, a middle that scrolls by itself, a foot that is always there. Nothing under 13px. */
-  #last{--sf:"Newsreader",ui-serif,"New York",Georgia,serif;position:fixed;left:0;top:0;bottom:0;right:var(--room);z-index:5;background:#000;color:#fff;overflow:hidden;container-type:size;font-size:14px}
+  #last{--sf:"Newsreader",ui-serif,"New York",Georgia,serif;position:fixed;left:0;top:0;bottom:var(--nav,0px);right:var(--room);z-index:5;background:#000;color:#fff;overflow:hidden;container-type:size;font-size:14px}
   #lring{position:absolute;left:50%;top:50%;width:840px;height:840px;transform:translate(-50%,-50%) scale(var(--rk,1));opacity:.26;filter:invert(1);pointer-events:none}
   #lring canvas{width:840px!important;height:840px!important;display:block}
   #lbody{position:absolute;inset:0;display:flex;flex-direction:column}
@@ -288,7 +302,7 @@
   .t3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #cfcfcf;border-radius:16px;overflow:hidden}
   .t3 .cB{padding:0 0 22px;border-right:1px solid #cfcfcf}.t3 .cB:last-child{border-right:0}.t3 .cB+.cB::before{display:none}
   .t3 .tb{height:46px;display:flex;align-items:center;padding:0 22px;font-weight:650;font-size:15px;background:#f4f4f4;border-bottom:1px solid #cfcfcf}.t3 .cB:hover .tb{background:#161616;color:#fff}
-  .t3 h2,.t3 .sy,.t3 ul,.t3 .plusB{margin-left:22px;margin-right:22px}.t3 h2{margin-top:22px;margin-bottom:12px;font-size:clamp(21px,2.7cqw,29px);min-height:2.2em}.t3 .plusB{flex:none;height:calc(var(--rh)*3);min-height:0;margin-top:0;margin-bottom:0}
+  .t3 h2,.t3 .sy,.t3 ul,.t3 .plusB{margin-left:22px;margin-right:22px}.t3 h2{margin-top:22px;margin-bottom:12px;font-size:clamp(21px,2.7cqw,29px);min-height:2.2em}.t3 .plusB{flex:none;height:auto;min-height:calc(var(--rh)*3);padding:6px 0;margin-top:0;margin-bottom:0}
   .t3{--rh:44px}.t3 .sy{margin-top:auto;padding-top:18px}
   .t3 .seen{margin:0 22px 4px;font-size:12.5px;line-height:1.35;color:#666}.cB li.go{cursor:pointer}.cB li.go:hover span{text-decoration:underline}
   .t3 .plusB{align-content:center;gap:10px}.t3 .plusB small{font:500 14px/1.4 -apple-system,system-ui,sans-serif;text-align:center;padding:0 16px;color:#444;text-wrap:balance}
@@ -296,13 +310,14 @@
   @container (max-height:470px){.t3{--rh:34px}#last .own3 h1{margin-bottom:12px}.t3 h2{min-height:0;margin-top:14px}.t3 .sy{margin-top:8px}.own3 .arr{margin-top:12px}.t3 .plusB span{display:none}.t3 .plusB small{font-size:13px;line-height:1.35;padding:0 8px}}
 </style>
 </head>
-<body>
+<body class="solo">
 <div id="big" aria-hidden="true"><i id="disc"></i><div id="ring" data-m="idle"><div id="mark"><canvas></canvas></div></div></div>
-<div id="open" hidden></div>
+<div id="open" role="button" tabindex="0" aria-label="Click to start"><p>Click to start</p></div>
+<script>if (sessionStorage.getItem("fr-opened")) { document.body.classList.remove("solo"); document.getElementById("open").hidden = true; }</script>
 <p id="cap" aria-live="polite" hidden></p>
 <p id="about" hidden><b>A voice coworker for your Mac. It uses your Claude Code.</b><span>What I remember is stored on this Mac. What Claude reads to do the work goes to Anthropic, under your own Claude account.</span></p>
 <div id="kbdbox" hidden></div>
-<ul id="two" hidden></ul>
+<section id="two" hidden></section>
 <div id="sheet" hidden>
   <iframe id="f-cc" title="Command Center"></iframe>
   <iframe id="f-form" title="Example application"></iframe>
@@ -314,6 +329,7 @@
 <div id="chip" hidden></div>
 <div id="dock"><div id="ask" hidden></div><div id="pow" hidden></div><div id="help" role="status" hidden></div></div>
 <script src="/welcome-ring.js"></script>
+<script src="/first-nav.js"></script><!-- the guide bar -->
 <script>(() => {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -325,9 +341,8 @@ const framed = parent !== window; // a preview that draws Aide's card around thi
 
 const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).then(r => r.json().catch(() => ({}))).catch(() => null);
 const openPane = pane => post("/api/open-settings", { pane });
-const askMac = what => post("/api/firstrun/ask", { ask: what });
+const askMac = (what, open) => post("/api/firstrun/ask", { ask: what, ...(open ? { open: true } : {}) });
 const TALK_KEYS = ["MetaRight", "F18"]; // an installed Mac turns right Command into F18 (install/install.sh)
-const RESTART_URL = "/api/" + "aide/restart";
 
 // ---------- where the first run is, and moving it on ----------
 const words = id => ((S.v && S.v.steps) || []).find(x => x.id === id) || {};
@@ -340,8 +355,8 @@ async function send(body) {
   return v;
 }
 // move("words") inside the step, move("", "project") to the next step, move("fish", "see") to a place in it
-function move(view, step) {
-  const to = { step: step || S.v.step, ...(view ? { view } : {}) }, k = S.at + ">" + JSON.stringify(to);
+function move(view, step, how = "auto") {
+  const to = { step: step || S.v.step, ...(view ? { view } : {}), how }, k = S.at + ">" + JSON.stringify(to);
   if (S.did[k]) return;
   S.did[k] = 1;
   send(to).then(v => { if (!v || !v.steps) setTimeout(() => { delete S.did[k]; }, 2000); });
@@ -372,7 +387,9 @@ const no = p => p === "denied" || p === "restricted";
 const axOn = v => !!(perms(v).seen && perms(v).accessibility), scOn = v => !!(perms(v).seen && perms(v).screen);
 // the switch is really on, for an older copy of Aide, so the Mac still says no (helper PermCheck.swift). Never a guess
 const stale = (v, what) => what === "accessibility" ? !axOn(v) && !!perms(v).accessibility_refused : !scOn(v) && !!perms(v).screen_refused;
-async function settings(what) { if (what === "screen") await post("/api/firstrun", { asked: "screen" }); await askMac(what); return openPane(what); }
+// the Mac app asks macOS and opens the list (helper Perms.swift). pressed: the user's own press, so the list opens at once;
+// else the Mac's own box comes first. With no app seen yet, the page opens the list itself
+async function settings(what, pressed) { if (what === "screen") await post("/api/firstrun", { asked: "screen" }); await askMac(what, !!pressed); if (pressed && !perms(S.v).seen) return openPane(what); }
 
 // a switch's pop-up comes up once. After a no it never comes back by itself: only the user's "Ask again" brings it
 const firstAsk = what => { const k = "fr-asked-" + what; if (sessionStorage.getItem(k)) return false; sessionStorage.setItem(k, "1"); return true; };
@@ -512,12 +529,12 @@ function toStop(n) {
 addEventListener("message", e => {
   const d = e.data;
   if (e.origin !== location.origin || !d || d.source !== "aide-demo" || !S.v) return;
-  if (d.type === "tour" && (S.at === "build/both" || S.at === "yours/" || S.at === "yours/ready")) return move("t1", "yours"); // the Tour button on the board
+  if (d.type === "tour" && (S.at === "build/both" || S.at === "yours/" || S.at === "yours/ready")) return move("t1", "yours", "user"); // the Tour button on the board
   if (d.type === "fill-progress") return void post("/api/firstrun", { fill: { n: d.n, total: d.total, label: d.label } });
-  if (d.type === "fill-done" && S.at === "apply/fill") return move("filled");
+  if (d.type === "fill-done" && S.at === "apply/fill") return move("filled", undefined, "user");
   if (S.v.step !== "yours" || S.form !== "tour") return;
   if (d.type === "tour-stop") S.stop = Number(d.n) || 0;
-  if (d.type === "signals" && d.answer === "make") { if (!d.left) move("gone"); else if (/^t[1-3]$/.test(S.v.view)) move("t4"); }   // one is dealt with: on to Fix all
+  if (d.type === "signals" && d.answer === "make") { if (!d.left) move("gone", undefined, "user"); else if (/^t[1-3]$/.test(S.v.view)) move("t4", undefined, "user"); }   // one is dealt with: on to Fix all
 });
 
 // ---------- the light: one part of Command Center, the rest dim ----------
@@ -608,11 +625,25 @@ function twoKeys(at) {
   const back = at === "see/back", far = away(), down = holding(), typed = mustType(S.v); // typed: no talk key here, or the user said no to the microphone
   const kb = KEYS.replace('<div class="kb">', `<div class="kb"><div class="kr top"><div class="key${back ? "" : " lit"}" id="kesc" style="width:64px">esc</div>${Array.from({ length: 12 }, () => '<div class="key fk"></div>').join("")}</div>`)
     .replace('class="key lit" id="rcmd"', `class="key${back ? " lit" : ""}${back && down ? " hold" : ""}" id="rcmd"`)
-    .replace('<span class="keytip">right Command</span>', back ? '<span class="keytip">right Command</span>' : "");
+    .replace('<span class="keytip">right Command</span>', "");   // the line above already names the key
   if (typed) return `<ol class="tk"><li class="${back ? "was" : far ? "" : "now"}"><i>${back ? "\u2713" : "1"}</i>${back ? "Closed" : "Press <kbd>esc</kbd> to close Aide"}</li><li class="${back && !far ? "now" : ""}"><i>2</i>Click the pen to bring Aide back</li></ol>
     ${back ? '<p class="tkn"><button type="button" class="link" id="bring">Bring Aide back</button></p>' : `<div class="${far ? "off" : ""}">${kb.replace('class="key" id="rcmd"', 'class="key"').replace('class="key lit" id="rcmd"', 'class="key"').replace('<span class="keytip">right Command</span>', "")}</div>`}${far ? '<button type="button" class="tkf">Click here first</button>' : ""}`;
-  return `<ol class="tk"><li class="${back ? "was" : far ? "" : "now"}"><i>${back ? "\u2713" : "1"}</i>${back ? "Closed" : "Press <kbd>esc</kbd> to close Aide"}</li><li class="${back && !far ? "now" : ""}"><i>2</i>${back && down ? "Now let go" : `Hold <kbd>\u2318 right Command</kbd> to bring Aide back`}</li></ol>
+  return `<ol class="tk"><li class="${back ? "was" : far ? "" : "now"}"><i>${back ? "\u2713" : "1"}</i>${back ? "Closed" : "Press <kbd>esc</kbd>, or click ESC on my card"}</li><li class="${back && !far ? "now" : ""}"><i>2</i>${back && down ? "Now let go" : `Hold <kbd>\u2318 right Command</kbd> or click the pen`}</li></ol>
     <div class="${far ? "off" : ""}">${kb}</div>${back && framed && !far ? '<p class="tkn">In this preview, hold Space instead.</p>' : ""}${far ? '<button type="button" class="tkf">Click here first</button>' : ""}`;
+}
+const LOGO = "data:image/png;base64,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"; // Aide's ring, as its row in System Settings shows it
+/** One switch: one big line, the row to look for, one button, and what happens next. No switch is ever claimed on before the Mac says so */
+function permPane(v, at) {
+  const scr = at === "see/scr", on = scr ? scOn(v) : axOn(v), waits = scr && !on && !!perms(v).screen_waits;
+  const off = scr && !on && !waits && (v.still_off || perms(v).reopened);
+  const head = on ? "Got it." : waits ? "It's on. One more press." : scr ? "Let me see your screen." : "Let me read and click.";
+  // gone back to with the bar: nothing goes on by itself there
+  const next = on ? (v.guide?.again ? "" : "Going on.") : waits ? "Your Mac may show the same button, Quit &amp; Reopen. Either one does it. I come back and go on by myself."
+    : `${off ? "<b>It is still off.</b> " : ""}If your Mac shows a message, press Open System Settings there. Turn on <b>Aide</b>, the one with this ring. ${scr ? "Your Mac then offers Quit &amp; Reopen: press it. I come back and go on by myself." : "I notice by myself."}`;
+  const button = on ? "" : waits ? `<button type="button" class="go" data-reopen="1">Quit and reopen Aide</button>` : `<button type="button" class="go" data-perm="${scr ? "screen" : "accessibility"}">Open System Settings</button>`;
+  return `<p class="n">Switch ${scr ? 2 : 1} of 2</p><h1 class="serif">${head}</h1>
+    <div class="pane ${on || waits ? "on" : ""}"><p class="where">Privacy &amp; Security &rsaquo; ${scr ? "Screen &amp; System Audio Recording" : "Accessibility"}</p><div class="row"><img src="${LOGO}" alt="Aide's ring"><span>Aide</span><i class="tg"></i></div></div>
+    ${button}<p class="next">${next}</p>`;
 }
 // what the user is asked to say at each place ("" = their own words; Aide does not put them in their mouth)
 const ASK = { "see/fish": "", "project/programs": "Let's apply this.", "change/": "Find AI-sounding words.", "build/ask": "Underline them." };
@@ -659,7 +690,7 @@ const PARTS_CC = [["cc0", /Now you/], ["cc1", /what I remembered/], ["cc2", /wha
 const ccPage = () => `<div class="rdy ccp"><section id="rd-cc0"><h1 class="serif">Command Center</h1><p class="ccs">See how Aide really works.</p></section><div class="ccw"><section id="rd-cc1" class="serif">What it remembered</section><section id="rd-cc2" class="serif">What it can reach</section><section id="rd-cc3" class="serif">Who did the job</section></div></div>`;
 const READY = [["see", /see what you see/], ["remember", /remember what/], ["act", /act for you/]];
 const readyPage = v => `<div class="rdy"><h1 class="serif">Okay, we're ready.</h1><div class="rd3">
-  <section id="rd-see"><div class="pic"><canvas id="fishc" class="mini" width="920" height="520"></canvas></div><h2 class="serif">See</h2><p>What's on your screen, when you ${mustType(v) ? "send your words" : "hold the key"}.</p></section>
+  <section id="rd-see"><div class="pic">${scOn(v) ? '<canvas id="fishc" class="mini" width="920" height="520"></canvas>' : ""}</div><h2 class="serif">See</h2><p>${scOn(v) ? `What's on your screen, when you ${mustType(v) ? "send your words" : "hold the key"}.` : "Off for now. You can turn on Screen Recording later."}</p></section>
   <section id="rd-remember"><div class="pic mem"><div><small>Your name</small><b>${esc(v.name || "Saved when you tell me")}</b></div><i></i><i></i></div><h2 class="serif">Remember</h2><p>What you tell me, so you say it only once.</p></section>
   <section id="rd-act"><div class="pic act"><div class="w w1"><u></u><i></i><i></i></div><div class="w w2"><u></u><i></i><i></i></div><svg viewBox="0 0 16 16"><path d="M3 2l10 5.200-4.400 1.300L6.600 13z" fill="#111" stroke="#fff" stroke-width="1"/></svg></div><h2 class="serif">Act</h2><p>I click and type for you, across your apps.</p></section></div></div>`;
 // the speech model's download, only while it is not ready: without it Aide cannot understand what is said
@@ -682,11 +713,8 @@ function help(v) {
     const what = S.at === "see/ax" ? "accessibility" : "screen", on = what === "screen" ? scOn(v) : axOn(v);
     if (stale(v, what)) return `<span><b>Your Mac still says no: that switch belongs to an older copy of Aide.</b> ${MINUS}</span>${again(what)}${skip}`;
     if (!on && !perms(v).seen && waited(25000)) return `<span>Aide hasn't checked your Mac yet. Is the Aide app open?</span>${again(what)}${skip}`;
-    if (S.restart) return `<span>${S.restart === "failed" ? "I couldn't restart myself. Quit Aide from the menu bar and open it again." : "Aide is restarting. This page goes on by itself."}</span>${skip}`;
-    // once Aide has said why: what is lost without the switch, and the way on in one press
-    if (!on && perms(v).seen && said(0)) return what === "screen"
-      ? `<span>Without this switch I can't see your screen.</span><button class="link" data-restart="1">Turned it on? Restart Aide</button>${again(what)}${skip}`
-      : `<span>Without this switch I can't read words or click for you.</span>${again(what)}${skip}`;
+    // the screen itself says what to do; here only the way on
+    if (!on && perms(v).seen && said(0)) return skip;
   }
   if (v.step === "voice" && !perms(v).seen && waited(12000)) return `<span>Waiting for Aide to check your Mac.</span>${skip}`;
   const slow = (WAITS.has(S.at) ? 25000 : 40000) + lineMs(lineAt(v.step, v.view));
@@ -696,6 +724,7 @@ function put(el, html) { if (el.dataset.h !== html) { el.dataset.h = html; el.in
 
 // the card covers this much of the window (it floats at the top right of the main screen), so the page ends left of it
 const CARD = 426;
+const navH = () => parseInt(getComputedStyle(document.body).getPropertyValue("--nav")) || 0;
 function place() {
   const right = (screen.availLeft || 0) === 0 ? (window.screenX || 0) + outerWidth - (screen.availWidth - CARD) : 0;
   const room = !framed && right > 0 && innerWidth - right >= 620 ? Math.min(CARD, Math.round(right)) : 0; // a preview keeps its card beside the page
@@ -704,7 +733,7 @@ function place() {
   root.setProperty("--kk", Math.min(.9, (innerWidth - room - 40) / 940, innerHeight / 900));
   document.body.classList.toggle("room", !!room);
   // Command Center and the form at their real size: every word can be read
-  for (const f of [$("f-cc"), $("f-form")]) Object.assign(f.style, { width: innerWidth - room + "px", height: innerHeight - (S.dock || 0) + "px" });
+  for (const f of [$("f-cc"), $("f-form")]) Object.assign(f.style, { width: innerWidth - room + "px", height: innerHeight - (S.dock || 0) - navH() + "px" });
 }
 function draw() {
   const v = S.v; if (!v) return;
@@ -712,14 +741,13 @@ function draw() {
   const at = S.at, solo = v.step === "voice", black = solo && !S.opened, cls = document.body.classList;
   cls.toggle("solo", solo); cls.toggle("lit", solo && !black); cls.toggle("still", solo && !S.began);
   cls.toggle("asking", (at === "voice/mic" || at === "voice/speech") && !!S.did[at + ":ask"]);
-  $("open").hidden = !black; $("open").setAttribute("aria-label", "Start");
+  $("open").hidden = !black;
   $("about").hidden = !solo || black; $("cap").hidden = !solo; if (solo && !black && $("cap").textContent !== lineAt(v.step, v.view)) $("cap").textContent = lineAt(v.step, v.view);
   const chip = solo || v.step === "name" ? voiceChip(v) : ""; $("chip").hidden = !chip || black; put($("chip"), chip);
-  const name = v.step === "name"; const two = !!TWO[at]; $("kbdbox").hidden = !name && !two; $("kbdbox").classList.toggle("two", two); cls.toggle("keyed", name || at in ASK); if (name) put($("kbdbox"), mustType(v) ? `<p class="typeit">Type your name in the box that says: Write to Aide</p>` : KEYS); else if (two) put($("kbdbox"), twoKeys(at));
+  const name = v.step === "name"; const two = !!TWO[at]; $("kbdbox").hidden = !name && !two; $("kbdbox").classList.toggle("two", two); cls.toggle("keyed", name || at in ASK); if (name) put($("kbdbox"), mustType(v) ? `<p class="typeit">Type your name in the box that says: Write to Aide</p>` : KEYS + (at === "name/hi" ? '<p class="tkn">Not right? Type it.</p>' : "")); else if (two) put($("kbdbox"), twoKeys(at));
 
   const asks = at === "see/" || at === "see/ax" || at === "see/scr"; $("two").hidden = !asks;
-  if (asks) put($("two"), [["see/ax", "Accessibility", "to read the words and click", axOn(v)], ["see/scr", "Screen Recording", "to see pictures and buttons", scOn(v)]].map(([k, name, what, on]) =>
-    `<li class="${on ? "on" : at === k ? "now" : ""}"><b>${name}</b><small>${what}</small><em>${on ? "\u2713 On" : "Off"}</em></li>`).join(""));
+  if (asks) put($("two"), permPane(v, at));
 
   const onCc = !!CC[at], onForm = !!FORM[at], own = !!OWN[at], start = v.step === "start";
   if (CC[at]) cc(CC[at]);
@@ -909,22 +937,23 @@ for (const e of ["pointerup", "pointercancel", "blur"]) addEventListener(e, () =
 // ---------- the state, and going on ----------
 function took(v) {
   const at = v.step + "/" + (v.view || "");
-  if (at !== S.at) { S.at = at; S.since = now(); S.told = S.over = 0; S.still = ""; S.restart = ""; }
+  if (at !== S.at) { S.at = at; S.since = now(); S.told = S.over = 0; S.still = ""; }
   if (v.told && !S.told) S.told = now();
   if (v.told && v.over && !S.over) S.over = now();
   if (v.opened || at !== "voice/") S.opened = true;
+  if (S.wantStart && at === "voice/" && !S.opened) { S.wantStart = false; S.v = v; return begin(); }
   if (v.step === "voice" || v.step === "name") for (const k of ["accessibility", "screen"]) sessionStorage.removeItem("fr-asked-" + k);
   S.v = v;
   draw(); run();
 }
 function run() {
-  if (!S.v || !S.v.active || S.gone) return;
+  if (!S.v || !S.v.active || S.gone || S.v.guide?.paused || S.v.guide?.gone) return;
   const f = RUN[S.at]; if (f) f(S.v);
 }
 // the black opening is over: by itself, or sooner with the talk key, a click or Space
 function begin() {
   if (S.opened || !S.v || S.at !== "voice/") return;
-  S.opened = S.began = true; S.since = now(); S.told = 0; draw(); send({ opened: true });
+  S.opened = S.began = true; S.since = now(); S.told = 0; sessionStorage.setItem("fr-opened", "1"); draw(); send({ opened: true });
 }
 async function look() {
   if (S.polling || S.gone) return; S.polling = true; const seq = S.seq;
@@ -937,16 +966,11 @@ async function look() {
 
 document.addEventListener("click", async e => {
   const t = e.target;
-  if (t.closest("#open")) return begin();
-  const a = t.closest("[data-again]"); if (a) { S.since = now(); return settings(a.dataset.again); }
-  if (t.closest("[data-skip]")) { const [view, step] = skipOf() || []; if (step || view) { S.did = {}; move(view, step); } return; }
-  if (t.closest("[data-restart]")) {
-    S.restart = "asked"; await post("/api/firstrun", { restart: true });
-    const out = await post(RESTART_URL, {});
-    if (!out || (!out.restarting && !out.asked)) S.restart = "failed"; // no answer counts as failed too; "asked": Aide asks out loud first
-    else setTimeout(() => { if (S.restart) S.restart = "failed"; }, 60000);
-    draw();
-  }
+  if (t.closest("#open")) { if (!S.v) S.wantStart = true; return begin(); }   // a click before the first answer is kept
+  const a = t.closest("[data-again]"); if (a) { S.since = now(); return settings(a.dataset.again, true); }
+  const p = t.closest("[data-perm]"); if (p) { S.since = now(); return settings(p.dataset.perm, true); }
+  if (t.closest("[data-reopen]")) return askMac("reopen");
+  if (t.closest("[data-skip]")) { const [view, step] = skipOf() || []; if (step || view) { S.did = {}; move(view, step, "skip"); } return; }
 });
 // typed: there is no talk key, a button brings Aide back
 $("kbdbox").addEventListener("click", e => { if (framed && S.at === "see/back" && e.target.closest("#bring")) parent.postMessage({ source: "aide-welcome", type: "open" }, "*"); });
@@ -961,6 +985,9 @@ const letGo = () => { if (S.held) { S.held = false; paint(); tell(false); } };
 for (const e of ["mouseup", "pointerup", "pointercancel"]) addEventListener(e, letGo);
 document.addEventListener("keydown", e => {
   if (TALK_KEYS.includes(e.code)) { if (!e.repeat) { S.held = true; paint(); } return; }
+  // Escape typed in this page closes Aide's card too (the Mac app does it, cc/firstrun.py)
+  if (e.key === "Escape" && !framed && S.at === "see/esc") { e.preventDefault(); post("/api/firstrun", { esc: true }); return; }
+  if (e.key === "Enter" && !S.opened) { if (!S.v) S.wantStart = true; begin(); return; }
   if (e.code !== "Space" || e.target.closest?.("input,button")) return;
   e.preventDefault();
   if (!S.opened) begin(); else if (framed && !e.repeat) { S.held = true; paint(); tell(true); }

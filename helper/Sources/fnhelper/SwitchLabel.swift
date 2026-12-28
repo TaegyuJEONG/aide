@@ -72,20 +72,23 @@ enum SwitchFinder {
 
 struct SwitchLabelView: View {
     let on: Bool
+    /// Aide's ring, the same one its row in the list shows
+    private var logo: NSImage? { Bundle.main.url(forResource: "Aide", withExtension: "icns").flatMap { NSImage(contentsOf: $0) } }
     var body: some View {
-        let tint = on ? Color(red: 0.122, green: 0.616, blue: 0.282) : Color(red: 0.118, green: 0.486, blue: 0.949)
         HStack(spacing: 0) {
-            Capsule().strokeBorder(on ? Color(red: 0.204, green: 0.78, blue: 0.349) : tint, lineWidth: 3)
+            Capsule().strokeBorder(Color.black, lineWidth: 3).background(Capsule().inset(by: -2).strokeBorder(Color.white.opacity(0.8), lineWidth: 1.5))
                 .frame(width: SwitchLabel.ring.width, height: SwitchLabel.ring.height)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(on ? "✓ Aide is on" : "Turn on Aide").font(.system(size: 13.5, weight: .semibold))
-                if !on { Text("2 of 2").font(.system(size: 11.5, weight: .medium)).opacity(0.85) }
+            HStack(spacing: 9) {
+                if let logo { Image(nsImage: logo).resizable().frame(width: 22, height: 22).padding(3).background(Circle().fill(Color.white)) }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(on ? "✓ Aide is on" : "Turn on Aide").font(.system(size: 14, weight: .semibold))
+                    if !on { Text("Switch 2 of 2").font(.system(size: 11.5, weight: .medium)).opacity(0.7) }
+                }
             }
             .foregroundColor(.white).fixedSize()
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint))
-            .background(RoundedRectangle(cornerRadius: 2, style: .continuous).fill(tint).frame(width: 11, height: 11).rotationEffect(.degrees(45)).offset(x: -5),
-                        alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(white: 0.09)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
             .padding(.leading, 12)
             .shadow(color: .black.opacity(0.32), radius: 13, y: 8)
         }

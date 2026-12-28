@@ -184,21 +184,8 @@
   #glass{position:fixed;inset:0 0 48px;z-index:39;box-shadow:inset 0 0 0 3px #171717;display:grid;place-items:end;padding:0 14px 14px}#glass b{max-width:386px;border-radius:14px!important}#glass b{background:#171717;color:#fff;border-radius:99px;padding:7px 16px;font-size:13.5px;font-weight:600}
   @media (max-width:1240px){#words{display:none}#beats{margin-left:auto}}
   @media (max-width:1080px){#ctl #beats button:not(.on){font-size:0;padding:0 9px}#ctl #beats button:not(.on)::first-letter{font-size:12.5px}}
-  #path{position:fixed;left:14px;right:414px;bottom:58px;height:44px;z-index:41;display:flex;align-items:center;gap:6px;padding:0 8px;background:#fff;border-radius:12px;box-shadow:0 8px 22px rgba(0,0,0,.3);font-size:13px;white-space:nowrap}
-  body.solo #path{right:14px}#path[hidden]{display:none}
-  #path button{flex:none;border:0;background:none;border-radius:8px;height:30px;padding:0 7px;font-weight:600;transition:background .12s}
-  #path button:enabled:hover{background:#ececec}#path button:enabled:active{background:#d2d2d2}#path button:disabled{opacity:.35}
-  #psteps{flex:1;min-width:0;display:flex;justify-content:center;gap:2px;overflow:hidden}
-  #path #psteps button{display:flex;align-items:center;gap:4px;padding:0 4px;font-weight:500;color:#555}#path #psteps button:disabled{opacity:.45}
-  #psteps i{font-style:normal;flex:none;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #bbb;display:grid;place-items:center;font-size:11px;font-weight:700}
-  #psteps .done i{background:#e4e4e4;box-shadow:none;color:#171717}
-  #path #psteps .here{color:#171717;font-weight:700;background:#f0f0f0}#psteps .here i{background:#171717;box-shadow:none;color:#fff}
-  #pleft{flex:none;color:#666;font-size:12.5px;padding:0 4px}
-  #path #ppause,#path #ppick{box-shadow:inset 0 0 0 1px #c4c4c4}#path #ppick.on{background:#171717;color:#fff;box-shadow:none}
-  @media (max-width:1390px){#psteps button:not(.here) span{display:none}}
-  @media (max-width:820px){#pleft{display:none}}
-  /* the real beta: the sample walk's step line, jumps and pretend keys are not there */
-  body.real #path,body.real #hold,body.real #key,body.real #beats,body.real #reset,body.real #nextb,body.real #whatb,body.real #bigkey,body.real #wmic{display:none!important}
+  /* the real beta: the sample walk's jumps and pretend keys are not there */
+  body.real #hold,body.real #key,body.real #beats,body.real #reset,body.real #nextb,body.real #whatb,body.real #bigkey,body.real #wmic{display:none!important}
   @media (max-width:1240px){body.real #words{display:flex}}
   #start{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px}
   #start h1{margin:0;font:500 34px/1.2 ui-serif,"New York",Georgia,serif}#start p{margin:0;max-width:520px;opacity:.75}
@@ -235,10 +222,6 @@ body.plain #beats,body.plain #reset,body.plain #nextb,body.plain #hold{display:n
 <div id="bigkey"><button type="button" id="bk" aria-label="Hold to talk"><span>&#8984;</span>command</button><b id="bkt">Hold it and talk</b><small>In this walk, hold Space or this key. It has no microphone, so it writes sample words.</small></div>
 <div id="veil" hidden></div>
 <div id="glass" role="status" hidden><b></b></div>
-<nav id="path" aria-label="Your steps">
-  <button id="pback" type="button">&#8249; Back</button><div id="psteps"></div><span id="pleft"></span>
-  <button id="ppause" type="button">Pause</button><button id="ppick" type="button" title="The three starts: apply, continue a project, or build something new">Choose a start</button><button id="pnext" type="button">Next &#8250;</button>
-</nav>
 <div id="bar">
   <div id="ctl">
     <button id="hold" type="button"></button>
@@ -320,6 +303,7 @@ const WORDS = { "start/": "Make Program Apply mine.", "start/pick": "Make Progra
 const JOB_WORDS = {
   "apply/things": "Yes, look for them.", "apply/latest": "Yes, all latest.", "apply/missing": "Go on without them.",
   "apply/signin": "Okay.", "apply/ready": "I'll do it later.",
+  "apply/material": "Skip the rest.", "apply/material-ready": "Choose a program.",
   "apply/allow": "Yes.", "apply/connect": "Yes, sign in.", "apply/product": "Soup Shelf", "apply/which": "Soup Shelf", "apply/ask": "None yet, this is a sample answer.", "apply/check": "Keep it.",
   "fix/which": "PRD Writer", "fix/allow": "Yes.", "fix/connect": "Yes, sign in.", "fix/suggest": "Create them.", "fix/words": "Carry on with that.", "fix/look": "Keep it.", "fix/next": "Make the title bigger.",
   "build/where": "On top of Aide.", "build/look": "Keep it.", "build/next": "Make the title bigger.",
@@ -505,7 +489,8 @@ addEventListener("message", (e) => { if (e.source === $("other").contentWindow &
 $("again").addEventListener("click", () => { if (S.site) loadSite(S.siteUrl); });
 /** The user's own project at its localhost address: a tab of its own. Aide brings it to the front when there is a change to look at */
 function ownSite(s) {
-  const key = [s.url, s.v, s.text].join("|"), was = S.shows; S.shows = s.show; S.site = s.url; S.pointed = "";
+  // S.pointed is kept: a page the user opened and left does not come back over Command Center when this one is let go
+  const key = [s.url, s.v, s.text].join("|"), was = S.shows; S.shows = s.show; S.site = s.url;
   $("t-other").hidden = false; $("t-other").textContent = s.name; $("other").title = s.name;
   if (key !== S.sitekey) { S.sitekey = key; loadSite(`${s.url}?v=${s.v}${s.text ? "&aide=" + encodeURIComponent(s.text) : ""}`); }
   if (s.show && !was) tab(true); else if (!s.show && was) tab(false);
@@ -654,68 +639,17 @@ for (const [step, kind, how] of REAL_ROWS) { const tr = el("tr"); tr.append(el("
 $("real").append(table, el("p", "", "Partly real means the same code the installed app runs, with stand-ins for what only the Mac has. Played means it is scripted or pretend."));
 
 // ---------- the five parts of the story: each stops at its end; Next, a number or Play again starts one from its beginning
-let BEAT = 0, going = false, CLOSE = location.hash === "#close", TOAGENTS = location.hash === "#agents", TOFORM = location.hash === "#form", TOTHINGS = location.hash === "#things";
+let BEAT = 0, going = false, CLOSE = location.hash === "#close", TOAGENTS = location.hash === "#agents", TOFORM = location.hash === "#form", TOTHINGS = location.hash === "#things", AGAIN = false;
 const LASTP = 3;
 const PARTS = ["Permission", "Practice", "Change it", "Build your own"], ENDS = {};
 const marks = () => { $("tap").hidden = S.started && /^#(form|agents|things)$/.test(location.hash) || S.started && navigator.userActivation.hasBeenActive; if (!going && S.started) { const pl = String(S.st.place), at = /^project\/tree$/.test(pl) ? 3 : { project: 1, apply: 1, change: 2, yours: 2, start: 3 }[pl.split("/")[0]] || 0; if (pl !== "done") BEAT = at; } // the walk goes on by itself
   { const read = /^(apply|project|build)\/$/.test(S.st.place) ? [...$("line").children].filter(s => s.className === "on").map(s => s.textContent).join("") : ""; document.body.classList.toggle("yourslit", read.includes("Your browser,") && !read.includes("I only")); document.body.classList.toggle("sendlit", S.st.place === "project/" && read.includes("Or type") && !read.includes("Try it")); document.body.classList.toggle("helplit", S.st.place === "build/" && read.includes("Each helper") && !read.includes("This example")); } [...$("beats").children].forEach((b, i) => b.classList.toggle("on", i === BEAT)); $("nextb").disabled = BEAT === LASTP || !S.started; $("nextb").classList.toggle("ready", BEAT < LASTP && S.started && !going && !S.st.speaking && !S.speaking && (ENDS[BEAT] || []).includes(S.st.place)); };
-// ---------- the user's own step line: where you are, how long is left, back and forward, pause, and the three starts again.
-// Three steps over the parts above ("Practice" holds two). Times are rounded from a scripted walk.
-const STEPS = [["Permission", 0, "About 3 min in all"], ["Practice", 1, "About 2 min left"], ["Build your own", 3, "Last part, no rush"]];
-const stepAt = b => b === 0 ? 0 : b < 3 ? 1 : 2; let AGAIN = false;
-let SEEN = 0;
-const WAS = new Set(); // the places this person has really been shown
-// set up once: going back to step 1 does not ask for the permissions again. It opens the last thing seen there, else the start
-const toStep = i => { const back = i === 0 && SEEN > 0; AGAIN = back && WAS.has("see/fish"); CLOSE = back && !AGAIN && WAS.has("see/esc"); if (back && !AGAIN && !CLOSE) REFUSED.clear(); return part(STEPS[i][1]); };
-async function picks() {
-  await hold(false);
-  if (BEAT !== 3 || String(S.st.place).split("/")[0] !== "start") return part(3);
-  hush(); await act({ jump: "picks" }); // back to the three, and what was made stays
-}
-/** Where Back goes now: a step inside the last part, else a part played again from its beginning */
-const backStep = () => BEAT === 3 && String(S.st.place).split("/")[0] === "start" && S.st.back ? S.st.back : "";
-const BACK = { programs: "Back to the programs", projects: "Back to the projects", starts: "Back to the three starts" };
-async function back() {
-  await hold(false);
-  if (!backStep()) return toStep(stepAt(BEAT) - 1);
-  hush(); await act({ back: true });
-}
-/** A part is ticked only when the walk itself went through it: not when it was jumped over */
-const PASSED = new Set();
-let LAST = -1;
-function drawPath() {
-  if (S.started && !going) { SEEN = Math.max(SEEN, BEAT); if (S.st.place) WAS.add(S.st.place); }
-  if (going) LAST = -1; else if (S.started) { const now = stepAt(BEAT); if (LAST >= 0 && now === LAST + 1) PASSED.add(LAST); LAST = now; }
-  const at = stepAt(BEAT), open = SEEN > 0;
-  [...$("psteps").children].forEach((b, i) => {
-    const done = i !== at && PASSED.has(i);
-    b.className = i === at ? "here" : done ? "done" : ""; b.disabled = !open && i !== at;
-    b.firstChild.textContent = done ? "\u2713" : i + 1;
-    if (i === at) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
-  });
-  $("path").hidden = String(S.st.place) === "done"; // the walk is over: its step line goes
-  const step = backStep(), label = "\u2039 " + (step ? BACK[step] : at ? "Start over at " + STEPS[at - 1][0] : "Back");
-  if ($("pback").textContent !== label) $("pback").textContent = label;
-  $("pback").title = step ? "One step back. What you picked and said stays." : at ? "That part plays again from its beginning, and what you did after it is not kept." : "";
-  $("pback").disabled = !step && at === 0; $("pnext").disabled = !open || at === STEPS.length - 1;
-  $("ppick").disabled = !open; $("ppick").classList.toggle("on", __clk.on === false && S.st.place === "start/pick");
-  $("pleft").textContent = STEPS[at][2];
-  $("ppause").textContent = __clk.on ? "Continue" : "Pause";
-}
-STEPS.forEach(([name], i) => { const b = document.createElement("button"); b.type = "button"; b.title = name; b.append(document.createElement("i"), Object.assign(document.createElement("span"), { textContent: name })); b.onclick = () => toStep(i); $("psteps").append(b); });
-$("pback").onclick = back;
-$("pnext").onclick = () => toStep(stepAt(BEAT) + 1);
-$("ppick").onclick = picks;
-$("ppause").onclick = () => { $("ppause").blur(); hold(!__clk.on); };
-setTimeout(() => { drawPath(); setInterval(drawPath, 150); });
-
 // ---------- Stop: everything stands still where it is, also in the middle of a word. The same button goes on from there
 const SHAPE = { stop: '<svg viewBox="0 0 12 12"><rect width="12" height="12" rx="2"/></svg>', go: '<svg viewBox="0 0 12 12"><path d="M1.5 0l10 6-10 6z"/></svg>' };
 function drawHold() {
-  drawPath(); // the clock stands still while paused: the line is drawn from here
   const on = __clk.on; document.body.classList.toggle("held", on); $("glass").hidden = !on;
   $("hold").innerHTML = (on ? SHAPE.go : SHAPE.stop) + (on ? "Continue" : "Stop");
-  if (on) $("glass").firstChild.textContent = `Paused at step ${stepAt(BEAT) + 1} of ${STEPS.length}, ${STEPS[stepAt(BEAT)][0]}. Press Continue when you are ready.`;
+  if (on) $("glass").firstChild.textContent = "Paused";
 }
 let turning = Promise.resolve();
 function hold(on) {

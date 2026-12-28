@@ -1,13 +1,16 @@
-// Aide's own browser for a program's application form: Google Chrome with a profile of its own in Aide's home, muted, never
-// the user's Chrome (their profile is not named anywhere here). Started by this file, so it works without Aide.app. The send
-// guard of the application Writers (v2/sendguard.mjs) goes into every document before the page's own scripts, and this file
-// has no way to press a button that sends: there is no mouse here, and the one press it has (first-job-form-page.ts) refuses.
+// Aide's own browser for a program's application form: the one Chrome Aide always uses (dedicated.ts aideBrowser: fixed port,
+// one profile), never the user's Chrome. The send guard of the application Writers (v2/sendguard.mjs) goes into every
+// document before the page's own scripts, and this file has no way to press a button that sends: there is no mouse here, and
+// the one press it has (first-job-form-page.ts) refuses. While a sign-in is the user's, Aide is attached to nothing there
+// (letGo) and only sees the tabs' addresses from outside.
 // VS_CHROME: another Chrome. VS_FORM_HEADLESS=1: no window (tests, the sample walk). VS_FORM_BROWSER=off: none at all.
+// VS_FORM_PROVIDERS: more sign-in addresses (the tests' own page standing in for Google).
 import { spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
-import * as P from "./aide-paths.js";
+import { aideBrowser, launchDedicatedChrome, raiseChrome } from "./dedicated.js";
 // @ts-ignore: a plain .mjs (cdpmux.mjs uses it too)
 import { ARM_EXPR, DISARM_EXPR, guardSource } from "./v2/sendguard.mjs";
 
@@ -15,7 +18,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const headless = () => process.env.VS_FORM_HEADLESS === "1";
 /** A home that is not this account's own: the sample walk and the tests */
 export const sampleHome = () => !!process.env.HOME && process.env.HOME !== userInfo().homedir;
-export const profileDir = () => join(P.AIDE_HOME(), "form-browser");
+export const profileDir = () => aideBrowser().profile;
 
 const chrome = (): string | null => [process.env.VS_CHROME, ...["/Applications", join(homedir(), "Applications")].flatMap((d) =>
   [join(d, "Google Chrome.app/Contents/MacOS/Google Chrome"), join(d, "Chromium.app/Contents/MacOS/Chromium")])].find((f) => f && existsSync(f)) ?? null;
@@ -65,6 +68,14 @@ function event(m: any) {
     sessions.set(sessionId, { id: sessionId, target: targetInfo.targetId, type: targetInfo.type, parent: m.sessionId });
     void prepare(sessionId, targetInfo.type);
   } else if (m.method === "Target.detachedFromTarget") sessions.delete(m.params.sessionId);
+  else if (m.method === "Target.targetInfoChanged") {
+    const t = m.params.targetInfo;
+    if (t.type !== "page") return;
+    const at = `${t.url} ${t.title}`, was = addresses.get(t.targetId);
+    addresses.set(t.targetId, { at, n: was ? was.n + (was.at === at ? 0 : 1) : 0 });
+    // on its way to a sign-in provider: let go at once
+    if (provider(t.url)) void detach(t.targetId);
+  }
   else if (m.method === "Network.responseReceived" && m.params.type === "Document") {
     const s = sessions.get(m.sessionId);
     if (s && m.params.frameId === s.target) s.status = m.params.response.status;
@@ -86,38 +97,86 @@ async function dial(port: string): Promise<Conn> {
   ws.onclose = () => { if (conn === c) { conn = null; sessions.clear(); worlds.clear(); } for (const w of c.wait.values()) w.rej(new Error("the browser is closed")); };
   return c;
 }
-const portFile = () => join(profileDir(), "DevToolsActivePort");
-const portNow = () => { try { return readFileSync(portFile(), "utf8").split("\n")[0].trim(); } catch { return ""; } };
+/** A sample walk's or a test's browser keeps the port it was given here, so a restart finds it */
+const portFile = () => join(profileDir(), "aide-port");
+const portNow = () => { try { return readFileSync(portFile(), "utf8").trim(); } catch { return ""; } };
+const freePort = () => new Promise<number>((done) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as { port: number }).port; s.close(() => done(p)); }); });
+/** A browser of its own, ended or left by this module: only under a test or the sample walk */
+const apart = () => headless() || sampleHome();
+let usedPort = 0;
 
 /** The connection to Aide's own browser, which is started when it is not running. */
 export function browser(): Promise<Conn> {
   if (conn?.ws.readyState === WebSocket.OPEN) return Promise.resolve(conn);
   return opening ??= (async () => {
     if (process.env.VS_FORM_BROWSER === "off") throw new Error("the form browser is switched off");
-    // one that is running already (Aide was restarted): the same window goes on
-    if (portNow()) try { conn = await dial(portNow()); } catch { rmSync(portFile(), { force: true }); }
-    if (!conn) {
-      const bin = chrome();
-      if (!bin) throw new Error("Google Chrome is not on this Mac");
-      mkdirSync(profileDir(), { recursive: true });
-      child = spawn(bin, [`--user-data-dir=${profileDir()}`, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--mute-audio", "--window-size=1000,900",
-        ...(headless() ? ["--headless=new"] : []), ...(headless() || sampleHome() ? ["--use-mock-keychain", "--password-store=basic"] : []), "about:blank"], { stdio: "ignore", detached: !headless() });
-      child.on("error", () => {});
-      // a window the user sees outlives a restart of Aide; one nobody sees ends with the process that made it
-      if (!headless()) child.unref();
-      else { const mine = child; process.once("exit", () => { try { mine.kill("SIGKILL"); } catch {} }); child.unref(); }
-      for (let i = 0; i < 150 && !conn; i++) {
-        await sleep(100);
-        if (portNow()) conn = await dial(portNow()).catch(() => null);
-        if (child.exitCode !== null) break;
+    const { port: set, profile } = aideBrowser();
+    if (!apart()) {
+      if (!chrome()) throw new Error("Google Chrome is not on this Mac");
+      await launchDedicatedChrome(usedPort = set, profile);
+      conn = await dial(String(set));
+    } else {
+      // one that is running already (Aide was restarted): the same window goes on
+      if (portNow()) try { conn = await dial(portNow()); usedPort = Number(portNow()); } catch { rmSync(portFile(), { force: true }); }
+      if (!conn) {
+        const bin = chrome();
+        if (!bin) throw new Error("Google Chrome is not on this Mac");
+        mkdirSync(profile, { recursive: true });
+        const port = usedPort = set || await freePort();
+        child = spawn(bin, [`--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, "--no-first-run", "--no-default-browser-check", "--mute-audio", "--window-size=1000,900",
+          ...(headless() ? ["--headless=new"] : []), "--use-mock-keychain", "--password-store=basic", "about:blank"], { stdio: "ignore", detached: !headless() });
+        child.on("error", () => {});
+        // a window the user sees outlives a restart of Aide; one nobody sees ends with the process that made it
+        if (headless()) { const mine = child; process.once("exit", () => { try { mine.kill("SIGKILL"); } catch {} }); }
+        child.unref();
+        writeFileSync(portFile(), String(port));
+        for (let i = 0; i < 150 && !conn; i++) {
+          await sleep(100);
+          conn = await dial(String(port)).catch(() => null);
+          if (child.exitCode !== null) break;
+        }
+        if (!conn) throw new Error("the browser did not start");
       }
-      if (!conn) throw new Error("the browser did not start");
     }
-    sessions.clear(); worlds.clear();
+    sessions.clear(); worlds.clear(); addresses.clear();
     await call("Target.setDiscoverTargets", { discover: true });
     return conn!;
   })().finally(() => { opening = null; });
 }
+/** The port Aide's browser answers on, starting it when needed (first-job-linkedin.ts) */
+export async function port(): Promise<number> { await browser(); return usedPort; }
+
+// ---------------------------------------------------------------- a sign-in is the user's: Aide lets go
+
+/** Pages that only sign a person in. Aide never attaches to one, so nothing of Aide's runs there. */
+const PROVIDERS = /^https:\/\/(accounts\.google\.[a-z.]+|accounts\.youtube\.com|login\.microsoftonline\.com|login\.live\.com|appleid\.apple\.com|github\.com\/(login|session)|([a-z]+\.)?linkedin\.com\/(uas|checkpoint|login)|([a-z]+\.)?facebook\.com\/(login|dialog))/i;
+export const provider = (url: string) => PROVIDERS.test(url) || (!!process.env.VS_FORM_PROVIDERS && new RegExp(process.env.VS_FORM_PROVIDERS).test(url));
+/** How often each tab's address or title changed, as the browser reports it (also a reload of the same address) */
+const addresses = new Map<string, { at: string; n: number }>();
+
+/** The tab and the ones it opened, the oldest first. Seen from outside: nothing is attached. */
+async function mine(tab: Tab): Promise<any[]> {
+  await browser();
+  const all: any[] = (await call("Target.getTargets")).targetInfos.filter((t: any) => t.type === "page");
+  const ids = new Set([tab.target]);
+  for (let grew = true; grew;) { grew = false; for (const t of all) if (!ids.has(t.targetId) && ids.has(t.openerId)) { ids.add(t.targetId); grew = true; } }
+  return all.filter((x) => ids.has(x.targetId));
+}
+/** What can be seen without touching the pages: their addresses, and how often they changed. signingIn: a sign-in
+ *  provider's page is among them. */
+export async function outside(tab: Tab): Promise<{ mark: string; signingIn: boolean }> {
+  const all = await mine(tab);
+  return { mark: all.map((t) => `${t.targetId} ${t.url} ${addresses.get(t.targetId)?.n ?? 0}`).sort().join("\n"), signingIn: all.some((t) => provider(t.url)) };
+}
+async function detach(target: string) {
+  for (const s of [...sessions.values()]) if (s.target === target) {
+    sessions.delete(s.id);
+    for (const k of worlds.keys()) if (k.startsWith(`${s.id}|`)) worlds.delete(k);
+    await call("Target.detachFromTarget", { sessionId: s.id }).catch(() => {});
+  }
+}
+/** Aide is attached to none of the tab's pages any more, until it looks again */
+export async function letGo(tab: Tab) { for (const t of await mine(tab)) await detach(t.targetId); }
 
 async function attach(target: string): Promise<Session> {
   const have = [...sessions.values()].find((s) => s.target === target);
@@ -134,8 +193,9 @@ export type Tab = { target: string };
 export async function openTab(url: string, have?: string): Promise<{ tab: Tab; why: string }> {
   await browser();
   const pages = (await call("Target.getTargets")).targetInfos.filter((t: any) => t.type === "page");
-  const free = pages.find((t: any) => t.targetId === have) ?? pages.find((t: any) => t.url === "about:blank");
-  const target: string = free?.targetId ?? (await call("Target.createTarget", { url: "about:blank" })).targetId;
+  // in the one browser a blank tab may be another hand's: only our own, or a new one in the background
+  const free = pages.find((t: any) => t.targetId === have) ?? (apart() ? pages.find((t: any) => t.url === "about:blank") : undefined);
+  const target: string = free?.targetId ?? (await call("Target.createTarget", { url: "about:blank", background: true })).targetId;
   const s = await attach(target);
   s.status = undefined;
   const r = await call("Page.navigate", { url }, s.id, 30_000).catch((e) => ({ errorText: String(e.message) }));
@@ -150,12 +210,9 @@ export async function there(tab: Tab): Promise<boolean> {
 export type Frame = { sid: string; context: number; main: boolean; status?: number };
 /** Every frame of the tab, and of the tabs it opened (a sign-in or an "Apply" link may open one), the newest first */
 export async function frames(tab: Tab): Promise<Frame[]> {
-  await browser();
-  const all: any[] = (await call("Target.getTargets")).targetInfos.filter((t: any) => t.type === "page");
-  const mine = new Set([tab.target]);
-  for (let grew = true; grew;) { grew = false; for (const t of all) if (!mine.has(t.targetId) && mine.has(t.openerId)) { mine.add(t.targetId); grew = true; } }
   const out: Frame[] = [];
-  for (const t of all.filter((x) => mine.has(x.targetId)).reverse()) {
+  for (const t of (await mine(tab)).reverse()) {
+    if (provider(t.url)) { await detach(t.targetId); continue; }
     const top = await attach(t.targetId).catch(() => null);
     if (!top) continue;
     const group = [top];
@@ -192,7 +249,10 @@ export async function front(tab: Tab) {
   if (headless()) return;
   const w = await call("Browser.getWindowForTarget", { targetId: tab.target }).catch(() => null);
   if (w?.bounds?.windowState === "minimized") await call("Browser.setWindowBounds", { windowId: w.windowId, bounds: { windowState: "normal" } }).catch(() => {});
-  await call("Target.activateTarget", { targetId: tab.target }).catch(() => {});
+  // a sign-in popup the site opened stays in front of its opener
+  const last = (await mine(tab).catch(() => [])).find((t) => t.targetId !== tab.target && provider(t.url));
+  await call("Target.activateTarget", { targetId: last?.targetId ?? tab.target }).catch(() => {});
+  if (!sampleHome()) raiseChrome(usedPort);
 }
 
 /** A picture of the tab, for a place that cannot show the window itself (the sample walk): only without a window */
@@ -205,15 +265,16 @@ export async function shot(tab: Tab, file: string): Promise<boolean> {
   } catch { return false; }
 }
 
-/** Closes Aide's form browser (tests, the preview's end). */
+/** Lets go of the browser. Only a test's or the sample walk's own one is closed: the usual one holds other work. */
 export async function closeBrowser() {
-  try { if (portNow()) { conn ??= await dial(portNow()); await call("Browser.close", {}, undefined, 3000); } } catch {}
+  if (apart()) try { if (portNow()) { conn ??= await dial(portNow()); await call("Browser.close", {}, undefined, 3000); } } catch {}
   try { conn?.ws.close(); } catch {}
   conn = null;
-  sessions.clear(); worlds.clear();
+  sessions.clear(); worlds.clear(); addresses.clear();
   if (child && child.exitCode === null) {
     for (let i = 0; i < 30 && child.exitCode === null; i++) await sleep(100);
     if (child.exitCode === null) child.kill("SIGKILL");
   }
   child = null;
+  if (apart()) rmSync(portFile(), { force: true });
 }

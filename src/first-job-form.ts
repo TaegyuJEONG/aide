@@ -2,6 +2,9 @@
 // in, read its boxes, fill what has a source, ask what only the user knows, and stop before Submit. Aide presses no button
 // and no link here. A form of several pages: the user presses Next, and Aide fills the page that comes. When the form cannot
 // be used, Aide says so in one sentence and the prepared answers stay in Program Apply, with Copy buttons.
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import * as P from "./aide-paths.js";
 import * as FR from "./first-run-talk.js";
 import * as C from "./first-job-core.js";
 import * as A from "./first-job-apply.js";
@@ -65,7 +68,9 @@ export async function open(d: C.JobDeps, id: string) {
 export async function drive(d: C.JobDeps, id: string) {
   const mine = ++turn, run = C.jobNow()?.web?.run;
   if (!run) return;
-  let tries = 0, quiet = 0, followed = false, since = Date.now();
+  let tries = 0, quiet = 0, followed = false, since = Date.now(), loading = 0;
+  // the sign-in is the user's: what the tabs looked like from outside when Aide let go of them
+  let away: string | null = null;
   while (mine === turn && job(id, run)) {
     let s: Pg.Seen;
     try {
@@ -73,6 +78,15 @@ export async function drive(d: C.JobDeps, id: string) {
         // closed while the user was to sign in: opened again, once
         if (job(id, run)!.phase !== "signin" || reopened || !(await reopen(id))) return fallback(d, id, "The form's window is closed.");
         C.hint(d, "That window was closed, so I opened the page again.");
+        away = null;
+        continue;
+      }
+      if (away !== null) {
+        const o = await B.outside(tab());
+        if (o.signingIn || o.mark === away) { await sleep(POLL()); continue; }
+        // an address changed, or the sign-in window closed: a moment for the page, then one look
+        away = null;
+        await sleep(Math.min(POLL(), 800));
         continue;
       }
       s = await Pg.look(tab());
@@ -84,6 +98,23 @@ export async function drive(d: C.JobDeps, id: string) {
     if (mine !== turn || !job(id, run)) return;
     tries = 0; page = s;
     const j = job(id, run)!, done = new Set(j.web!.done);
+    if (s.hard && (s.kind === "signin" || s.kind === "code")) {
+      // asked for once it has stayed, and then nothing of Aide's is on the page
+      if (s.url) {
+        await sleep(Math.min(POLL(), 700));
+        const again = await Pg.look(tab()).catch(() => null);
+        if (again?.kind !== s.kind || again.url !== s.url) continue;
+      }
+      if (mine !== turn || !job(id, run)) return;
+      await B.disarm(tab()).catch(() => {});
+      if (j.phase !== "ready" && told !== s.kind) {
+        told = s.kind;
+        if (!(await C.say(d, id, asking(s.kind), { phase: "signin" }))) return;
+      }
+      await B.letGo(tab());
+      away = (await B.outside(tab())).mark;
+      continue;
+    }
     if (j.phase === "ready") {
       // only a plain thank-you, with the form gone, counts as sent
       if (s.sent && !s.fields.some((f) => done.has(f.key))) return sent(d, id);
@@ -95,6 +126,7 @@ export async function drive(d: C.JobDeps, id: string) {
         continue;
       }
     } else if (s.kind === "form") {
+      if (s.loading && ++loading < 12) { await sleep(Math.min(POLL(), 500)); continue; }
       // a page still being drawn has fewer boxes than it will have
       const count = s.fields.length;
       await sleep(400);
@@ -127,6 +159,14 @@ export async function drive(d: C.JobDeps, id: string) {
     await sleep(Date.now() - since > 10 * 60_000 ? POLL() * 5 : told || j.phase === "ready" ? POLL() : Math.min(POLL(), 500));
   }
 }
+/** What is said at a sign-in. The first time: whose browser this is (the user's decision, 2026-12-28) */
+function asking(kind: "signin" | "code"): string {
+  // once for this Mac, not once for each application
+  const said = join(P.meDir(), "own-browser-said");
+  if (kind === "code" || existsSync(said)) return LINES[kind];
+  writeFileSync(said, new Date().toISOString());
+  return "It wants you to sign in first. I work in my own browser, not in yours. Your saved cards and logins stay in yours. So please sign in here, in mine. I never type your password. When you're in, I go on. If I don't, say: I'm signed in.";
+}
 const LINES: Record<Exclude<Pg.Seen["kind"], "form" | "blocked">, string> = {
   signin: "It wants you to sign in first. Please do that in my browser. I never type your password.",
   code: "It sent you a code or a link by email. Please finish that in my browser.",
@@ -138,6 +178,7 @@ const LINES: Record<Exclude<Pg.Seen["kind"], "form" | "blocked">, string> = {
 export async function ready(d: C.JobDeps, id: string) {
   const s = await Pg.look(tab()).catch(() => null);
   if (C.jobNow()?.id !== id || C.jobNow()!.phase !== "signin") return;
+  if (s?.hard) await B.letGo(tab()).catch(() => {});
   if (s && s.kind !== "form") return C.hint(d, s.kind === "noform" ? "I still don't see the form. Open it in my browser, or say: skip the form." : "I still see that page. Finish it in my browser, or say: skip the form.");
   return drive(d, id);
 }
@@ -165,6 +206,7 @@ export async function stuck(d: C.JobDeps, id: string, said: "trouble" | "other")
   const s = await Pg.look(tab()).catch(() => null);
   if (C.jobNow()?.id !== id || C.jobNow()!.phase !== "signin") return;
   if (s?.kind === "form") return drive(d, id);
+  if (s?.hard) await B.letGo(tab()).catch(() => {});
   await B.front(tab());
   return C.hint(d, `I looked again, and the form isn't there yet. ${OTHER}`);
 }
@@ -255,6 +297,9 @@ export async function after(d: C.JobDeps, id: string): Promise<void> {
   if (j?.id !== id || !j.web) return;
   if (!page) { page = await Pg.look(tab()).catch(() => null); j = C.jobNow()!; }
   if (!page) return fallback(d, id, "I can't read that page.");
+  // the page turned into a sign-in while it was being filled: that is the user's again
+  const now = await Pg.look(tab()).catch(() => null);
+  if (now?.hard) { C.patch(id, { phase: "filling", ask: null }); return drive(d, id); }
   const f = nextBox(j);
   if (f) {
     const q = question(f), first = !asked().length;
@@ -367,8 +412,8 @@ export async function fallback(d: C.JobDeps, id: string, why: string) {
   const name = A.short(j.program!);
   C.patch(id, { web: undefined, form: A.preparedForm(j.program!.id) ?? j.form });
   if (!(await C.say(d, id, `${why} Your answers are in Program Apply, with Copy buttons.`, { phase: "done", ask: null }))) return;
-  C.cardEnd(d, id, { ok: true, text: `Could not use the form of ${name}. The answers are in Program Apply.` });
-  C.cardNote(id, { summary: `Could not use the form of ${name}. The answers are in Program Apply. Nothing was sent.`, look: false }, d);
+  C.cardEnd(d, id, { ok: true, text: `Could not use the form of ${name.replace(/\.$/, "")}. The answers are in Program Apply.` });
+  C.cardNote(id, { summary: `Could not use the form of ${name.replace(/\.$/, "")}. The answers are in Program Apply. Nothing was sent.`, look: false }, d);
   FR.writeJournal({ at: new Date().toISOString(), path: "continue", asked: `Fill the application form of ${name}`, project: j.project!.name, cwd: j.project!.cwd, ok: false, did: `The form of ${name} could not be used: ${why} Nothing was sent.` });
   d.move("end");
 }

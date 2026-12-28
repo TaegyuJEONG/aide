@@ -200,6 +200,7 @@ await cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, devi
 const mac = (p: object) => writeFileSync(me("permissions.json"), JSON.stringify({ accessibility: false, screen: false, microphone: "notDetermined", speech: "notDetermined", at: new Date().toISOString(), ...p }));
 const HEARS = { microphone: "authorized", speech: "authorized" };
 const askedOf = () => { try { return JSON.parse(readFileSync(me("permissions-ask.json"), "utf8")).ask as string; } catch { return ""; } };
+const askedOpen = () => { try { return JSON.parse(readFileSync(me("permissions-ask.json"), "utf8")).open === true; } catch { return false; } };
 const opens = () => existsSync(OPEN_LOG) ? readFileSync(OPEN_LOG, "utf8") : "";
 /** A page at a place, as the user would find it there. */
 async function open(state: object, permissions: object, url = "/welcome") {
@@ -237,10 +238,11 @@ ok("both answered: step 2", await pageAt("name/") && !(await js("document.body.c
 await heard("name");
 card.move("name/", "name/hi", { name: "Sam" });
 ok("Aide greets by name and goes on to step 3", await pageAt("see/", 12000) && spoken.some((l) => l.startsWith("Hi Sam.")), JSON.stringify(spoken));
-ok("then Settings opens by itself, at Accessibility", await pageAt("see/ax", 20000) && await until(() => /Privacy_Accessibility/.test(opens()), 12000) && askedOf() === "accessibility" && !/ScreenCapture/.test(opens()));
+ok("then the Mac app is asked for Accessibility, and the page opens nothing over the Mac's box", await pageAt("see/ax", 20000) && await until(() => askedOf() === "accessibility", 12000) && !askedOpen() && !opens());
+ok("one line, the row with the ring, one button", /Let me read and click\./.test(await text()) && /Open System Settings/.test(await text()) && (await js("document.querySelectorAll('#two .row img, #two .go').length")) === 2);
 await heard("see", "ax");
 mac({ ...HEARS, accessibility: true });
-ok("switched on: it goes to Screen Recording by itself", await pageAt("see/scr", 12000) && await until(() => /Privacy_ScreenCapture/.test(opens()), 12000) && askedOf() === "screen");
+ok("switched on: it goes to Screen Recording by itself", await pageAt("see/scr", 12000) && await until(() => askedOf() === "screen", 12000) && !askedOpen());
 await heard("see", "scr"); // no line is cut: this one waits for the one before
 mac({ ...HEARS, accessibility: true, screen: true });
 ok("allowed: back at the page, with the fish", await pageAt("see/fish", 20000) && /What do you see\?/.test(await text()) && !/Step \d+ of/.test(await text()) && !(await helpText()) && await until(async () => (await fishDrawn()) > 3000, 6000));
@@ -252,7 +254,10 @@ ok("the blink at the key press never covers the fish", dark > 1500, String(dark)
 await js("(()=>{const f=document.querySelector('#flash');f.style.animation=f.style.opacity=''})()");
 await heard("see", "fish"); // the user answers after the question
 card.move("see/fish", "see/sodo");
-ok("then closing Aide and bringing it back, on the pictured keyboard", await pageAt("see/esc", 20000) && await until(async () => /esc/.test(String(await js("document.querySelector('#kbdbox').innerText"))), 6000), await at());
+ok("then closing Aide and bringing it back, on the pictured keyboard, with the words 'right Command' once", await pageAt("see/esc", 20000) && !(await js("document.querySelector('#kbdbox .keytip')")));
+await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+ok("Escape typed in the page asks the Mac app to close the card", await until(() => existsSync(me("first-run-esc.json")), 5000));
+ok("and the keyboard is still there", await pageAt("see/esc", 20000) && await until(async () => /esc/.test(String(await js("document.querySelector('#kbdbox').innerText"))), 6000), await at());
 await heard("see", "esc");
 card.move("see/esc", "see/back"); await pageAt("see/back"); card.move("see/back", "see/ready");
 const ccShows = async (re: RegExp) => until(async () => re.test(await frameText("#f-cc")), 12000);
@@ -344,15 +349,19 @@ await open({ step: "see", view: "scr", screen_at: "2026-01-01T00:00:00Z" }, { ..
 const stuck = await helpText();
 ok("a switch of an older copy: one line says what to do", /older copy of Aide/.test(stuck) && /minus button/.test(stuck) && /Ask again/.test(stuck) && /Skip for now/.test(stuck), stuck);
 rmSync(me("permissions-ask.json"), { force: true }); rmSync(OPEN_LOG, { force: true });
-await press("[data-again]"); ok("Ask again asks the Mac and opens the right page", await until(() => askedOf() === "screen" && /Privacy_ScreenCapture/.test(opens()), 5000));
+await press("[data-again]"); ok("Ask again asks the Mac, which opens the list at once", await until(() => askedOf() === "screen" && askedOpen(), 5000));
 mac({ ...HEARS, accessibility: true, screen: true }); ok("allowed now: the page goes on by itself", await pageAt("see/fish", 15000) && !(await helpText()));
 await open({ step: "see", view: "fish", screen_at: "2026-01-01T00:00:00Z", back_at: "2026-01-01T00:01:00Z" }, { ...HEARS, accessibility: true });
 ok("no screen permission: the fish is not played, Aide goes on", await pageAt("see/esc", 9000), await at());
 await open({ step: "see", view: "ax" }, { ...HEARS, accessibility_refused: true });
 ok("the same for Accessibility", /older copy of Aide/.test(await helpText()));
 await open({ step: "see", view: "scr" }, { ...HEARS, accessibility: true });
-ok("nothing for a while: the page helps, and can restart Aide", !(await helpText()) && await until(async () => /Restart Aide/.test(await helpText()), 40000));
-await press("[data-restart]"); ok("a failed restart says so", await until(async () => /couldn't restart/.test(await helpText()), 9000), await helpText());
+ok("switch off: no quit or restart is offered", !/reopen|restart/i.test((await text()).replace("Quit & Reopen: press it", "")) && !(await js("document.querySelector('[data-reopen]')")));
+mac({ ...HEARS, accessibility: true, screen_waits: true });
+ok("switch on but Aide must reopen: the page says so and offers it", await until(async () => /It's on\. One more press\./.test(await text()), 5000) && !!(await js("document.querySelector('[data-reopen]')")));
+await press("[data-reopen]"); ok("that button asks the Mac app to quit and reopen", await until(() => askedOf() === "reopen", 5000));
+mac({ ...HEARS, accessibility: true, reopened: true });
+ok("back and still off: the same step again, and it says so", await until(async () => /It is still off\./.test(await text()), 5000) && (await at()) === "see/scr", await at());
 
 ok("no error on any page", !errors.length, errors.join(" | "));
 

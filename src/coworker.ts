@@ -10,6 +10,7 @@ import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Brain } from "./brain.js";
+import { latinName } from "./latin.js";
 import { startVoice, getSpeed, stop, isSpeaking, enqueue, whenIdle, onSentenceStart, synthLoad } from "./voice.js";
 import { planSpeech } from "./speech-plan.js";
 import { startWhisper, whisper, whisperReady, type Heard } from "./stt.js";
@@ -302,7 +303,7 @@ function say(text: string, spoken = false, by?: string, direct = false, task?: s
     text = known !== null && known !== UNAVAILABLE ? known : enOnly(text, "") || "I have something to tell you, but I couldn't put it into English.";
   }
   // the lock (src/en-guard.mjs): a failed translation is never said in Korean; only what is left in English is said
-  if (isEn() && !(koreanAsked && !by)) text = enOnly(text, "");
+  if (isEn() && !(koreanAsked && !by)) text = enOnly(withLatinName(text), "");
   if (!spoken && !text.trim()) return;
   // Design: role boxes stay small and speech happens in Aide's box. every word is shown in Aide's box. `by` (a role, or REPORT_BY
   // for the main retelling a role's report) still decides when it may be said (held above) and is kept per sentence, so an
@@ -318,7 +319,7 @@ function say(text: string, spoken = false, by?: string, direct = false, task?: s
   if (!spoken) {
     // a report that comes after the turn's reply was said starts a fresh caption (the box shows the report, not both)
     if (by && !isSpeaking()) { queued = []; queuedBy = []; spokenSoFar = []; }
-    for (const sn of planSpeech(text, !queued.length, getSpeed(), synthLoad())) speakLine(sn, by);
+    for (const sn of planSpeech(text, !queued.length && !wholeSentences, getSpeed(), synthLoad())) speakLine(sn, by);
     caption();
     whenIdle(() => ui(stillWorking() ? "thinking" : "idle", by ? queued.filter((_, i) => queuedBy[i] === by).join(" ") || text : keepQuestion(queued.filter((_, i) => !queuedBy[i]).join(" "), text)));
   }
@@ -344,9 +345,25 @@ let queued: string[] = [];
 let queuedBy: (string | undefined)[] = [];
 let spokenSoFar: string[] = [];
 const forVoice = (t: string) => t.replace(/[*_`#]/g, "").trim(); // Same cleanup as enqueue in voice.ts does
+/** A name typed in another script is in Aide's lines in Latin letters, not taken out of them by the English lock */
+function withLatinName(t: string): string {
+  const name = firstRunCard.step()?.name, as = name ? latinName(name) : null;
+  return name && as && as !== name ? t.split(name).join(as) : t;
+}
 /** The first run's lines: each stands alone on the card, not under the ones said before it */
-function sayAlone(l: string) { if (!isSpeaking() && !held.length) { queued = []; queuedBy = []; spokenSoFar = []; } say(l); }
+function sayAlone(l: string) {
+  if (!isSpeaking() && !held.length) { queued = []; queuedBy = []; spokenSoFar = []; }
+  // a line of the walk is spoken by whole sentences: cut at its commas for an earlier first sound, the pieces left 350 to
+  // 600 ms silences inside a sentence (the user's run, 2026-12-28)
+  wholeSentences = true;
+  try { say(l); } finally { wholeSentences = false; }
+}
+let wholeSentences = false;
 /** Aide's own lines of a phase that is over: the one being said is cut, the waiting ones are dropped (roles keep theirs) */
+/** What a job of the last step had to say while the walk was paused: said on Resume */
+let pausedSay = "";
+function sayWalk(l: string) { if (firstRunCard.step()?.paused_at) pausedSay = l; else sayAlone(l); }
+setInterval(() => { if (pausedSay && !firstRunCard.step()?.paused_at) { const l = pausedSay; pausedSay = ""; sayAlone(l); } }, 500).unref();
 function quietFirstRun() {
   held = held.filter((h) => h.by);
   if (isSpeaking()) holdUnspoken();
@@ -354,12 +371,12 @@ function quietFirstRun() {
 }
 function speakLine(text: string, by?: string) {
   // the lock's last line before the voice (src/en-guard.mjs): every sentence, streamed or whole, passes here
-  if (isEn() && !(koreanAsked && !by)) text = enOnly(text, "");
+  if (isEn() && !(koreanAsked && !by)) text = enOnly(withLatinName(text), "");
   const c = forVoice(text);
   if (!c) return;
   queued.push(c);
   queuedBy.push(by);
-  enqueue(text);
+  enqueue(text, { korean: koreanAsked && !by });
 }
 function caption() {
   const k = spokenSoFar.length;
@@ -545,7 +562,7 @@ function stopAll(o: { roles: boolean; /** the spoken stop, bare or not, also sto
 // Dashboard (live view + stop button)
 // First choice for dictation: Claude Code's voice input (hidden terminal, cc/voice.ts). Turned on below, after the helper is launched.
 let ccVoice: CcVoice | null = null;
-console.log(`대시보드: ${startDashboard({
+console.log(`Dashboard: ${startDashboard({
   onStop: () => { held = []; return stopAll({ roles: false }); }, // The box's stop button: roles are left as they are (roles are stopped one at a time with ?task=)
   onStopTask: (id) => brain.stopTask(id),
   onCancelRestart: () => cancelRestart(), // The red abort button on the progress box
@@ -571,7 +588,7 @@ console.log(`대시보드: ${startDashboard({
   // A typed line: handled the same way as a spoken one. If busy, cut off the current work and take the new words (barge-in).
   onHear: (text) => {
     brain.dropPressShot(); // typed words: the screen is taken when they are sent, not at an earlier press
-    void handle(text);
+    void handle(text, { typed: true });
     return true;
   },
   // Starting to write (pencil): only stop speaking, as when command is pressed
@@ -762,11 +779,11 @@ const offers = new Map<string, Offer>();
 let firstRunChoices: Offer[] = [];
 function pushOffers() { const l = firstRunChoices.length ? firstRunChoices : [...offers.values()].slice(-3); uiPatch({ offers: l.length ? l : null } as any); }
 function pushRoles() {
-  const list = [...roles.values()].map((r) => ({ ...r, steps: r.steps.slice(-30) }));
+  const list = [...roles.values()].map((r) => ({ ...r, steps: shownSteps(r.steps) }));
   uiPatch({ roles: list.length ? list : null } as any);
   saveBoxes(BOXES, list.filter((r) => !isExample(r.id))); // The same boxes in the same order even after a restart (src/box-store.ts)
 }
-process.on("exit", () => saveBoxes(BOXES, [...roles.values()].filter((r) => !isExample(r.id)).map((r) => ({ ...r, steps: r.steps.slice(-30) }))));
+process.on("exit", () => saveBoxes(BOXES, [...roles.values()].filter((r) => !isExample(r.id)).map((r) => ({ ...r, steps: shownSteps(r.steps) }))));
 // On restart: the boxes from before shutdown (questions, finished boxes, pending reports) in the same order. Roles that were working are brought up in new boxes by the resume step
 // Waiting time stays as it was before shutdown (2026-12-09: it was overwritten with 'now' at every startup, so the 30-minute cleanup counted from 0 again). Old cards with no time of asking use
 // the time that work ended (src/settled.ts)
@@ -916,6 +933,8 @@ import("node:fs").then(({ readdirSync, readFileSync }) => {
     if (mark !== last) { last = mark; pushRoles(); }
   }, 3000);
 }).catch(() => {});
+/** a card's lines: the last 30, and every memory line (brought in at the start, it must not fall off a long job's list) */
+function shownSteps(steps: Activity[]) { return steps.filter((x, i) => i >= steps.length - 30 || x.kind === "memory" || x.icon === "sf:brain"); }
 function addRoleStep(r: RoleBox, d: Omit<Activity, "id" | "count" | "state">, state: "run" | "done" = "run") {
   r.steps = r.steps.map((x) => (x.state === "run" ? { ...x, state: "done" as const } : x));
   const id = `${d.kind}|${d.title}`;
@@ -1090,7 +1109,7 @@ qfloor.own("stoproles", (a) => {
 
 let busy = false;
 /** One utterance from the user. While it is being handled (up to the reply), it is the user's turn, so what roles say is held back. A new utterance has arrived, so Aide's reply to the previous one (the held one) is discarded. */
-async function handle(text: string, o: { plain?: boolean; note?: string } = {}) {
+async function handle(text: string, o: { plain?: boolean; note?: string; typed?: boolean; alt?: string } = {}) {
   if (!text.trim()) return;
   // Words spoken during a restart are kept without opening a turn (D73). "멈춰" (stop) acts right away: it stops the restart
   if (restarter.holding() && !stopKind(text)) {
@@ -1103,7 +1122,9 @@ async function handle(text: string, o: { plain?: boolean; note?: string } = {}) 
     console.log(`  (Restarting, so holding on to this: ${text})`);
     return;
   }
-  if (!text.startsWith("[")) koreanAsked = /[가-힣]/.test(text); // the user wrote in Korean: only then may the reply be Korean (src/en-guard.mjs) // Button messages such as "[답] …" ([answer] …) do not count
+  // the user wrote in Korean: only then may the reply be Korean (src/en-guard.mjs). In English, a Korean name or word inside an
+  // English sentence is not that ("I'm 태그", dictation's writing of a name, turned the voice Korean), nor is anything in the walk
+  if (!text.startsWith("[")) koreanAsked = /[가-힣]/.test(text) && (!isEn() || (!firstRunTalk.leading() && (text.match(/[가-힣]/g)?.length ?? 0) > (text.match(/[A-Za-z]/g)?.length ?? 0))); // Button messages such as "[답] …" ([answer] …) do not count
   held = held.filter((h) => !h.stale);
   // A new utterance arrived before the chosen report was spoken: put it back at the front of the queue so it does not come out tacked onto the new reply
   for (const h of held.filter((h) => h.direct && h.by === REPORT_BY).reverse()) inbox.putBack(h.text);
@@ -1111,7 +1132,7 @@ async function handle(text: string, o: { plain?: boolean; note?: string } = {}) 
   inTurn++;
   try { await handleTurn(text, o); } finally { inTurn--; releaseFloor(); }
 }
-async function handleTurn(text: string, o: { plain?: boolean; note?: string } = {}) {
+async function handleTurn(text: string, o: { plain?: boolean; note?: string; typed?: boolean; alt?: string } = {}) {
   // "이건 아니야" (not this) right after a shortcut is the undo, not new words for the main; other words take the mark away
   if (!o.plain && (await shortcuts.heard(text))) return void releaseFloor();
   if (o.plain) shortcuts.mark(null);
@@ -1181,7 +1202,7 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
     // First run (src/first-run-talk.ts): while the welcome page is on, its two paths take the words (a task, the answer to
     // a task's question, "where were we?"). On a home where the first run is over this is null at once and nothing changes.
     // The work runs on without holding the turn: the user can talk (to the normal Aide) or say stop while it runs.
-    const fr = o.plain ? null : firstRunTalk.heard(text, { ...firstRunDeps(), see: () => brain.snap().then((s) => s?.png ?? null) });
+    const fr = o.plain ? null : firstRunTalk.heard(text, { ...firstRunDeps(), typed: o.typed, alt: o.alt, see: () => brain.snap().then((s) => s?.png ?? null) });
     if (fr) {
       emit({ type: "turn", text });
       emit({ type: "heard", text });
@@ -1215,7 +1236,7 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
     // What the code said in the meantime and the answers it got (noteCode above): attached only to words going to the main (if the code took the words, they pile up until the next turn)
     const ctalk = takeCodeTalk();
     if (ctalk) o = { ...o, note: [ctalk, o.note].filter(Boolean).join("\n") };
-    await brain.turn(text, o.plain || o.note ? o : undefined);
+    await brain.turn(text, o.plain || o.note ? { plain: o.plain, note: o.note } : undefined);
   } catch (err: any) {
     console.log(`  (Error: ${err.message})`);
     emit({ type: "error", text: err.message });
@@ -1290,13 +1311,14 @@ firstRunTalk.watch((l) => { lineSound = null; lineText = forVoice(l); sayAlone(l
   busy: () => userTalking() || inTurn > 0,
   show: (l) => { if (!floor && lastMode === "idle") ui("idle", l); },
   dress: dressFirstRun,
+  hush: quietFirstRun,
 });
 // the presses on the last page and on Program Apply's own page (src/first-job.ts), also after the first run
 firstRunTalk.watchJob(firstRunDeps());
 qfloor.onAsked(() => { firstRunTalk.dropSend(); });
 // the choices of the first run follow the engine: "Which program first?", Allow, Keep or Undo, the ways back
 const showChoices = () => {
-  const next = firstRunButtons.buttons().filter((b) => b.id !== "stop").map((b) => ({ task: `fr:${encodeURIComponent(b.id)}`, label: b.label, role: "" }));
+  const next = firstRunCard.halted() ? [] : firstRunButtons.buttons().filter((b) => b.id !== "stop").map((b) => ({ task: `fr:${encodeURIComponent(b.id)}`, label: b.label, role: "" }));
   if (JSON.stringify(next) === JSON.stringify(firstRunChoices)) return;
   firstRunChoices = next;
   pushOffers();
@@ -1305,7 +1327,7 @@ setInterval(() => { try { showChoices(); } catch (e: any) { console.log(`  (firs
 // the real connector list, once at start (about 15 s, in the background)
 /** What the first run's work is given: the voice, the card, pages in Aide's own Chrome, role cards */
 function firstRunDeps(): firstRunTalk.Deps {
-  return { say: sayAlone, quiet: quietFirstRun, speaking: () => isSpeaking() || held.length > 0, card: (l) => ui("thinking", l), openPreview: openInAideChrome, point: pointInAideChrome, front: frontNow, open: async (url: string) => { spawn("open", [url], { stdio: "ignore" }).on("error", () => {}); },
+  return { say: sayWalk, quiet: quietFirstRun, speaking: () => isSpeaking() || held.length > 0, card: (l) => ui("thinking", l), openPreview: openInAideChrome, point: pointInAideChrome, front: frontNow, open: async (url: string) => { spawn("open", [url], { stdio: "ignore" }).on("error", () => {}); },
     see: () => brain.snap().then((s) => s?.png ?? null), remembered: (l) => emit({ type: "memory", title: l, text: l } as any), job: firstJob };
 }
 /** A page of the last step, in Aide's own Chrome, with Aide's pointer on the words named. false: they were not found. */
@@ -1405,7 +1427,7 @@ async function onHeard(ev: { audio: string; text?: string; error?: string; early
   const deliver = (raw: string) => {
     const t = rewrite(raw, ev.text);
     if (t !== raw) console.log(`  (Before replacements: ${raw})`);
-    return draft ? toDraft(t) : void handle(t);
+    return draft ? toDraft(t) : void handle(t, { alt: ev.text });
   };
   if (said) {
     pendingWhisper.delete(ev.audio);
@@ -1518,12 +1540,18 @@ setInterval(() => {
       pressWatch.down(); // If the release signal never arrives, end listening
       floor = "listening";
       holdUnspoken(); // The user's speech comes first: cut off the speaking, and defer what a role was saying until after the answer
+      // first run, "close me and bring me back": the press is the whole step (its own line is not said again)
+      if (firstRunTalk.cameBack(true)) held = held.filter((h) => !!h.by);
       heard = ""; // So that past speech doesn't linger where the new captions go
       ccPhase = ccVoice ? "listening" : "off";
       ccVoice?.down();
       brain.shotAtPress(); // The current screen: what the user is pointing at is the screen at the moment of pressing
       continuity.press(); // The "Continuing: …" chip
       console.log("(Listening…)");
+    } else if (ev.event === "closed") {
+      firstRunTalk.cardClosed();
+    } else if (ev.event === "opened") {
+      firstRunTalk.cameBack(false);
     } else if (ev.event === "mic_stuck") {
       pressWatch.micStuck(ev.what);
     } else if (ev.event === "mic_back") {
@@ -1546,6 +1574,7 @@ setInterval(() => {
       qfloor.reset(); inbox.restarted(); void login.boot(); // The box appeared (again): ask, once things are quiet, only about finished-work reports that have never been asked about
       restarter.progress?.ready(); // If started by a restart, check off "I'm on" and move on to handing interrupted work back to continue (D59)
     } else if (ev.event === "cancel") {
+      firstRunTalk.noWords();
       firstRunCard.keyHeld(false);
       setMode("idle"); // Canceled because the press was too short · talk mode turned off because typing started · the mic died
       talkDown = false;
