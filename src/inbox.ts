@@ -1,31 +1,31 @@
 // Finished work waits its turn (2026-12-06, the user asked for this). Seen in the log the same day: Aide's answer ended, a role ended 0.3 s
 // later, and its report was spoken right behind the answer with no room for the user's reply.
-// One at a time (2026-12-07; rule: answers got mixed, so reports queue, and the next work is asked about only after one is finished). Seen that day: "응" read every waiting report in
+// One at a time (2026-12-07; rule: answers got mixed, so reports queue, and the next work is asked about only after one is finished). Seen that day: "yes" read every waiting report in
 // one breath, one of them ending in a question; and a role that ended while the user's question was being answered was told
 // as the answer.
 //
 // The main's retelling of a role's end report comes here instead of being spoken (cc/main.ts report()). It is a line:
 //  - nothing going on (nobody talks, nothing is said, Aide waits for no answer, the user waits for no answer): said now;
 //  - otherwise it waits. Once the floor is free, Aide asks once, in one sentence, and the box lists what waits.
-//  - a report is asked about aloud once, ever (D38, 2026-12-07 한 번 물은 것은 다시 묻지 않는다): not again when ignored,
-//    when another report arrives, or after a restart. It stays in the box's list, each with "지금 듣기 · 넘기기", and the
-//    user takes any of them when they want, by the button or by naming it ("디자이너 거 들려줘", the `question` tool's which).
+//  - a report is asked about aloud once, ever (D38, 2026-12-07 what was asked once is not asked again): not again when ignored,
+//    when another report arrives, or after a restart. It stays in the box's list, each with "Hear now · Skip", and the
+//    user takes any of them when they want, by the button or by naming it ("let me hear the designer's", the `question` tool's which).
 //  - a report with something to see (src/show.ts) is always asked about first, once; the yes shows it on screen at once.
-//  - one report is said per "yes". If more wait, Aide asks "다음, …도 들을래요?" and says nothing more until answered.
+//  - one report is said per "yes". If more wait, Aide asks "Next, do you want to hear … too?" and says nothing more until answered.
 //  - the answer to what the user asked (the thinker, a pressed button) goes to the front and is said without asking.
 //  - while that answer has not come, and while a question is out loud (src/floor.ts), no other report is said or asked.
 //  - a report read aloud that ends on a question holds the floor itself when no role box holds that question (D46,
 //    rule: while an answer is awaited, nothing else is asked). Once a report kept from
-//    before a restart ("… 이대로 만들까요?") was taken from the list; its role's question had gone with the restart, so
-//    nothing held the floor, and 19 s later another role ended and the inbox asked "… 끝났어요. 지금 보고 들으실래요?"
+//    before a restart ("… shall I make it this way?") was taken from the list; its role's question had gone with the restart, so
+//    nothing held the floor, and 19 s later another role ended and the inbox asked "… is done. Do you want to hear the report now?"
 //    before the user had answered. The record's "say" line by aide:report at arrival is not speech ("spoken" is).
 //  - a second report of work already heard once (the user asked the role more) is asked about as a new report of that
-//    work, not as "… 일이 끝났어요" again.
+//    work, not as "… the work is done" again.
 //  - the inbox's question is a question like any other (src/floor.ts): a bare yes reads the next report, a bare no
 //    leaves them in the box; other words go to the main, which may read (now), leave (later) or skip it with its
 //    `question` tool. (Once an "already done" reply to the inbox's question went to the main,
 //    which said it would skip but had no way to reach the inbox; the report stayed and was read anyway.)
-//  - skip (the main's tool, or the box's "넘기기"): out of the line unread. Work that code sees is over (the application
+//  - skip (the main's tool, or the box's "Skip"): out of the line unread. Work that code sees is over (the application
 //    was sent, cc/main.ts watchSent → "work_done", only for a Writer that asks nothing) leaves by itself (settled).
 //    Either way the report stays in the record (an "inbox_skip" event in the history; the role's own record keeps it).
 import { L } from "./lang.mjs";
@@ -38,13 +38,13 @@ import { choiceQuestion, reportKind, viewMode, type Show, type Way } from "./sho
 import { chains } from "./settled.js";
 import { enOnly } from "./en-guard.mjs";
 
-export type InboxItem = { text: string; who: string[]; at: number; title?: string; answer?: boolean; /** something to see (src/show.ts): never read out or put on screen before the user says yes */ show?: Show; /** the user already asked to see this one */ consented?: boolean; /** the role's task id: which box's question this report reads out (src/asks.ts) */ task?: string; /** its row in the box */ key?: string; /** already asked about aloud, or seen and left in the list: never asked about again */ asked?: boolean; /** the task this one was asked from (a 되물음 started from that role's box or report): code wrote it when it handed the work over (cc/main.ts) */ follows?: string; /** how many waiting reports of the same work this one replaced (said as one line before it) */ replaces?: number };
+export type InboxItem = { text: string; who: string[]; at: number; title?: string; answer?: boolean; /** something to see (src/show.ts): never read out or put on screen before the user says yes */ show?: Show; /** the user already asked to see this one */ consented?: boolean; /** the role's task id: which box's question this report reads out (src/asks.ts) */ task?: string; /** its row in the box */ key?: string; /** already asked about aloud, or seen and left in the list: never asked about again */ asked?: boolean; /** the task this one was asked from (a follow-up question started from that role's box or report): code wrote it when it handed the work over (cc/main.ts) */ follows?: string; /** how many waiting reports of the same work this one replaced (said as one line before it) */ replaces?: number };
 /** How long a waiting report is kept across Aide's restarts (2026-12-06; rule: after a restart the finished work
- *  "끝난 일 2개" should be asked about at once, not lost or left silent). */
+ *  "2 finished tasks" should be asked about at once, not lost or left silent). */
 export const KEEP_MS = 12 * 3600_000;
 /** waiting: a question or offer said aloud waits for the user's answer, so nothing here is asked meanwhile (the box shows
- *  "답 기다리는 중" small above the list, 2026-12-09) */
-export type InboxView = { count: number; roles: string[]; asked: boolean; later: boolean; waiting?: boolean; items: { id: string; who: string; title: string; /** a checked tour is ready: the row's buttons are "둘러보기 · 말로 설명" */ tour?: boolean }[] } | null;
+ *  "Waiting for an answer" small above the list, 2026-12-09) */
+export type InboxView = { count: number; roles: string[]; asked: boolean; later: boolean; waiting?: boolean; items: { id: string; who: string; title: string; /** a checked tour is ready: the row's buttons are "Take a tour · Explain aloud" */ tour?: boolean }[] } | null;
 /** a report with a checked tour script (src/show.ts reportKind): the only kind that is shown */
 const isReady = (i: { show?: Show }) => reportKind(i.show) === "ready";
 
@@ -75,10 +75,10 @@ export function pickEnded(words: string, list: { text: string }[]): number {
   return best;
 }
 /** The main's answer to the user, parted by paragraph: what is its own answer and what retells a role that ended in the
- *  middle of the turn (from: which of `reports`). The prompt asks for "§보고"; this holds when the main does not write it. */
+ *  middle of the turn (from: which of `reports`). The prompt asks for "§보고" (report); this holds when the main does not write it. */
 export function splitSlip(answer: string, reports: { text: string }[]): { own: string; report: string; from: number[] } {
   const own: string[] = [], rep: string[] = [], from = new Set<number>();
-  // the answer comes first and a retold report after it (prompts.ts MAIN "§보고"): once a paragraph is the report, the rest is
+  // the answer comes first and a retold report after it (prompts.ts MAIN "§보고" (report)): once a paragraph is the report, the rest is
   // too, though the main put it in its own words (once the report's question, retold, was taken for the answer and
   // said in place of it; the user's answer, a hand-off, was never said)
   let inReport = -1;
@@ -114,7 +114,7 @@ export class Inbox {
   private current: InboxItem | null = null;
   /** works whose report was already read aloud: a later report of the same work is asked about as a new one of it */
   private heardTasks = new Set<string>();
-  /** a report was just said: the next question is "다음 …도?" */
+  /** a report was just said: the next question is "Next … too?" */
   private followUp = false;
 
   constructor(private d: {
@@ -151,9 +151,9 @@ export class Inbox {
   }) {
     floor.own("inbox", (a, q) => {
       const heard: string | undefined = q.data?.key;
-      if (q.which) { // the user named one ("디자이너 거 들려줘")
+      if (q.which) { // the user named one ("let me hear the designer's")
         const found = this.find(q.which);
-        if (found.length !== 1) return { no: `${found.length ? "여럿이 맞아" : "그런 보고는 대기에 없어"}. which에 번호를 줘. 대기: ${this.items.map((i, n) => `${n + 1}. ${i.who.join(", ")} '${i.title ?? i.text.slice(0, 40)}'`).join(" / ") || "없음"}` };
+        if (found.length !== 1) return { no: `${found.length ? "Several match" : "No such report is waiting"}. Give a number in which. Waiting: ${this.items.map((i, n) => `${n + 1}. ${i.who.join(", ")} '${i.title ?? i.text.slice(0, 40)}'`).join(" / ") || "none"}` };
         const key = found[0].key!;
         if (a === "skip" || a === "no") { this.remove(key, "main"); return L("그 보고를 읽지 않고 대기에서 뺐어.", "That report was taken off the list, unread."); }
         if (a === "yes" || a === "now" || a === "tell") { this.pickAs(key, this.modeOf(found[0], a)); return L("고른 보고를 읽어.", "Reading the report you picked."); }
@@ -165,8 +165,8 @@ export class Inbox {
     });
     // a report's own question (D46): only the main can act on it, by what the user said
     floor.own("report", (a) => a === "yes" || a === "now"
-      ? "그 물음은 역할 상자에 남은 물음이 아니야 (다시 켜기 전의 것이거나 이미 닫힘). 사용자의 답대로 네가 이어서 해: 그 역할에 SendMessage하거나 새로 맡겨."
-      : "그 물음은 닫았어. 그 일은 이어서 하지 마.");
+      ? "That question is not one left in a role's box (it is from before the restart, or already closed). Carry on yourself according to the user's answer: SendMessage that role or assign the work anew."
+      : "That question is closed. Don't continue that work.");
     if (!d.file) return;
     try {
       const now = d.now?.() ?? Date.now();
@@ -176,7 +176,7 @@ export class Inbox {
         // (a change that waited for a restart is applied by now)
         .map((i: InboxItem) => ({ ...i, key: i.key ?? newKey(), asked: i.asked !== false, answer: false, consented: false, ...(i.show ? { show: { ...i.show, pending: false } } : {}) }));
     } catch {}
-    if (this.items.length) { this.boxDown = true; this.d.log?.(`  (지난번에 못 들은 끝난 일 보고 ${this.items.length}개를 이어받음)`); this.show(); }
+    if (this.items.length) { this.boxDown = true; this.d.log?.(`  (carried over ${this.items.length} finished-work report(s) not heard last time)`); this.show(); }
   }
 
   /** Reports kept from before a restart are not asked about until the box is up (restarted()). Once the
@@ -207,7 +207,7 @@ export class Inbox {
     // only a checked script is something to see (a failed one is told like any report, src/show.ts reportKind)
     const ready = reportKind(o.show) === "ready";
     const consented = !!(ready && o.consented);
-    // would change the screen: the user says yes first. Not with the setting "바로 둘러보기" (show.auto, src/settings.ts)
+    // would change the screen: the user says yes first. Not with the setting "Tour right away" (show.auto, src/settings.ts)
     const unasked = ready && !consented && !o.show!.auto;
     const item: InboxItem = { key: newKey(), asked: false, text: t, who: [...new Set(who.filter(Boolean))], at: Date.now(), ...(o.title ? { title: o.title } : {}), ...((o.answer || consented) && !o.wait && !unasked ? { answer: true } : {}), ...(o.task ? { task: o.task } : {}), ...(o.follows ? { follows: o.follows } : {}), ...(o.show ? { show: o.show } : {}), ...(consented ? { consented: true } : {}) };
     this.supersede(item);
@@ -217,11 +217,11 @@ export class Inbox {
     if (item.answer) {
       if (!this.d.floorBusy() && !floor.open()) { this.deliver(item); return; }
       this.items.splice(this.items.filter((i) => i.answer).length, 0, item);
-      this.d.log?.(`  (물은 것의 답을 대기열 앞에 둠: ${this.items.length}개)`);
+      this.d.log?.(`  (put the answer to something asked at the front of the queue: ${this.items.length} item(s))`);
     } else {
       if (!o.wait && !unasked && !this.items.length && this.quiet()) { this.deliver(item); return; }
       this.items.push(item);
-      this.d.log?.(`  (끝난 일 보고를 대기열에 둠: ${this.items.length}개)`);
+      this.d.log?.(`  (put a finished-work report in the queue: ${this.items.length} item(s))`);
     }
     // something new: asked about again, but not over the inbox's question that is still out loud
     if (floor.current()?.kind !== "inbox") { this.asked = false; this.later = false; }
@@ -229,7 +229,7 @@ export class Inbox {
   }
 
   /** A newer report of the same work (the same task id: the role was called again) or of a work started from its box or
-   *  report (follows) says what the waiting ones said, knowing them. 2026-12-09: the PM's "1단계를 코더에게 맡길까요?" and, after
+   *  report (follows) says what the waiting ones said, knowing them. 2026-12-09: the PM's "Shall I hand step 1 to the Coder?" and, after
    *  the user's question, a second report that overturned it both waited unheard. The earlier ones are not read, and their
    *  question is closed (a yes to it would have run what was overturned); they stay in the record as "replaced". No model. */
   private supersede(item: InboxItem) {
@@ -240,10 +240,10 @@ export class Inbox {
     item.replaces = out.length + (item.replaces ?? 0);
     // its question closes only when the same role said the newer report (it overturned its own proposal). Another role's
     // work started from it is not an answer to it: the question stays in its box (D85; 12-09 a Designer's mock-up closed the
-    // PM's "… 코더에게 맡길까요?" and its other steps went to no one)
+    // PM's "… shall I hand it to the Coder?" and its other steps went to no one)
     const same = (i: InboxItem) => i.who.length > 0 && i.who.every((w) => item.who.includes(w));
     for (const t of new Set(out.filter(same).map((i) => i.task!))) if (t !== item.task) this.d.replaced?.(t);
-    this.d.log?.(`  (더 새 보고로 바뀐 앞 보고 ${out.length}개를 대기에서 뺌)`);
+    this.d.log?.(`  (removed ${out.length} earlier report(s), replaced by a newer one, from the queue)`);
   }
 
   /** A report cut off by the user's talking: back to the front, not started again unasked. */
@@ -272,11 +272,11 @@ export class Inbox {
     const fresh = this.items.filter((i) => !i.asked);
     if (!fresh.length) return;
     const i = fresh[0];
-    // "바로 둘러보기" (show.auto): alone in the line, it is played without a question once the floor is free
+    // "Show right away" (show.auto): alone in the line, it is played without a question once the floor is free
     if (isReady(i) && i.show?.auto && this.items.length === 1 && !this.followUp) { this.items = []; this.show(); this.deliver({ ...i, asked: true }); return; }
     this.asked = true; i.asked = true;
     // the number said is the number in the box (once the box listed 4, two of them asked about before, and
-    // the question said "끝난 일이 2개 있어요" — the not-asked count)
+    // the question said "There are 2 finished tasks" — the not-asked count)
     const q = this.question(i, this.items.length);
     this.show();
     floor.asked({ id: "inbox", kind: "inbox", text: q, by: INBOX_BY, who: i.who[0], data: { key: i.key, ...(i.show?.choice ? { choice: true } : {}) } });
@@ -302,7 +302,7 @@ export class Inbox {
     this.show();
   }
 
-  /** The user closed this work's box ("안 할래"): its report leaves the line unread and unapproved, kept in the record. */
+  /** The user closed this work's box ("I won't"): its report leaves the line unread and unapproved, kept in the record. */
   close(id: string): number {
     const out = this.items.filter((i) => (i.task || `unheard:${i.at}`) === id);
     if (!out.length) return 0;
@@ -344,13 +344,13 @@ export class Inbox {
     return this.items.map((i) => ({ id: i.task || `unheard:${i.at}`, who: i.who[0] ?? "", title: i.title ?? "" }));
   }
 
-  /** What that box's "지금 듣기 · 넘기기" press: the row of its waiting report, and whether its tour is ready. */
+  /** What that box's "Listen now · Skip" press: the row of its waiting report, and whether its tour is ready. */
   hearOf(id: string): { key: string; tour: boolean } | undefined {
     const i = this.items.find((x) => (x.task || `unheard:${x.at}`) === id);
     return i ? { key: i.key!, tour: isReady(i) } : undefined;
   }
 
-  /** The waiting reports these words name: a row number, a task id, or words found in "who title" ("디자이너", "지도"). */
+  /** The waiting reports these words name: a row number, a task id, or words found in "who title" ("designer", "map"). */
   find(which: string): InboxItem[] {
     let w = String(which ?? "").trim().toLowerCase();
     if (/^\d+$/.test(w)) return this.items.slice(Number(w) - 1, Number(w)).filter(() => Number(w) >= 1);
@@ -365,9 +365,9 @@ export class Inbox {
   /** A press in Aide's box: a row's "inbox:now:<key>" / "inbox:skip:<key>" (or, from a box not rebuilt yet, without a key). */
   press(id: string): boolean {
     // presses were not in the log (once a report was read right after an "already done" reply and the log could not
-    // tell whether "지금 듣기" had been pressed)
-    this.d.log?.(`  (대기함 버튼: ${id} · 대기 ${this.items.length}개)`);
-    // show · tell: the two buttons of a row whose tour is ready; now: "지금 듣기" of any other row (and of a box not rebuilt)
+    // tell whether "Listen now" had been pressed)
+    this.d.log?.(`  (inbox button: ${id} · ${this.items.length} waiting)`);
+    // show · tell: the two buttons of a row whose tour is ready; now: "Listen now" of any other row (and of a box not rebuilt)
     const m = /^inbox:(now|show|tell|later|skip)(?::(.+))?$/.exec(id);
     if (!m) return false;
     const [, what, key] = m;
@@ -398,7 +398,7 @@ export class Inbox {
     return viewMode(reportKind(i.show), way) === "show" ? "show" : "tell";
   }
 
-  /** how: for "둘러보기 or 말로 설명" reports */
+  /** how: for "tour or spoken explanation" reports */
   private pickAs(key: string, how: "show" | "tell"): boolean {
     const i = this.items.find((x) => x.key === key);
     if (!i) return false;
@@ -411,7 +411,7 @@ export class Inbox {
     return true;
   }
 
-  /** "넘기기" on one row: out of the line unread, kept in the record. Nothing is asked next. */
+  /** "Skip" on one row: out of the line unread, kept in the record. Nothing is asked next. */
   remove(key: string, why: string): InboxItem | null {
     const i = this.items.find((x) => x.key === key);
     if (!i) return null;
@@ -447,13 +447,13 @@ export class Inbox {
       const { replaced } = chains(this.items, this.d.parentOf);
       for (const [i, by] of replaced) { this.take([i]); this.record(i, "replaced", L("같은 일 갈래의 더 새 보고", "a newer report of the same work")); by.replaces = (by.replaces ?? 0) + 1 + (i.replaces ?? 0); out++; }
     }
-    if (out) this.d.log?.(`  (이미 처리됐거나 같은 갈래의 더 새 보고가 있어 대기에서 뺀 보고 ${out}개)`);
+    if (out) this.d.log?.(`  (removed from the queue: ${out} reports already handled or superseded by a newer report of the same work)`);
     this.show();
     return out;
   }
 
   /** The report asked about is not wanted (the main's `question` tool): out of the line unread, kept in the record. The
-   *  next one not asked about yet is asked as "다음, …" once quiet. */
+   *  next one not asked about yet is asked as "Next, …" once quiet. */
   skip(why: string, key?: string): InboxItem | null {
     const i = this.items.find((x) => x.key === key) ?? this.items[0];
     if (!i) return null;
@@ -470,7 +470,7 @@ export class Inbox {
     if (!out.length) return 0;
     this.take(out);
     for (const i of out) this.record(i, "settled", why);
-    this.d.log?.(`  (끝난 일이라 대기에서 뺀 보고 ${out.length}개: ${why})`);
+    this.d.log?.(`  (removed from the queue because the work is finished: ${out.length} reports: ${why})`);
     this.show();
     return out.length;
   }
@@ -505,22 +505,22 @@ export class Inbox {
 
   /** yes: the user just said they want it */
   private deliver(i: InboxItem, yes = false, how: "show" | "tell" = "show") {
-    // the moment it is read: as things stand now, not as when it came (src/settled.ts). Once "… 다시 켤까요?"
-    // was read after that restart, and the main's "… 다시 켤게요." was read after the restart it promised.
+    // the moment it is read: as things stand now, not as when it came (src/settled.ts). Once "… shall I turn it back on?"
+    // was read after that restart, and the main's "… I'll turn it back on." was read after the restart it promised.
     const heard = this.heardAlready(i);
     const now = heard ? { text: null, why: heard } : this.d.settle?.(i);
     if (now && now.text === null) {
       this.record(i, "settled", now.why ?? "");
-      this.d.log?.(`  (읽기 직전 보니 이미 처리된 보고라 읽지 않음: ${now.why ?? ""})`);
+      this.d.log?.(`  (not read: just before reading, the report turned out to be already handled: ${now.why ?? ""})`);
       const name = i.title ? (this.ko() ? `'${i.title}' 보고는` : `The report '${i.title}'`) : (this.ko() ? "그 보고는" : "That report");
       if (yes) this.d.speak(this.ko() ? `${name} 그사이 이미 처리됐어요${now.why ? ` (${now.why})` : ""}.` : `${name} was already taken care of${now.why ? ` (${now.why})` : ""}.`, this.d.reportBy, i.task);
       this.show();
       return;
     }
-    if (now && now.text !== i.text) { this.d.log?.("  (읽기 직전 지금 상태로 고쳐 읽음)"); i = { ...i, text: now.text! }; }
+    if (now && now.text !== i.text) { this.d.log?.("  (updated to the current state just before reading)"); i = { ...i, text: now.text! }; }
     this.current = i; this.followUp = true;
     this.asked = false;
-    // only a checked script is shown (src/show.ts reportKind), on a yes now or given before, or by the setting 바로 둘러보기
+    // only a checked script is shown (src/show.ts reportKind), on a yes now or given before, or by the setting "Show right away"
     const show = isReady(i) && (yes || i.consented || i.show!.auto);
     if (i.task) this.heardTasks.add(i.task);
     if (show && i.show!.choice && this.d.show) { this.d.show({ ...i, show: { ...i.show!, mode: i.consented ? "show" : how } }); return; }
@@ -529,8 +529,8 @@ export class Inbox {
     // Does it end waiting for the user's answer? Judged like the main's own words (src/ask-end.ts, D60), "?" or not, and
     // recorded ("ask_end" by aide:report). Its role box holds the question when it can (role_end asks: coworker.ts say →
     // cc/main.ts listen); when nothing does, the report holds the floor itself (D46). Either way nothing else is asked or
-    // read before the answer, or 60 s of quiet (floor.MAIN_HOLD_MS). Once a report ending "… 코더에게
-    // 맡길까요?" was followed 55 s later by the next role's report.
+    // read before the answer, or 60 s of quiet (floor.MAIN_HOLD_MS). Once a report ending "… shall I hand it to
+    // the coder?" was followed 55 s later by the next role's report.
     const q = floor.current();
     if (i.task && q?.kind === "role" && q.id === i.task) {
       emit({ type: "ask_end", asks: true, how: "role", ms: 0, text: q.text, by: this.d.reportBy, task: i.task } as any);

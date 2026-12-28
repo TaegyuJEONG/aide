@@ -12,15 +12,15 @@ func claudePath() -> String? {
     return bin.hasPrefix(home + "/.local/share/claude/versions/") && fm.isExecutableFile(atPath: bin) ? bin : nil
 }
 
-// Claude Code 사용량 (5시간 · 주간 · 모델별 한도): 에이드 상자의 "사용량" 단추 (2026-12-10).
-// 출처는 Claude Code의 /usage 하나다. 모델을 부르지 않아 토큰이 들지 않고 몇 초 걸린다. 로그인 정보는 Claude Code가 읽는다.
-// 글을 읽는 계산(parse)은 창과 상관없다: scripts/test-claude-usage.mts
+// Claude Code usage (5-hour · weekly · per-model limits): the "Usage" button in the Aide box (2026-12-10).
+// The only source is Claude Code's /usage. It does not call a model, so it costs no tokens and takes a few seconds. Claude Code reads the login information.
+// The text-reading computation (parse) is independent of the window: scripts/test-claude-usage.mts
 import Foundation
 
 struct UsageRow: Equatable, Identifiable {
-    var model: String?      // nil = 5시간 한도, "all models" = 주간 전체, 그 밖은 모델 이름
+    var model: String?      // nil = 5-hour limit, "all models" = whole week, anything else is a model name
     var percent: Int
-    var resets: String      // "Dec 10 at 3pm" (Claude Code가 쓴 글에서 시간대 괄호를 뺀 것)
+    var resets: String      // "Dec 10 at 3pm" (the text Claude Code wrote, with the time zone parentheses removed)
     var id: String { model ?? "session" }
 }
 
@@ -34,7 +34,7 @@ enum ClaudeUsage {
         }
     }
 
-    /// "Dec 10 at 3pm" → "12/10 15:00". 모르는 꼴은 그대로
+    /// "Dec 10 at 3pm" → "12/10 15:00". Unknown formats are left as they are
     static func koreanTime(_ s: String) -> String {
         let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
         let re = try! NSRegularExpression(pattern: #"^(?:([A-Z][a-z]{2}) (\d{1,2})(?:,? at |, ))?(\d{1,2})(?::(\d{2}))?(am|pm)$"#)
@@ -47,7 +47,7 @@ enum ClaudeUsage {
         return "\(i + 1)/\(day) \(time)"
     }
 
-    /// Claude Code에게 /usage를 물어본다 (뒤에서). 못 읽으면 nil
+    /// Asks Claude Code for /usage (in the background). nil if it cannot be read
     static func fetch(_ done: @escaping ([UsageRow]?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             guard let bin = claudePath() else { return done(nil) }

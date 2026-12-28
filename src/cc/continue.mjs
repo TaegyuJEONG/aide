@@ -1,21 +1,21 @@
-// 같은 역할을 이어 부르는 것은 같은 일일 때만 (2026-12-10, 사용자가 정함). PreToolUse 훅, 메인의 SendMessage에만
-// (stopguard.ts writeStopGuard). 같은 역할에게 이어 시키는 까닭은 그 역할이 맥락을 갖고 있어서다. 같은 프로젝트의 같은
-// 역할(에이드 Coder)이어도 일의 내용이 다르면(결제 고치기와 디자인 고치기) 따로 세션을 갖는 것이 속도·토큰·품질 모두 낫다.
-// 본 사례: 메인이 SendMessage의 상당수를 코드가 시키지 않고 스스로 했고, 그중 몇 번은 다른 일이었다
-// (화살표 다듬던 Coder에게 사용량 보기, 보드 고치던 Coder에게 새 버전 띠 펼치기). 둘째는 그 Coder의 아직 안 들려준
-// 보고를 덮어 둘러보기 버튼까지 사라지게 했다.
+// Calling the same role again to continue is only for the same job (2026-12-10, decided by the user). A PreToolUse hook, on the main's SendMessage only
+// (stopguard.ts writeStopGuard). The reason for having the same role continue is that it holds the context. Even for the same role
+// on the same project (the Aide Coder), if the content of the job differs (fixing payments and fixing the design), a separate session for each is better for speed, tokens and quality.
+// Cases seen: the main made a considerable share of its SendMessage calls on its own, without code telling it to, and a few of them were for a different job
+// (asking the Coder who was polishing an arrow to do the usage view, and the Coder who was fixing the board to do expanding the new version banner). The second one
+// overwrote that Coder's not-yet-told report, so that even the tour button disappeared.
 //
-// 차례 (앞에서 정해지면 끝. 모델 판정은 마지막에만 불러 답을 늦추지 않는다):
-//  1. 이번 차례에 코드가 메인에게 그 역할을 SendMessage로 이어 부르라고 적었으면 통과: 역할 물음의 답, 작업 보드의 답,
-//     둘러보기 점검 실패 전달, 끊긴 일 이어 하기, 로그인 끝 (`SendMessage(to: "<id>")`, `역할 id: <id> … SendMessage(to: 이 id)`).
-//  2. 그 역할의 일이 끊긴 것(다시 켜기, 한도, 죽음)이면 통과: 끊긴 일 이어 하기.
-//  3. 그 역할에 아직 사용자가 듣지 않은 끝 보고가 있으면 막음: 대기함(inbox.json)에 줄 서 있거나, 상자에 둘러보기·선택
-//     물음(asks.json의 show)이 남아 있다. 이어 부르면 그 보고와 둘러보기 버튼이 사라진다.
-//  4. 가벼운 모델(haiku) 한 번: 그 역할의 제목, 처음 지시, 그 뒤 받은 말, 가장 최근 보고와 새 메시지를 견줘 같은 일인지.
-//     다른 일이면 막음. 그날 메인이 스스로 한 15건 실측: 다른 일 둘을 잡고 같은 일 13건을 다 통과, 한 번 3.7~5.9초.
-//     낱말 겹침으로는 가를 수 없었다 (다른 일 0.29·0.33, 같은 일 0.07~0.59). 판정이 안 오거나 늦으면(10초) 통과.
-// 막을 때는 메인에게 이유와 함께 같은 역할을 Agent로 새로 맡기라고 돌려준다. 어떤 오류든 결정 없음(평소대로).
-// 판정은 AIDE_HOME/logs/continue.jsonl에 한 줄씩 남는다. VS_CONTINUE_JUDGE=0이면 4를 건너뛴다(통과).
+// Order (once an earlier step decides, that is the end. The model judgment is called only last, so as not to delay the answer):
+//  1. Pass if in this turn code wrote to the main to call that role again with SendMessage: an answer to a role's question, an answer on the task board,
+//     relaying a failed tour check, resuming cut-off work, sign-in finished (`SendMessage(to: "<id>")`, `역할 id: <id> … SendMessage(to: 이 id)` (role id: <id> … SendMessage(to: this id))).
+//  2. Pass if that role's work was cut off (restart, limit, death): resuming cut-off work.
+//  3. Block if that role has a finished report the user has not heard yet: it is queued in the inbox (inbox.json), or a tour or choice
+//     question (show in asks.json) is still left in the box. Calling it again makes that report and the tour button disappear.
+//  4. One call to a light model (haiku): compare that role's title, first instruction, the words it got after that, its latest report and the new message to see whether it is the same job.
+//     Block if it is a different job. Measured on the 15 calls the main made on its own that day: it caught the two different jobs and passed all 13 same-job ones, 3.7 to 5.9 s per call.
+//     Word overlap could not tell them apart (different jobs 0.29 and 0.33, same jobs 0.07 to 0.59). Pass if the judgment does not come or is late (10 s).
+// When blocking, it returns to the main the reason, along with telling it to hand the work anew to the same role with Agent. On any error, no decision (as usual).
+// Judgments are kept one line each in AIDE_HOME/logs/continue.jsonl. With VS_CONTINUE_JUDGE=0, step 4 is skipped (pass).
 import { startedDirectly } from "./is-main.mjs";
 import { spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync } from "node:fs";
@@ -27,7 +27,7 @@ const home = (env = process.env) => resolve(String(env.AIDE_HOME || join(homedir
 const cut = (s, n) => (s.length > n ? s.slice(0, n) + "…" : s);
 export const JUDGE_MS = 10_000;
 
-/** 파일 끝 n바이트 (메인 세션 파일은 수 MB) */
+/** the last n bytes of a file (the main session file is several MB) */
 function tail(path, n) {
   const fd = openSync(path, "r");
   try { const size = fstatSync(fd).size, len = Math.min(size, n), buf = Buffer.alloc(len); readSync(fd, buf, 0, len, size - len); return buf.toString("utf8"); }
@@ -40,9 +40,9 @@ function head(path, n) {
 }
 const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.filter((x) => x?.type === "text").map((x) => x.text).join("\n") : "");
 
-/** 메인 세션 파일에서 지금 차례에 들어온 글: 끝에서 거슬러 올라가며, 메인이 이 차례에 쓴 도구와 결과를 지나
- *  사용자 쪽 글(사용자 말과 코드가 붙인 안내)을 모으고, 그 앞 차례의 메인 말을 만나면 멈춘다. 역할 끝 알림은 뺀다
- *  (역할이 끝났다는 것만으로 새 일을 이어 줄 까닭이 되지 않는다). */
+/** The text that came into the current turn from the main session file: going back from the end, past the tools the main used in this turn and their results,
+ *  it collects the text from the user's side (the user's words and the notes code attached), and stops when it meets what the main said in the turn before. Role-finished notices are left out
+ *  (a role having finished is not by itself a reason to continue a new job with it). */
 export function turnText(transcript) {
   if (!transcript || !existsSync(transcript)) return "";
   const lines = tail(transcript, 1_500_000).split("\n");
@@ -59,17 +59,17 @@ export function turnText(transcript) {
   return got.join("\n");
 }
 
-/** 코드가 이번 차례에 그 역할을 이어 부르라고 적었는지 (그 id를 적었어도 "이어서 하지 마" 같은 안내는 아니다) */
+/** whether code wrote in this turn to call that role again (a note such as "don't continue it" does not count, even if it wrote that id) */
 export function codeNamed(text, id) {
   if (!text || !id) return false;
   if (text.includes(`SendMessage(to: "${id}")`)) return true;
-  // resumeCut, 로그인 끝: "역할 id: <id> · … SendMessage(to: 이 id)"
+  // resumeCut, sign-in finished: "역할 id: <id> · … SendMessage(to: 이 id)" (role id: <id> · … SendMessage(to: this id))
   let at = text.indexOf(id);
   while (at >= 0) { if (/SendMessage\(to: 이 id\)/.test(text.slice(at, at + 300))) return true; at = text.indexOf(id, at + 1); }
   return false;
 }
 
-/** 일 기록(tasks.jsonl)에서 그 일의 마지막 줄 */
+/** the last line for that job in the job record (tasks.jsonl) */
 export function lastTask(h, id) {
   const f = join(h, "tasks.jsonl");
   if (!existsSync(f)) return null;
@@ -78,7 +78,7 @@ export function lastTask(h, id) {
   return last;
 }
 
-/** 사용자가 아직 듣지 않은 끝 보고: 대기함에 줄 서 있으면 "inbox", 상자에 둘러보기·선택 물음이 남았으면 "tour", 없으면 "" */
+/** A finished report the user has not heard yet: "inbox" if it is queued in the inbox, "tour" if a tour or choice question is left in the box, "" if none */
 export function unseen(h, id) {
   try {
     const inbox = JSON.parse(readFileSync(join(h, "work", "inbox.json"), "utf8"));
@@ -92,7 +92,7 @@ export function unseen(h, id) {
   return "";
 }
 
-/** 그 역할의 기록 파일에서 처음 지시, 그 뒤 받은 말, 가장 최근 보고 */
+/** from that role's record file: the first instruction, the words it got after that, and the latest report */
 export function roleRecord(sessionFile) {
   const out = { first: "", later: [], report: "" };
   if (!sessionFile || !existsSync(sessionFile)) return out;
@@ -109,7 +109,7 @@ export function roleRecord(sessionFile) {
   return out;
 }
 
-/** 역할 지시에 코드가 붙인 덩이(작업 보드, 걸리는 시간, 최근 대화 원문)는 판정에 쓸모없다 */
+/** the chunks code appended to a role's instruction (task board, time taken, recent conversation verbatim) are of no use for the judgment */
 export const strip = (s) => String(s ?? "")
   .replace(/\[지금 작업 보드[^\]]*\][\s\S]*?\n(?=\[(?!지금)|[^\-\[\s])/g, "")
   .replace(/\[걸리는 시간[^\]]*\][\s\S]*?\n(?=[^\-\s])/g, "")
@@ -119,11 +119,11 @@ export const SYSTEM = `You sort work handed to one assistant. You get the work a
 const SCHEMA = { type: "object", properties: { same: { type: "boolean" }, why: { type: "string" } }, required: ["same", "why"] };
 
 export function judgePrompt(goal, rec, message) {
-  return `[맡은 일 제목] ${goal || "?"}\n[처음 지시]\n${cut(strip(rec.first), 1500) || "(없음)"}\n[가장 최근 보고]\n${cut(rec.report, 600) || "(없음)"}\n`
-    + `[그 뒤 받은 말]\n${rec.later.slice(-4).map((p) => "- " + cut(strip(p), 300)).join("\n") || "(없음)"}\n\n[새 메시지]\n${cut(strip(message), 1200)}`;
+  return `[Title of the assigned task] ${goal || "?"}\n[First instruction]\n${cut(strip(rec.first), 1500) || "(none)"}\n[Most recent report]\n${cut(rec.report, 600) || "(none)"}\n`
+    + `[Messages received since]\n${rec.later.slice(-4).map((p) => "- " + cut(strip(p), 300)).join("\n") || "(none)"}\n\n[New message]\n${cut(strip(message), 1200)}`;
 }
 
-/** haiku 한 번. { same, why } 또는 null (안 옴, 늦음, 오류) */
+/** one haiku call. { same, why } or null (did not come, late, error) */
 export function haikuJudge(prompt, ms = JUDGE_MS, env = process.env) {
   return new Promise((res) => {
     let done = false;
@@ -144,9 +144,9 @@ export function haikuJudge(prompt, ms = JUDGE_MS, env = process.env) {
 }
 
 const deny = (why) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } });
-const AGENT_ANEW = "같은 역할이 필요하면 Agent로 새로 맡겨(run_in_background). 새 역할은 앞 일을 모르니 지시에 이번 일에 필요한 맥락을 적어.";
+const AGENT_ANEW = "If you need the same kind of role, assign it anew with Agent (run_in_background). A new role doesn't know about the earlier work, so include the context needed for this task in the instructions.";
 
-/** 훅의 답 (null = 결정 없음, 평소대로). o: { home, env, turn: 이번 차례 글, judge(prompt) → {same, why}|null, log: false } */
+/** the hook's answer (null = no decision, as usual). o: { home, env, turn: this turn's text, judge(prompt) → {same, why}|null, log: false } */
 export async function decideContinue(input, o = {}) {
   if (!input || input.agent_id || input.tool_name !== "SendMessage") return null;
   const ti = input.tool_input ?? {}, id = String(ti.to ?? ti.recipient ?? "");
@@ -157,30 +157,30 @@ export async function decideContinue(input, o = {}) {
     if (o.log === false) return;
     try { mkdirSync(join(h, "logs"), { recursive: true }); appendFileSync(join(h, "logs", "continue.jsonl"), JSON.stringify({ at: new Date().toISOString(), to: id, decision, why, ...extra }) + "\n"); } catch {}
   };
-  // 1. 코드가 시킨 이어 부르기
+  // 1. a continuing call that code told it to make
   if (codeNamed(o.turn ?? turnText(String(input.transcript_path ?? "")), id)) { note("pass", "code"); return null; }
   const t = lastTask(h, id);
-  if (!t) { note("pass", "unknown"); return null; } // 에이드 기록에 없는 역할: 막지 않는다
-  // 2. 끊긴 일 이어 하기
+  if (!t) { note("pass", "unknown"); return null; } // a role not in Aide's records: don't block
+  // 2. resuming cut-off work
   if (t.cut && t.answered !== "dropped") { note("pass", "cut"); return null; }
-  const goal = String(t.goal ?? ""), who = `${t.role ?? "역할"} · ${goal}`;
-  // 3. 아직 안 들려준 보고
+  const goal = String(t.goal ?? ""), who = `${t.role ?? "role"} · ${goal}`;
+  // 3. a report not yet told
   const u = unseen(h, id);
   if (u) {
     note("deny", u, { goal });
-    const what = u === "tour" ? "끝 보고와 둘러보기" : "끝 보고";
-    return deny(`Aide: 이 역할(${who})에는 사용자가 아직 듣지 않은 ${what}가 있어. 이어 부르면 그 ${what}${u === "tour" ? " 버튼" : ""}이 사라져. `
-      + `그 일을 고치라는 말이면 그 보고를 먼저 들려준 뒤에 이어 불러. 다른 일이면 ${AGENT_ANEW}`);
+    const what = u === "tour" ? "final report and tour" : "final report";
+    return deny(`Aide: this role (${who}) has a ${what} that the user hasn't heard yet. If you call it again, that ${what}${u === "tour" ? " button" : ""} will disappear. `
+      + `If the message is asking to fix that work, deliver that report first and then call the role again. If it's a different task, ${AGENT_ANEW}`);
   }
-  // 4. 같은 일인지 가벼운 모델로
+  // 4. whether it is the same job, by a light model
   if (env.VS_CONTINUE_JUDGE === "0") { note("pass", "judge off"); return null; }
   const t0 = Date.now();
   const r = await (o.judge ?? ((p) => haikuJudge(p, JUDGE_MS, env)))(judgePrompt(goal, roleRecord(String(t.session_file ?? "")), message));
   if (!r) { note("pass", "no judge", { ms: Date.now() - t0 }); return null; }
   note(r.same ? "pass" : "deny", "judge", { goal, judge: r.why, ms: Date.now() - t0 });
   if (r.same) return null;
-  return deny(`Aide: 이 역할(${who})이 하던 일과 다른 일이라 이어 부르지 않아 (${cut(String(r.why ?? ""), 200)}). `
-    + `같은 역할을 이어 부르는 것은 그 역할이 하던 일을 다듬거나 고치거나 이어 갈 때뿐이야. ${AGENT_ANEW}`);
+  return deny(`Aide: not calling this role (${who}) again, because this is a different task from the one it was doing (${cut(String(r.why ?? ""), 200)}). `
+    + `Calling the same role again is only for refining, fixing, or continuing the work it was doing. ${AGENT_ANEW}`);
 }
 
 if (startedDirectly(import.meta.url)) {

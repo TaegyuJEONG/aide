@@ -10,7 +10,7 @@ Only these places, and only by names this module listed itself: nothing from the
     settings  ~/.claude/settings.json                        secret values masked
     project   <aide home>/projects/<id>/…, and the files its list names outside it (D54): a project's own files
 
-view("use"): the words of the 쓰임 view (cc/memuse.py). view("peek", memory, moment): what one cell of it holds (cc/mempeek.py).
+view("use"): the words of the Usage view (cc/memuse.py). view("peek", memory, moment): what one cell of it holds (cc/mempeek.py).
 view(kind, a, b): no a → the list; a (and b) → one item of that list. An id that is not on the list raises KeyError.
 Aide's own shelves (me, shared, role, journal) come from /api/aide/memory, which can edit them.
 """
@@ -205,7 +205,7 @@ _INDEX = "\n\n[이 프로젝트의 Claude Code 기억] "
 
 
 def _parts(text: str):
-    """A role file cut where the code that writes it joins it: its own (with its project card and '나'), Aide's common rules
+    """A role file cut where the code that writes it joins it: its own (with its project card and 'Me'), Aide's common rules
     (put after every role's file since 2026-12-07, D47), and the auto memory index. Nothing is rewritten."""
     front, body = "", text
     m = re.match(r"---\n[\s\S]*?\n---\n", text)
@@ -249,7 +249,7 @@ def _doc_rows():
     home, _ = aide.aide_home()
     rows = []
     user = Path.home() / ".claude" / "CLAUDE.md"
-    # the every-repo file is listed even before it exists: the map is where it is made (it was the old 모든 일 tab)
+    # the every-repo file is listed even before it exists: the map is where it is made (it was the old "All work" tab)
     if _inside(user, user.parent) or not user.exists():
         rows.append({"id": "user", "title": "CLAUDE.md", "where": "~/.claude", "_file": user, "missing": not user.exists()})
     repos = [Path(os.path.expanduser(r)) for pid in ap.pack_ids(home) for r in (ap.load_pack(pid, home) or {}).get("repos", [])]
@@ -264,7 +264,7 @@ def _doc_rows():
 def _docs(a, b):
     rows = _doc_rows()
     if not a:
-        # 맨 위: Claude Code 지침에서 온 제안 (받기·버리기, cc/instr.py)
+        # At the very top: suggestions from the Claude Code instructions (accept · discard, cc/instr.py)
         return {"items": [{**{k: v for k, v in x.items() if k != "_file"}, "path": _short(x["_file"])} for x in rows], "proposals": instr.view()}
     row = _pick(rows, a)
     return {"title": f"{row['where']} · {row['title']}", "path": _short(row["_file"]), "missing": bool(row.get("missing")),
@@ -284,14 +284,14 @@ def _settings(a, b):
 
 # ------------------------------------------------------------------------------------------------ a project's own files (D54)
 # The 'project' card mirrors the real folder and file paths, which reads most intuitively: each project
-# shows its real folder, 공통 / 역할별, each with 규칙 (its memory lines: /api/aide/memory) and 자료 (the files listed here).
+# shows its real folder, common / per role, each with rules (its memory lines: /api/aide/memory) and materials (the files listed here).
 # The list is the project's own: its pack's aide-pack.json memory.files, then project.json memory_files. Files kept outside the
 # drawer (site maps in the pack folder, the resume where the user keeps it, Command Center's records) are listed with their
 # real place and marked as outside; nothing is moved. Opening one shows its content, read only, in the side panel even
 # when it lives outside the drawer, with the original text and its path a step further. cc/memcheck.py fails when a file in a drawer is
 # on no list, or a listed file is missing.
 
-# '나': files Aide keeps about the user, apart from the memory lines (the core's list, not a project's)
+# 'Me': files Aide keeps about the user, apart from the memory lines (the core's list, not a project's)
 ME_FILES = [
     {"id": "vocab", "base": "aide_home", "path": "config/replacements.json", "where": "me", "view": "json",
      "name_ko": "받아쓰기 단어장", "name_en": "Dictation fixes", "outside_ko": "에이드 설정", "outside_en": "Aide settings",
@@ -448,7 +448,7 @@ def _merged_table(item: dict, columns: list) -> dict:
                 v = datetime.fromisoformat(v.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M")
             except ValueError:
                 pass
-        elif k == "org":  # as the 잡 지원 card does: the company, else the site when there is a title
+        elif k == "org":  # as the "job application" card does: the company, else the site when there is a title
             v = it.get("org") or (host(it.get("url")) if it.get("title") else "")
         elif k == "title":  # as the card does: the title, else the address, else the key
             v = it.get("title") or re.sub(r"^https?://(?:www\.)?", "", str(it.get("url") or "")).rstrip("/") or it.get("key") or ""

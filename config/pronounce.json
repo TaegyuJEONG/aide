@@ -1,5 +1,5 @@
 {
-  "_설명": "소리 내어 읽을 때만 영어 낱말을 한글 발음으로 바꾼다 (src/pronounce.ts). 화면 글은 그대로. 한글이 섞인 문장에만 적용. 대소문자는 가리지 않고, 낱말 전체만 바꾼다. words에 \"영어\": \"한글\" 한 줄을 더하면 다음 말부터 적용.",
+  "_about": "For the Korean voice only: when reading aloud, English words are swapped for their Korean pronunciation (src/pronounce.ts). Screen text is unchanged. Applies only to sentences that contain Korean. Case-insensitive, whole words only. Add one \"English\": \"Korean\" line to words and it applies from the next sentence.",
   "words": {
     "Claude Code": "클로드 코드",
     "Claude": "클로드",

@@ -1,24 +1,24 @@
 import SwiftUI
 
-// 상자가 화면 아래로 넘칠 때 (2026-12-08, 이유: 상자가 많아지면 스크롤한다).
-// 내 상자와 에이드 상자(물음 · 답 버튼 · 보고 목록)는 제자리에 두고, 그 아래(역할 상자 · 메모 · 고르는 목록)만 스크롤한다.
-// 문턱은 개수가 아니라 화면에 남은 높이다: 다 들어가면 스크롤할 것이 없고 예전과 같은 모양이다.
+// When the boxes overflow the bottom of the screen (2026-12-08, reason: scroll when there are many boxes).
+// My box and the Aide box (question · answer buttons · report list) stay in place, and only what is below them (role boxes · notes · pick list) scrolls.
+// The threshold is not a count but the height left on screen: if everything fits, there is nothing to scroll and it looks the same as before.
 
-/// 상자 둘레의 빈 자리 (그림자 · 윗변 탭 · 오른쪽 위 단추가 나가는 곳). 스크롤은 밖을 잘라서, 이만큼을 스크롤 안에 둔다.
+/// Empty space around a box (where the shadow · top-edge tab · top-right button stick out). Scrolling clips whatever is outside, so this much is kept inside the scroll.
 let boxSide: CGFloat = 14, boxGap: CGFloat = 18
-let foldedGap: CGFloat = 6 // 한 줄로 접힌 역할 카드끼리의 틈
+let foldedGap: CGFloat = 6 // Gap between role cards collapsed to one line
 
-/// 스크롤하는 꼬리 칸의 표시
+/// Marker for the scrolling tail slot
 private struct ScrollTailKey: LayoutValueKey { static let defaultValue = false }
 extension View {
     func scrollTail() -> some View { layoutValue(key: ScrollTailKey.self, value: true) }
 }
 
-/// 위에서부터 오른쪽에 맞춰 쌓고, 꼬리 칸(스크롤)에는 남은 높이만 준다.
-/// 꼬리 칸의 글(BoxScroll)은 위아래 boxGap · 좌우 boxSide의 빈 자리를 스스로 갖는다: 윗 틈은 위 상자와의 간격이고,
-/// 아랫자리와 옆자리는 바깥 여백 위에 겹쳐 놓는다 (그래서 창 크기는 스크롤이 없을 때와 같다).
+/// Stacks from the top, aligned to the right, and gives the tail slot (scroll) only the remaining height.
+/// The content of the tail slot (BoxScroll) has its own empty space of boxGap above and below · boxSide left and right: the top gap is the spacing from the box above,
+/// and the bottom and side space is laid over the outer margin (so the window size is the same as without scrolling).
 struct PinnedStack: Layout {
-    /// 이 묶음과 그 아래 여백(boxGap)에 쓸 수 있는 높이
+    /// The height available for this group and the margin below it (boxGap)
     var room: CGFloat
 
     private func measure(_ subviews: Subviews) -> (sizes: [CGSize], total: CGSize) {
@@ -58,16 +58,16 @@ struct PinnedStack: Layout {
     }
 }
 
-/// 한 상자의 지금: 스크롤을 옮길지 정하는 데 보는 것만
+/// A box's current state: only what is looked at to decide whether to move the scroll
 struct BoxMark {
     let id: String
-    let asking: Bool     // 답을 기다린다 (답 버튼이 있다)
-    let listening: Bool  // 지금 그 물음을 말로 듣는다
-    let hidden: Bool     // 접어 둔 지난 질문 (화면에 없다)
+    let asking: Bool     // Waiting for an answer (has answer buttons)
+    let listening: Bool  // Now listening to that question by voice
+    let hidden: Bool     // A past question that was folded away (not on screen)
 }
 
-/// 새로 생긴 카드는 펼친 채 시작한다 (2026-12-09, 사용자). 본 적 있는 카드는 사용자가 접거나 편 그대로다.
-/// seen이 없으면(적어 둔 것이 없는 첫 실행) 지금 카드는 새것으로 치지 않는다. 번호는 최근 300개만 남긴다.
+/// A newly created card starts expanded (2026-12-09, user). A card seen before stays as the user collapsed or expanded it.
+/// If there is no seen (first run with nothing recorded), current cards are not counted as new. Only the latest 300 ids are kept.
 func newCards(_ ids: [String], seen: [String]?) -> (fresh: [String], seen: [String]) {
     guard let seen else { return ([], ids) }
     let known = Set(seen)
@@ -75,7 +75,7 @@ func newCards(_ ids: [String], seen: [String]?) -> (fresh: [String], seen: [Stri
     return (fresh, Array((seen + fresh).suffix(300)))
 }
 
-/// 새 말이나 도구 줄에는 옮기지 않는다 (읽던 자리를 지킨다). 옮기는 것은: 지금 말로 듣는 물음 → 새로 묻는 상자 → 새 상자.
+/// Does not move on new speech or tool lines (keeps the reading position). What moves it: the question now being listened to by voice → a box newly asking → a new box.
 func scrollTarget(old: [BoxMark], new: [BoxMark]) -> String? {
     let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     let seen = new.filter { !$0.hidden }
@@ -84,20 +84,20 @@ func scrollTarget(old: [BoxMark], new: [BoxMark]) -> String? {
         ?? seen.last { before[$0.id] == nil }?.id
 }
 
-/// 보이는 칸(shown)에 [top, bottom]이 들어오게 하는 가장 가까운 스크롤 자리. 칸보다 큰 상자는 윗부분을 보인다.
+/// The nearest scroll position that brings [top, bottom] into the visible area (shown). A box larger than the area shows its upper part.
 func scrollShowing(_ y: CGFloat, top: CGFloat, bottom: CGFloat, shown: CGFloat) -> CGFloat {
     min(max(y, bottom - shown), top)
 }
 func scrollClamped(_ y: CGFloat, content: CGFloat, shown: CGFloat) -> CGFloat { min(max(0, y), max(0, content - shown)) }
 
-/// 스크롤의 지금: 얼마나 넘겼는지, 글 전체와 보이는 칸의 높이, 상자마다의 자리
+/// The scroll's current state: how far it has scrolled, the heights of the whole content and the visible area, and each box's position
 final class ScrollSpot: ObservableObject {
     @Published var y: CGFloat = 0
     @Published var content: CGFloat = 0
     @Published var shown: CGFloat = 0
     var boxes: [String: CGRect] = [:]
 
-    var over: Bool { shown > 0 && content - boxGap - shown > 1 } // 맨 아래의 빈 자리만 남은 것은 넘친 것이 아니다
+    var over: Bool { shown > 0 && content - boxGap - shown > 1 } // If only the empty space at the very bottom is left over, it does not count as overflow
     func scroll(by d: CGFloat) { set(y + d) }
     func set(_ v: CGFloat) { let n = scrollClamped(v, content: content, shown: shown); if n != y { y = n } }
     func show(_ id: String) {
@@ -111,13 +111,13 @@ private struct BoxFramesKey: PreferenceKey {
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { _, b in b } }
 }
 extension View {
-    /// 스크롤해 갈 수 있는 상자
+    /// A box that can be scrolled
     func scrollBox(_ id: String) -> some View {
         background(GeometryReader { g in Color.clear.preference(key: BoxFramesKey.self, value: [id: g.frame(in: .named("boxes"))]) })
     }
 }
 
-/// 글 전체를 제 높이로 놓고, 받은 높이만큼만 차지한다
+/// Lays out the whole text at its own height, and takes up only as much height as it is given
 private struct Viewport: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let s = subviews[0].sizeThatFits(.unspecified)
@@ -128,9 +128,9 @@ private struct Viewport: Layout {
     }
 }
 
-/// 상자들의 스크롤. 맥의 ScrollView를 쓰지 않는다: 그 안의 버튼은 뒤에 떠 있는 창에서 첫 클릭을 못 받을 수 있다
-/// (hitTest가 acceptsFirstMouse = false인 SwiftUI 속 뷰를 준다, 2026-12-08에 시험 창에서 봤다). 상자를 같은 판에 둔 채 위로 밀고 잘라 낸다.
-/// 휠과 트랙패드는 Overlay가 받아 spot에 넣는다 (포커스는 가져가지 않는다). 넘어간 쪽 가장자리는 흐려지고 오른쪽에 막대가 보인다.
+/// Scrolling for the boxes. The Mac's ScrollView is not used: buttons inside it may not get the first click in a window floating behind
+/// (hitTest returns a view inside SwiftUI with acceptsFirstMouse = false, seen in a test window on 2026-12-08). The box stays on the same panel, is pushed upward and clipped.
+/// Wheel and trackpad input is received by Overlay and put into spot (it does not take focus). The edge that content has passed beyond fades out, and a bar shows on the right.
 struct BoxScroll<C: View>: View {
     @ObservedObject var spot: ScrollSpot
     @ViewBuilder let content: () -> C

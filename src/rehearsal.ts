@@ -1,7 +1,7 @@
-// 리허설 되돌리기 장부: 리허설 중 에이드가 실제 세상에 남긴 것을 적어 두었다가, 리셋할 때 거꾸로 되돌린다.
-//   켜기: 서랍(AIDE_HOME)에 rehearsal.json {"enabled": true}가 있을 때만 (데모 서랍 ~/.aide-demo). 진짜 서랍에선 꺼져 있다.
-//   적는 것: file(처음 바뀌기 전 내용, 없었으면 null) · task(만든 할 일 id) · mail(보낸 답장을 찾을 스레드 주소와 글 첫머리)
-//   장부: <AIDE_HOME>/rehearsal/ledger.json
+// Rehearsal undo ledger: writes down what Aide left in the real world during a rehearsal, and undoes it in reverse order on reset.
+//   Turning it on: only when the drawer (AIDE_HOME) has rehearsal.json {"enabled": true} (demo drawer ~/.aide-demo). It is off in the real drawer.
+//   What is recorded: file (content before the first change, null if it did not exist) · task (id of the task created) · mail (thread address and opening of the text, to find the reply that was sent)
+//   Ledger: <AIDE_HOME>/rehearsal/ledger.json
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { AIDE_HOME } from "./aide-memory.js";
@@ -21,7 +21,7 @@ export function rehearsalOn(): boolean {
   }
 }
 
-/** 리허설 답장을 휴지통에서 영구 삭제해도 되는지 (사용자가 허락함: rehearsal.json "purgeMail": true) */
+/** Whether a rehearsal reply may be permanently deleted from the trash (allowed by the user: rehearsal.json "purgeMail": true) */
 export function purgeMailOn(): boolean {
   try {
     return !!JSON.parse(readFileSync(join(AIDE_HOME(), "rehearsal.json"), "utf8")).purgeMail;
@@ -42,7 +42,7 @@ function write(entries: Entry[]) {
   writeFileSync(ledgerFile(), JSON.stringify(entries, null, 1));
 }
 
-/** 이 파일을 바꾸기 직전에 부른다. 같은 파일은 처음 한 번만 적는다 (리허설 전 상태로 돌아가야 하니까). */
+/** Called right before changing this file. The same file is written down only the first time (because it must return to its pre-rehearsal state). */
 export function noteFile(path: string) {
   if (!rehearsalOn()) return;
   const entries = read();
@@ -60,12 +60,12 @@ export function noteMail(thread: string, marker: string) {
   if (!entries.some((e) => e.type === "mail" && e.thread === thread && e.marker === marker)) write([...entries, { type: "mail", thread, marker }]);
 }
 
-/** 보낸 답장을 스레드에서 알아볼 글 조각: 가장 긴 한 줄의 앞부분 (줄바꿈은 화면마다 달라서 빼고) */
+/** Text fragment for recognizing the sent reply in the thread: the start of the longest single line (leaving out line breaks, since they differ from screen to screen) */
 export const markerOf = (text: string) => text.split("\n").map((l) => l.trim()).sort((a, b) => b.length - a.length)[0]?.slice(0, 40) ?? "";
 
 export type Undo = { deleteTask(id: string): Promise<void>; trashSentReplies(thread: string, marker: string): Promise<number> };
 
-/** 장부를 거꾸로 되돌리고 비운다. 실패한 항목은 장부에 남겨 다음 리셋 때 다시 해 본다. */
+/** Undoes the ledger in reverse order and empties it. Failed entries stay in the ledger and are tried again on the next reset. */
 export async function rollback(undo: Undo, log: (s: string) => void): Promise<string[]> {
   const done: string[] = [];
   const left: Entry[] = [];
@@ -74,16 +74,16 @@ export async function rollback(undo: Undo, log: (s: string) => void): Promise<st
       if (e.type === "file") {
         if (e.before === null) rmSync(e.path, { force: true });
         else writeFileSync(e.path, e.before);
-        done.push(`파일 되돌림: ${e.path}`);
+        done.push(`File restored: ${e.path}`);
       } else if (e.type === "task") {
         await undo.deleteTask(e.id);
-        done.push(`할 일 지움: ${e.id}`);
+        done.push(`Task deleted: ${e.id}`);
       } else if (e.type === "mail") {
         const n = await undo.trashSentReplies(e.thread, e.marker);
-        done.push(`보낸 답장 ${n}통 휴지통으로`);
+        done.push(`Sent replies moved to Trash: ${n}`);
       }
     } catch (err: any) {
-      log(`  (되돌리기 실패, 다음 리셋 때 다시: ${e.type} ${err.message})`);
+      log(`  (undo failed, will retry at the next reset: ${e.type} ${err.message})`);
       left.push(e);
     }
   }

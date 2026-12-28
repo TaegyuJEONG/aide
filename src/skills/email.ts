@@ -1,13 +1,13 @@
-// 메일 답장 스킬: 오늘 할 일 중 "파트너 메일 답장".
-//   열기 → (사용자가 직접 읽음) → "그렇게 해 준다고 해" → 답장을 화면에서 써 보이고 "보낼까요?" → "보내" → 보내고 커맨드 센터로 돌아옴
-//   에이드는 묻지 않은 요약이나 제안을 하지 않는다. 메일은 사용자가 읽는다.
-//   스레드 주소·답장 글 = 서랍의 mail.json (지금은 데모 서랍. 나중엔 Claude 역할 세션이 답장을 쓴다)
+// Email reply skill: "reply to the partner email" from today's to-dos.
+//   open → (the user reads it themselves) → "tell them we'll do that" → writes the reply visibly on screen and asks "Send it?" → "send" → sends and returns to the Command Center
+//   Aide does not offer summaries or suggestions it wasn't asked for. The user reads the email.
+//   Thread address and reply text = mail.json in the drawer (currently the demo drawer. Later a Claude role session will write the reply)
 import type { SkillCode } from "./engine.js";
 import { briefData } from "./basics.js";
 
-// 메일을 연 뒤: 어떻게 답할지 말하면 답장을 쓴다
+// After opening the email: once told how to answer, it writes the reply
 const DRAFT = /\b(tell|reply|respond|answer|write|say)\b|\bwe\s+can\b|\blet'?s\s+do\s+it\b|\bsounds\s+good\b|\bsure\b|\bagree\b/i;
-// 답장을 보여 준 뒤: 보내기 / 멈추기
+// After showing the reply: send / stop
 const SEND = /\b(send|sent|looks?\s+good|go\s+ahead|ship\s+it|perfect|great|yes|yeah|yep)\b/i;
 const HOLD = /\b(wait|hold|don'?t|not\s+yet|change|edit)\b/i;
 
@@ -39,13 +39,13 @@ export const emailReply: SkillCode = {
       await ctx.act("gmail", "Gmail · sending", () => ctx.effects.mailSend(m.thread!, m.reply ?? ""), `Gmail · sent${m.from ? ` to ${m.from}` : ""}`, "send");
       ctx.state.done = [...(ctx.state.done ?? []), m.id ?? "email"];
       ctx.ui({ role: null, receipt: null });
-      ctx.show("brief", briefData(ctx)); // 끝낸 일이 체크된 목록으로 돌아온다
+      ctx.show("brief", briefData(ctx)); // Returns to the list with the finished task checked
       ctx.say(m.say?.sent ?? "Sent.");
       await ctx.act("cc", "Command Center · Today", () => ctx.effects.focusCommandCenter(), undefined, "cc");
       return;
     }
 
-    // open: 스레드만 연다. 읽는 건 사용자.
+    // open: only opens the thread. The reading is the user's.
     ctx.ui({ pack: m.pack ?? null, role: (m as any).role ?? null, list: null, receipt: null });
     ctx.say(m.say?.open ?? "Here's the email.");
     await ctx.act("gmail", `Gmail · ${m.from ?? "email"}`, () => ctx.effects.mailOpen(m.thread!), undefined, "mail-open");

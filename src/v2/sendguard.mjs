@@ -7,7 +7,7 @@
 //   - armed: a hand's command reached this tab in the last few seconds (cdpmux arms before forwarding it), or the code now
 //     running was scheduled while armed (setTimeout / setInterval / requestAnimationFrame / queueMicrotask / then), or
 //   - the tab is hidden (a background tab: the user cannot be pressing in it) and the user has not pressed in it for a minute.
-//   The user's own press on the tab in front, with no hand command running, is never touched. "열어서 보기" disarms at once.
+//   The user's own press on the tab in front, with no hand command running, is never touched. "열어서 보기" (open and view) disarms at once.
 // What it stops while on: a click / Enter / Space / pointer press on a control that sends (SEND words, the same as the hand's
 // bin/ab) once the page holds the applicant's data (the old rule: "Apply" that only opens the form stays allowed), any payment
 // control, any forward control on a review / last step (anything but Back / Edit and form widgets), a form submit by Enter in
@@ -97,7 +97,7 @@ export function guardSource(marks, o = {}) {
   // only a key is ever stopped from the user (a hand's key looks the same): the toast says how to send
   const toast = () => { if (document.visibilityState !== 'visible' || now() - toastAt < 3000 || !document.body) return; toastAt = now();
     try { const h = document.createElement('div'); const s = h.attachShadow({ mode: 'closed' });
-      s.innerHTML = '<div style="position:fixed;z-index:2147483647;left:50%;top:16px;transform:translateX(-50%);background:#111827;color:#fff;font:14px -apple-system,sans-serif;padding:10px 14px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25)">에이드 손이 이 탭에서 일하는 중이라 키보드 보내기를 막았어요. 보내기 버튼을 마우스로 눌러 주세요.</div>';
+      s.innerHTML = '<div style="position:fixed;z-index:2147483647;left:50%;top:16px;transform:translateX(-50%);background:#111827;color:#fff;font:14px -apple-system,sans-serif;padding:10px 14px;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25)">An Aide hand is working in this tab, so sending by keyboard was blocked. Please click the send button with your mouse.</div>';
       document.body.appendChild(h); nSetTimeout.call(window, () => h.remove(), 3500); } catch (e) {} };
   const note = (why, what, ev) => {
     const n = { why, what: String(what || '').slice(0, 80), url: location.href.slice(0, 200), at: now(), trusted: !!(ev && ev.isTrusted), armed: armedNow(), hidden: document.visibilityState === 'hidden', type: ev ? ev.type : '' };

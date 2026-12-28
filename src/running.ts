@@ -1,5 +1,5 @@
-// 켤 때의 커밋을 ~/.aide/work/running.json에 적는다: 커맨드 센터가 지금 HEAD와 견줘 "새 버전이 있어요 · 다시 켜기"를
-// 띄운다 (command-center cc/running.py, docs/plans/drift-check.md 1판).
+// Writes the commit at startup to ~/.aide/work/running.json: the command center compares it with the current HEAD and
+// shows "There's a new version · Restart" (command-center cc/running.py, docs/plans/drift-check.md version 1).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,5 +17,5 @@ export function recordRunning(name = "aide", repo = REPO, file = process.env.AID
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(`${file}.${process.pid}`, JSON.stringify(data, null, 2));
     renameSync(`${file}.${process.pid}`, file);
-  } catch {} // 적지 못하면 띠가 안 뜰 뿐
+  } catch {} // if it cannot be written, the only effect is that the banner does not appear
 }

@@ -41,30 +41,30 @@ function agent(name: string, description: string, tools: string[] | null, body: 
 export const MAIN_ONLY = ["TaskStop", "mcp__aide__new_work", "mcp__aide__question", "mcp__aide__restart", "mcp__aide__permit",
   "mcp__aide__ats_map", "mcp__aide__essay_basis", "mcp__aide__salary", "mcp__aide__read_posting"];
 export const isMainLike = (p: any, role: string): boolean => Array.isArray(p?.role_main) && p.role_main.includes(role);
-/** What the main gets when its session opens (cc/main.ts hear: [나], [팩 목록], [일지]) and its Claude Code auto memory index,
- *  with how the main reads the past (prompts.ts MAIN '지난 일'). Written when the session opens; later lines come by recall. */
+/** What the main gets when its session opens (cc/main.ts hear: [나] (me), [팩 목록] (pack list), [일지] (journal)) and its Claude Code auto memory index,
+ *  with how the main reads the past (prompts.ts MAIN '지난 일' (past events)). Written when the session opens; later lines come by recall. */
 export function mainMemoryBlock(mainMemoryDir = ""): string {
   let auto = "";
-  try { const t = mainMemoryDir ? readFileSync(join(mainMemoryDir, "MEMORY.md"), "utf8").trim() : ""; if (t) auto = `[메인의 Claude Code 기억] ${MEMORY_RULE}\n(${mainMemoryDir})\n${t.slice(0, 6000)}`; } catch {}
-  return [`[메인과 같은 기억] 너는 메인 에이드가 세션을 열 때 받는 기억을 똑같이 받아: 사용자에 대한 기억 전부, 프로젝트 목록, 최근 일지. 판단할 때 이 기억을 먼저 봐.
-- 일지에는 머리줄에 적힌 기간의 줄이 다 있어. 그보다 오래된 일이나 이 세션이 열린 뒤의 줄은 recall로 찾고, 잘린 줄은 read_entry로 읽어.
-- 일지 한 줄은 요약이야. 그때의 판단과 주고받은 말은 그 줄의 대화에 있어: read_entry가 준 경로를 read_session으로 읽어 (query에 낱말을 주면 그 대목만).
-- 지시 끝에 [최근 대화 원문]과 메인 세션 경로가 붙어 있으면 그게 메인이 사용자와 나눈 말 그대로야. 더 앞이 필요하면 그 경로를 read_session으로 읽어.
-- 사용자가 연결해 둔 서비스(메일, 캘린더, 드라이브, 문서, 노션, 깃허브 같은 것)의 도구도 메인처럼 ToolSearch로 찾아 써. 역할인 너는 읽기와 초안만 돼: 보내기·올리기·지우기·바꾸기는 코드가 막으니, 필요하면 무엇을 할지 끝 보고에 한 문장으로 적어 (메인이 사용자에게 물어).`,
+  try { const t = mainMemoryDir ? readFileSync(join(mainMemoryDir, "MEMORY.md"), "utf8").trim() : ""; if (t) auto = `[Main's Claude Code memory] ${MEMORY_RULE}\n(${mainMemoryDir})\n${t.slice(0, 6000)}`; } catch {}
+  return [`[Same memory as the main] You get exactly the same memory that the main Aide receives when its session opens: all of the memory about the user, the project list, and the recent journal. Look at this memory first when you make a judgment.
+- The journal has every line from the period written in its header line. For anything older than that, or lines added after this session opened, search with recall, and read truncated lines with read_entry.
+- A journal line is a summary. The judgment made at the time and the words exchanged are in that line's conversation: read the path that read_entry gives with read_session (give words in query to get only that passage).
+- If [Recent conversation, verbatim] and the main session path are attached to the end of the instructions, that is exactly what the main and the user said to each other. If you need to go further back, read that path with read_session.
+- For the tools of services the user has connected (such as mail, calendar, drive, documents, Notion, GitHub), find them with ToolSearch and use them, just as the main does. As a role, you may only read and draft: code blocks sending, posting, deleting and changing, so if one of these is needed, write in one sentence in your final report what should be done (the main will ask the user).`,
     ctx.meCard(), ctx.packCatalog(), ctx.journalDays(Number((settings() as any).journalDays) || 7), auto].filter(Boolean).join("\n\n");
 }
 
-/** A repo's Claude Code auto memory (decision: 프로젝트 기억은 원래 도구의 것과 우리 것을 함께 쓴다).
+/** A repo's Claude Code auto memory (decision: project memory uses both the original tool's and ours together).
  *  Claude Code loads it only for the folder a session opens in (tested 2026-12-03: --add-dir does not), and Aide's roles all
  *  live in one main session, so each role is given its project's memory index here and may open the files it points to. */
 export function ccMemory(repo: string): { dir: string; index: string } | null {
   const dir = join(homedir(), ".claude", "projects", repo.replace(/[^A-Za-z0-9]/g, "-"), "memory");
   try { const index = readFileSync(join(dir, "MEMORY.md"), "utf8").trim(); return index ? { dir, index: index.slice(0, 6000) } : null; } catch { return null; }
 }
-const MEMORY_RULE = "사용자가 이 저장소에서 Claude Code와 일하며 쌓은 기억이야 (한 줄에 파일 하나). 일에 닿는 줄이 있으면 그 파일을 열어 읽고, 이 폴더에는 쓰지 마.";
+const MEMORY_RULE = "This is the memory the user has built up while working with Claude Code in this repository (one file per line). If a line bears on the job, open that file and read it, and do not write to this folder.";
 export function ccMemoryBlock(repos: string[]): string {
   const parts = repos.map((r) => ({ r, m: ccMemory(r) })).filter((x) => x.m);
-  return parts.length ? `[이 프로젝트의 Claude Code 기억] ${MEMORY_RULE}\n` + parts.map(({ r, m }) => `${r} (${m!.dir})\n${m!.index}`).join("\n\n") : "";
+  return parts.length ? `[Claude Code memory for this project] ${MEMORY_RULE}\n` + parts.map(({ r, m }) => `${r} (${m!.dir})\n${m!.index}`).join("\n\n") : "";
 }
 
 /** One worker of the user's own project as an agent file: the card and the tools it has in its own process. */
@@ -93,7 +93,7 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
   if (folders) PF.install(); // a pack folder with no drawer yet gets one (never touches a drawer that exists)
   P.numberAll(); // every memory line has its number before it goes on a role card (D39)
   const have = [...MAIN_TOOLS, ...ROLE_TOOLS].map((t) => t.name), drawers: Record<string, string> = {};
-  // after every role's own file (D47): '나' small, then Aide's common rules from one place (prompts.ts ROLE_RULES)
+  // after every role's own file (D47): '나' (me) small, then Aide's common rules from one place (prompts.ts ROLE_RULES)
   const me = ctx.roleMeCard();
   let mainBlock: string | null = null; // made once, only when a role works as the main (role_main)
   const asMain = () => (mainBlock ??= mainMemoryBlock(mainMemoryDir));
@@ -110,7 +110,7 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
     // the pack's folders on this Mac: its setup answers (packfolder.ts answers), and the drawer's repos as before
     const repos = [...new Set([...(m ? PF.repos(m) : []), ...((p.repos ?? []) as string[])])].filter((d) => { try { return !isOff(d) && statSync(d).isDirectory(); } catch { return false; } });
     const ccm = ccMemoryBlock(repos);
-    // the repos' Claude Code instructions (CLAUDE.md, AGENTS.md) as they are, for a role that edits code (15장): Aide's common
+    // the repos' Claude Code instructions (CLAUDE.md, AGENTS.md) as they are, for a role that edits code (section 15): Aide's common
     // rules win. Such a role's card leaves out the lines Aide carried over from those same files (the original only).
     const raw = instr.rawBlock(repos), rawFiles = new Set(raw.files);
     const forCode = (tools: string[]) => raw.text && tools.includes("Edit");
@@ -123,13 +123,13 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
       const mr = m?.roles?.find((x) => x.name === r || x.id === slug(r));
       if (m) { // from the pack folder: its agent file and the tools it declared, kept by the core's rules (safety.ts)
         const rid = mr?.id ?? slug(r), rc = ctx.roleCard(p.name, r) || mr?.does_ko || "", own = mr && PF.agentBody(m, mr.agent);
-        const where = `[이 팩의 서랍] ${PF.drawer(m)} (Aide 기억 안에서 이 역할이 쓸 수 있는 곳은 여기뿐)`;
-        // every role climbs the ladder (03장 '사다리', 2026-12-09): browse is on each card whatever the pack listed
+        const where = `[This pack's drawer] ${PF.drawer(m)} (the only place inside Aide's memory that this role can use)`;
+        // every role climbs the ladder (section 03 '사다리' (ladder), 2026-12-09): browse is on each card whatever the pack listed
         const t = [...new Set([...(mr?.tools ? roleTools(mr.tools, (m.tools ?? []).map((x) => x.id), have).tools
           : [...FREE, "mcp__aide__read_session", "mcp__aide__look", "mcp__aide__mac_script"]), ...ALWAYS.map((x) => `mcp__aide__${x}`)])];
         const body = tail(own ? `${own}\n\n${card(r, t)}\n${where}` : WORKER(card(r, t), `${r}: ${rc}`, repos), repos) + extra(t);
         const ml = isMainLike(p, r);
-        writeFileSync(join(dir, "agents", `${rid}.md`), agent(rid, `${p.name} 팩의 ${r}. ${rc}`, ml ? null : t, ml ? `${body}\n\n${asMain()}` : body, process.env.VS_ROLE_MODEL ?? mr?.model ?? ROLE_MODEL, ml ? MAIN_ONLY : []));
+        writeFileSync(join(dir, "agents", `${rid}.md`), agent(rid, `${r} of the ${p.name} pack. ${rc}`, ml ? null : t, ml ? `${body}\n\n${asMain()}` : body, process.env.VS_ROLE_MODEL ?? mr?.model ?? ROLE_MODEL, ml ? MAIN_ONLY : []));
         roles[`${id}:${rid}`] = { pack: p.name, role: r };
         continue;
       }
@@ -138,8 +138,8 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
       // QA (D89): runs and looks, changes nothing. No Edit/Write, and no read_session: it does not read the builder's talk.
       if (/^qa$/i.test(r)) {
         const qt = ["Bash", "Read", "Glob", "Grep", "WebSearch", "WebFetch", "mcp__aide__look", "mcp__aide__browse", "mcp__aide__mac_script"];
-        const qb = tail(`${QA}\n\n${card(r, qt)}\n[역할 카드] ${r}: ${rc}${repos.length ? `\n[이 프로젝트의 저장소] ${repos.join(", ")}` : ""}`, []) + extra(qt);
-        writeFileSync(join(dir, "agents", `${rid}.md`), agent(rid, `${p.name} 팩의 ${r}. ${rc || "만든 대화를 모르는 쪽에서 통과 기준을 직접 돌려 보고 통과·실패만 판정"}`, qt, qb, ROLE_MODEL));
+        const qb = tail(`${QA}\n\n${card(r, qt)}\n[Role card] ${r}: ${rc}${repos.length ? `\n[This project's repositories] ${repos.join(", ")}` : ""}`, []) + extra(qt);
+        writeFileSync(join(dir, "agents", `${rid}.md`), agent(rid, `${r} of the ${p.name} pack. ${rc || "Without knowing the conversation that built it, runs the pass criteria itself and judges only pass or fail"}`, qt, qb, ROLE_MODEL));
         roles[`${id}:${rid}`] = { pack: p.name, role: r };
         continue;
       }
@@ -155,7 +155,7 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
         : jobsearch && /writer/i.test(r) ? `${WRITER(ab)}\n\n${card(r, tools)}`
         : WORKER(card(r, tools), `${r}: ${rc}`, repos), repos) + extra(tools);
       const ml = isMainLike(p, r);
-      writeFileSync(join(dir, "agents", `${rid}.md`), agent(rid, `${p.name} 팩의 ${r}. ${rc}`, ml ? null : tools, ml ? `${body}\n\n${asMain()}` : body, ROLE_MODEL, ml ? MAIN_ONLY : []));
+      writeFileSync(join(dir, "agents", `${rid}.md`), agent(rid, `${r} of the ${p.name} pack. ${rc}`, ml ? null : tools, ml ? `${body}\n\n${asMain()}` : body, ROLE_MODEL, ml ? MAIN_ONLY : []));
       roles[`${id}:${rid}`] = { pack: p.name, role: r };
     }
   }
@@ -165,7 +165,7 @@ export function buildPlugins(ab: string, mainMemoryDir = ""): { root: string; ro
   mkdirSync(join(sdir, ".claude-plugin"), { recursive: true });
   mkdirSync(join(sdir, "agents"), { recursive: true });
   writeFileSync(join(sdir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: self, version: "0.1.0", description: "Aide itself, thinking on a stronger model" }, null, 1));
-  writeFileSync(join(sdir, "agents", `${think}.md`), agent(think, "Aide 자신이 뒤에서 깊게 생각하고 찾는다 (역할 아님, 프로젝트 없는 일). 어느 프로젝트와도 상관없는 고민, 제안, 설계, 깊은 조사, 되물은 질문. 모델은 부를 때 고른다 (기본 Opus).",
+  writeFileSync(join(sdir, "agents", `${think}.md`), agent(think, "Aide itself thinks deeply and searches in the background (not a role; work with no project). Deliberation, proposals, design, in-depth research, and questions asked back that are unrelated to any project. The model is chosen at call time (default Opus).",
     ["Read", "Glob", "Grep", "WebSearch", "WebFetch", "mcp__aide__read_session", "mcp__aide__recall", "mcp__aide__read_entry", "mcp__aide__look", "mcp__aide__browse"], `${THINKER}\n\n${ROLE_RULES({ think: true })}`, THINK_MODEL));
   // the core's write rule: a pack's role writes only in its own drawer inside Aide's memory (safety.ts, guard.mjs)
   if (folders) writeGuard(sdir, mem.AIDE_HOME(), drawers);

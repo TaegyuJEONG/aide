@@ -1,8 +1,8 @@
-// 페이지 틀: 사이트·페이지 종류마다 "이 이름의 버튼·입력칸은 이 셀렉터"를 기억한다 (설계 5장).
-//   열쇠: 호스트 + 경로 모양. 숫자·긴 id는 :id로 바꿔서, 공고가 달라도 같은 틀로 본다.
+// Page template: for each site and page type, remembers "the button or input with this name is this selector" (design section 5).
+//   Key: host + path shape. Numbers and long ids are replaced with :id, so that different job postings are seen as the same template.
 //     https://www.linkedin.com/jobs/view/1234567890/ → www.linkedin.com/jobs/view/:id
-//   파일: ~/.aide/pages/<열쇠를 파일 이름으로>.json
-//   재생할 때 셀렉터가 깨져 이름으로 다시 찾으면, 새 셀렉터로 고치고 fixed를 1 올린다.
+//   File: ~/.aide/pages/<key turned into a file name>.json
+//   If a selector breaks during replay and the element is found again by name, it is fixed with the new selector and fixed is raised by 1.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AIDE_HOME } from "./aide-memory.js";
@@ -37,7 +37,7 @@ export function load(url: string): PageTemplate {
   }
 }
 
-/** 찾은 요소를 틀에 적는다. how가 "name"이면(셀렉터가 깨져 이름으로 찾음) 고친 횟수를 센다. */
+/** Writes the found element into the template. If how is "name" (the selector broke and it was found by name), counts the number of fixes. */
 export function learn(url: string, name: string, found: { selector?: string; role?: string; how: string }) {
   if (!name) return;
   const t = load(url);

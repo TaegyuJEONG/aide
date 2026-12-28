@@ -1,16 +1,16 @@
-// 검증 강제 (2026-12-11, D89, the user said yes to the PM's plan): two gates in code, after D88 put them in words.
+// Enforced verification (2026-12-11, D89, the user said yes to the PM's plan): two gates in code, after D88 put them in words.
 // 1) criteriaGate: a role's first change to a file in a project repository waits until the pass criteria the user OK'd are on
-//    record. The record is in the role's instruction (or the main's continuation): a "[통과 기준] …" line, "[모드: 맡김]", or
-//    "처리한 물음: <id>" whose question the user answered yes (tasks.jsonl reply, written by Aide's code). A small fix (D88: one
+//    record. The record is in the role's instruction (or the main's continuation): a "[통과 기준] …" (pass criteria) line, "[모드: 맡김]" (mode: delegated), or
+//    "처리한 물음: <id>" (question handled: <id>) whose question the user answered yes (tasks.jsonl reply, written by Aide's code). A small fix (D88: one
 //    line of criteria, no waiting) is never stopped: `small` writes its criteria and opens one or two named files.
 // 2) pushGate: a push (autopush.mjs --push, git push) waits until every commit not pushed yet has a QA pass on record. A pass
 //    is written only by the QA role (a session that did not build it), through `qa`; commits that need no QA (words, prompts,
-//    research: D89) carry "QA: 없음 (…)" from the commit tool (--no-qa). The user may push without QA: the main writes `waive`
+//    research: D89) carry "QA: 없음 (…)" (QA: none) from the commit tool (--no-qa). The user may push without QA: the main writes `waive`
 //    after the user said so. autopush.mjs pushApproved checks the same, so no path around the hook pushes.
-//   node verify.mjs small  --task ID --criteria "기준 한 줄" --files "a, b"
-//   node verify.mjs qa     --by <QA의 agent id> --task <코더 일 id> --verdict pass|fail --repo <저장소> --commit <sha> [--commit …] --check "기준: 증거" [--check …]
-//   node verify.mjs waive  --repo <저장소> --why "사용자 말 요약"           (메인만, 사용자가 QA 없이 올리라고 한 뒤)
-//   node verify.mjs need   --repo <저장소>                                  (QA 통과가 없는 안 올린 commit)
+//   node verify.mjs small  --task ID --criteria "one line of criteria" --files "a, b"
+//   node verify.mjs qa     --by <QA's agent id> --task <coder's task id> --verdict pass|fail --repo <repository> --commit <sha> [--commit …] --check "criterion: evidence" [--check …]
+//   node verify.mjs waive  --repo <repository> --why "summary of what the user said"           (main only, after the user said to push without QA)
+//   node verify.mjs need   --repo <repository>                                  (unpushed commits with no QA pass)
 //   node verify.mjs --hook                                                   (PreToolUse: stdin hook input)
 // Records: AIDE_HOME/work/board/notes.jsonl (kind "criteria"), AIDE_HOME/work/board/qa.jsonl (QA verdicts and waivers).
 // Any error in a hook: no decision (work is never stopped by a bug here).
@@ -129,12 +129,12 @@ export async function criteriaGate(input, o = {}) {
     if (small) {
       const out = files.filter((f) => !small.files.includes(f));
       if (!out.length) return then();
-      return deny(`에이드 통과 기준: 작은 수정으로 적은 파일(${small.files.map((f) => basename(f)).join(", ")}) 밖이야 (${out.map((f) => basename(f)).join(", ")}). `
-        + `작은 수정이 아니었으면 파일을 더 바꾸지 말고, 통과 기준 한두 개를 제안하고 "이 기준으로 만들까요?"로 끝내 ("§맥락", "§답 이대로 만들기 | 아니요").`);
+      return deny(`Aide acceptance criteria: this is outside the files listed for the small fix (${small.files.map((f) => basename(f)).join(", ")}): (${out.map((f) => basename(f)).join(", ")}). `
+        + `If it turns out this was not a small fix, don't change any more files; propose one or two acceptance criteria and end with "Should I build it to these criteria?" ("§맥락", "§답 Build it this way | No").`);
     }
-    return deny(`에이드 통과 기준: 사용자가 OK한 통과 기준이 지시에 없어 (없는 것: "[통과 기준] …" 줄, [모드: 맡김], 사용자가 답한 "처리한 물음"). `
-      + `작은 수정(고칠 것이 이미 정해진 한두 파일의 문구, 값, 버그 하나)이면 기다리지 말고 Bash 한 번: node "${SCRIPT}" small --task ${me} --criteria "기준 한 줄" --files "고칠 파일의 전체 경로, 쉼표로 (둘까지)". 그 뒤 같은 호출을 다시 보내. `
-      + `그보다 큰 일이면 파일을 바꾸지 말고 통과 기준 한두 개를 제안하고 "이 기준으로 만들까요?"로 끝내 ("§맥락", "§답 이대로 만들기 | 아니요"): 사용자가 좋다고 하면 메인이 기준을 적어 이어 불러.`);
+    return deny(`Aide acceptance criteria: the instruction has no acceptance criteria that the user OK'd (missing: a "[통과 기준] …" (acceptance criteria) line, [모드: 맡김] (mode: entrusted), or a "처리한 물음" (handled question) that the user answered). `
+      + `If this is a small fix (wording, a value, or a single bug in one or two files, where what to fix is already decided), don't wait; run Bash once: node "${SCRIPT}" small --task ${me} --criteria "one-line criterion" --files "full paths of the files to fix, comma-separated (up to two)". Then send the same call again. `
+      + `If the job is bigger than that, don't change any files; propose one or two acceptance criteria and end with "Should I build it to these criteria?" ("§맥락", "§답 Build it this way | No"): if the user agrees, the main writes down the criteria and calls you again to continue.`);
   } catch { return null; }
 }
 
@@ -155,9 +155,9 @@ export function branchGate(input, files, o = {}) {
       const made = ensureTree(r, me, o.task?.goal ?? task?.goal ?? "");
       if (made.why) return null;
       const rel = f.slice(r.length + 1);
-      return deny(`에이드 가지 (D96): 이 일은 가지 ${made.branch}의 폴더 ${made.tree}에서 해 (main에서 ${made.made ? "방금 만들었어" : "만들어 둔 것"}). `
-        + `${r}는 돌고 있는 에이드가 쓰는 main이라 고치지 않아. 같은 파일은 ${join(made.tree, rel)}. 시험·검사도 그 폴더에서 돌리고, 커밋은 그 폴더에서 commit-mine.mjs로 해. `
-        + `끝 보고 §에 'QA 확인 남음: commit <sha …> (폴더 ${made.tree})'를 적어. main에 넣고 올리는 것은 QA 통과와 사용자의 좋다 뒤에 메인이 한다.`);
+      return deny(`Aide branch (D96): do this task in ${made.tree}, the folder of branch ${made.branch} (${made.made ? "just created" : "created earlier"} from main). `
+        + `${r} is on main, which the running Aide uses, so don't edit it. The same file is at ${join(made.tree, rel)}. Run tests and checks in that folder too, and commit from that folder with commit-mine.mjs. `
+        + `In the § of your final report, write 'QA 확인 남음: commit <sha …> (folder ${made.tree})' (QA 확인 남음 = QA check pending). The main agent merges into main and pushes only after QA passes and the user approves.`);
     }
     return null;
   } catch { return null; }
@@ -165,10 +165,10 @@ export function branchGate(input, files, o = {}) {
 
 export function setSmall(h, task, criteria, files) {
   const fs = String(files ?? "").split(/,\s*/).map((f) => f.trim()).filter(Boolean).map((f) => real(tilde(f)));
-  if (!task || !String(criteria ?? "").trim()) return "필요한 것: --task ID --criteria \"기준 한 줄\" --files \"경로\"";
-  if (!fs.length || fs.length > 2) return "작은 수정은 파일 하나나 둘이야. 그보다 크면 기준을 제안하고 물어.";
+  if (!task || !String(criteria ?? "").trim()) return "Required: --task ID --criteria \"one-line criterion\" --files \"paths\"";
+  if (!fs.length || fs.length > 2) return "A small fix is one or two files. For anything bigger, propose criteria and ask.";
   append(notesFile(h), { kind: "criteria", task, how: "small", criteria: String(criteria).trim(), files: fs });
-  return `작은 수정으로 적었어: ${String(criteria).trim()} (열린 파일: ${fs.map((f) => basename(f)).join(", ")}). 첫 말에 이 기준을 한 줄로 적어.`;
+  return `Recorded as a small fix: ${String(criteria).trim()} (files opened: ${fs.map((f) => basename(f)).join(", ")}). State this criterion in one line in your first reply.`;
 }
 
 // ── 2. QA verdicts and the push ─────────────────────────────────────────────────────────────────
@@ -193,27 +193,27 @@ const fullSha = (repo, s) => (/^[0-9a-f]{4,40}$/i.test(String(s)) ? git(repo, ["
 /** Writes a QA verdict. Returns what the QA says next (or why it was not written). */
 export function writeVerdict(h, a) {
   const at = a.repo ? git(real(tilde(a.repo)), ["rev-parse", "--show-toplevel"]) : null, repo = at ? keyOf(at) : null;
-  if (!a.by || !a.task || !/^(pass|fail)$/.test(a.verdict ?? "") || !repo) return "필요한 것: --by <네 agent id> --task <코더 일 id> --verdict pass|fail --repo <저장소> --commit <sha> --check \"기준: 증거\"";
+  if (!a.by || !a.task || !/^(pass|fail)$/.test(a.verdict ?? "") || !repo) return "Required: --by <your agent id> --task <coder's task id> --verdict pass|fail --repo <repository> --commit <sha> --check \"criterion: evidence\"";
   const commits = (a.commit ?? []).map((c) => fullSha(repo, c));
-  if (!commits.length || commits.some((c) => !c)) return "확인한 commit을 --commit으로 하나씩 적어 (이 저장소에 있는 것).";
+  if (!commits.length || commits.some((c) => !c)) return "List each commit you checked with its own --commit (commits that exist in this repository).";
   const checks = (a.check ?? []).map((c) => String(c).trim()).filter(Boolean);
-  if (!checks.length) return "기준마다 --check \"기준: 무엇을 돌려 봤고 무엇이 나왔는지\"를 적어.";
+  if (!checks.length) return "For each criterion, add --check \"criterion: what you ran and what came out\".";
   // the change of each commit too: a pass still counts after the branch catches up with main by a rebase (D96)
   append(qaFile(h), { kind: "verdict", by: a.by, task: a.task, verdict: a.verdict, repo: real(repo), commits, patches: commits.map((c) => patchId(repo, c)), checks });
-  if (a.verdict === "pass") return `통과를 적었어 (commit ${commits.length}개). 끝 보고에서 push할지 물어.`;
+  if (a.verdict === "pass") return `Pass recorded (commits: ${commits.length}). In your final report, ask whether to push.`;
   const fails = lines(qaFile(h)).filter((x) => x.kind === "verdict" && x.task === a.task && x.verdict === "fail").length;
   return fails >= 2
-    ? `실패 ${fails}번째야. 더 돌려보내지 말고 끝 보고 첫 문장을 "확인 필요:"로 시작해 무엇이 왜 안 되는지와 증거를 적어 (사용자가 정해).`
-    : "실패 1번째야. 끝 보고에 실패한 기준과 증거를 적어: 메인이 코더에게 한 번 돌려보내.";
+    ? `This is failure number ${fails}. Don't send it back again: start the first sentence of your final report with "확인 필요:" (needs your check) and write what doesn't work, why, and the evidence (the user decides).`
+    : "This is failure number 1. Write the failed criteria and the evidence in your final report: the main agent sends it back to the coder once.";
 }
 
 /** The main's note that the user said to push without QA: covers the commits not pushed yet now. */
 export function waive(h, repoArg, why) {
   const at = repoArg ? git(real(tilde(repoArg)), ["rev-parse", "--show-toplevel"]) : null;
-  if (!at || !String(why ?? "").trim()) return "필요한 것: --repo <저장소> --why \"사용자가 한 말 요약\"";
+  if (!at || !String(why ?? "").trim()) return "Required: --repo <repository> --why \"summary of what the user said\"";
   const commits = commitsOf(at, unpushed("HEAD"));
   append(qaFile(h), { kind: "waive", repo: keyOf(at), commits, why: String(why).trim() });
-  return `QA 없이 올려도 되는 것으로 적었어 (commit ${commits.length}개).`;
+  return `Recorded as OK to push without QA (commits: ${commits.length}).`;
 }
 
 /** Commits not pushed yet that need QA and have no pass on record (the last verdict on a commit counts). [{sha, subject}]
@@ -247,8 +247,8 @@ export function qaMissing(root, o = {}) {
     .filter((c) => !NO_QA.test(c.body ?? "") && (state.has(c.sha) ? state.get(c.sha) : viaPatch(c.sha)) !== "pass").map(({ sha, subject }) => ({ sha, subject }));
 }
 
-// ── 3. QA starts by itself (2026-12-11): when a coder's end report says "QA 확인 남음", code hands the work to QA ──────────
-/** the short or full shas a coder's report names after "QA 확인 남음", or [] */
+// ── 3. QA starts by itself (2026-12-11): when a coder's end report says "QA 확인 남음" (QA check remaining), code hands the work to QA ──────────
+/** the short or full shas a coder's report names after "QA 확인 남음" (QA check remaining), or [] */
 export function waitingShas(report) {
   const m = /QA 확인 남음\s*[::]?\s*([^\n]*)/.exec(String(report ?? ""));
   return m ? [...new Set(m[1].match(/\b[0-9a-f]{7,40}\b/gi) ?? [])] : [];
@@ -301,7 +301,7 @@ export function qaHandoff(report, o = {}) {
       if (!full) continue;
       if (!withQa.has(repo)) break;
       known++;
-      // a commit QA has passed, or that needs none (small fix, "QA: 없음"), is not sent again
+      // a commit QA has passed, or that needs none (small fix, "QA: 없음" (QA: none)), is not sent again
       const miss = qaMissing(repo, { home: h, anyQa: o.anyQa, ref: "--branches" }).find((c) => c.sha === full);
       // saved after the running Aide started and touching its code: QA may be looking at code that is not loaded yet
       const ct = Number(git(repo, ["show", "-s", "--format=%ct", full]) ?? 0) * 1000;
@@ -354,19 +354,19 @@ export function pushGate(input, o = {}) {
     const h = o.home ?? aideHome();
     if (/verify\.mjs["']?\s+qa\b/.test(cmd)) {
       const by = /--by\s+["']?([\w-]+)/.exec(cmd)?.[1];
-      if (!me || !QA_ROLE.test(who) || by !== me) return deny("에이드 QA: 판정은 QA 역할만, 자기 agent id로 적어 (--by). 만든 쪽은 자기 일을 통과시키지 않아.");
+      if (!me || !QA_ROLE.test(who) || by !== me) return deny("Aide QA: only the QA role records a verdict, under its own agent id (--by). Whoever made the work does not pass their own work.");
     }
-    if (/verify\.mjs["']?\s+waive\b/.test(cmd) && me) return deny("에이드 QA: QA 없이 올리기는 사용자가 메인에게 직접 말한 뒤 메인만 적어. 끝 보고에 무엇이 QA를 못 거쳤는지 적어.");
-    if (/qa\.jsonl/.test(cmd) && !/verify\.mjs/.test(cmd) && !/^\s*(cat|head|tail|wc|grep|jq)\b[^;&|>]*$/.test(cmd)) return deny("에이드 QA: QA 기록은 verify.mjs로만 적어.");
+    if (/verify\.mjs["']?\s+waive\b/.test(cmd) && me) return deny("Aide QA: pushing without QA is recorded only by the main agent, after the user has told it so directly. In your final report, write what did not go through QA.");
+    if (/qa\.jsonl/.test(cmd) && !/verify\.mjs/.test(cmd) && !/^\s*(cat|head|tail|wc|grep|jq)\b[^;&|>]*$/.test(cmd)) return deny("Aide QA: write to the QA record only through verify.mjs.");
     const repo = pushRepo(cmd, String(input.cwd ?? process.cwd()));
     if (!repo) return null;
     const root = git(repo, ["rev-parse", "--show-toplevel"]);
     if (!root) return null;
     const miss = [...new Map(pushRefs(cmd).flatMap((ref) => qaMissing(root, { home: h, ref, settings: o.settings })).map((c) => [c.sha, c])).values()];
     if (!miss.length) return null;
-    return deny(`에이드 QA: QA 통과 기록이 없는 commit ${miss.length}개라 push하지 않아 (${miss.slice(0, 4).map((c) => `${c.sha.slice(0, 7)} ${c.subject.slice(0, 40)}`).join(" / ")}${miss.length > 4 ? " …" : ""}). `
-      + `기능·버그 수정이면 QA 역할이 OK 받은 기준을 직접 돌려 보고 통과를 적어야 해: ${me ? "끝 보고에 'QA 확인 남음'을 적어 (코드가 QA를 저절로 시작해)" : "그 프로젝트의 QA 역할에게 기준과 commit을 적어 맡겨"}. `
-      + `사용자가 QA 없이 올리라고 직접 말했으면 메인이: node "${SCRIPT}" waive --repo "${root}" --why "사용자 말 요약". 다른 길로 올리지 마.`);
+    return deny(`Aide QA: not pushing, because some commits have no QA pass on record (count: ${miss.length}) (${miss.slice(0, 4).map((c) => `${c.sha.slice(0, 7)} ${c.subject.slice(0, 40)}`).join(" / ")}${miss.length > 4 ? " …" : ""}). `
+      + `If this is a feature or bug fix, the QA role has to run the criteria the user OK'd itself and record the pass: ${me ? "write 'QA 확인 남음' (QA check still pending) in your final report (the code starts QA on its own)" : "hand it to that project's QA role, with the criteria and the commit written out"}. `
+      + `If the user directly said to push without QA, the main agent runs: node "${SCRIPT}" waive --repo "${root}" --why "summary of what the user said". Do not push any other way.`);
   } catch { return null; }
 }
 
@@ -375,7 +375,7 @@ export function recordEdit(input) {
   const f = String(input?.tool_input?.file_path ?? input?.tool_input?.notebook_path ?? "");
   if (isYesFileEdit(input)) return deny("Aide: only Aide's own code records the user's yes. Do not write or change that file.");
   return /^(Edit|Write|MultiEdit|NotebookEdit)$/.test(String(input?.tool_name ?? "")) && /(^|\/)qa\.jsonl$/.test(f)
-    ? deny("에이드 QA: QA 기록은 verify.mjs로만 적어.") : null;
+    ? deny("Aide QA: write QA records only through verify.mjs.") : null;
 }
 
 // ── command line ─────────────────────────────────────────────────────────────────────────────────
@@ -397,7 +397,7 @@ if (startedDirectly(import.meta.url)) {
     if (cmd === "small") console.log(setSmall(h, a.task, a.criteria, a.files));
     else if (cmd === "qa") console.log(writeVerdict(h, a));
     else if (cmd === "waive") console.log(waive(h, a.repo, a.why));
-    else if (cmd === "need") { const m = qaMissing(a.repo ?? ".", { home: h }); console.log(m.length ? m.map((c) => `${c.sha.slice(0, 7)} ${c.subject}`).join("\n") : "QA가 남은 commit 없음"); }
+    else if (cmd === "need") { const m = qaMissing(a.repo ?? ".", { home: h }); console.log(m.length ? m.map((c) => `${c.sha.slice(0, 7)} ${c.subject}`).join("\n") : "No commits waiting for QA"); }
     else { console.error("small | qa | waive | need | --hook"); process.exit(2); }
   }
 }

@@ -1,8 +1,8 @@
-"""작업 보드 (2026-12-08, aide D56): 커맨드 센터 첫 화면의 데이터.
+"""Work board (2026-12-08, aide D56): the data for the command center's first screen.
 
-보드는 에이드 저장소의 src/cc/workboard.mjs 하나가 만든다 (맡긴 일 기록, 역할의 대화, 저장소의 git 상태). 같은 코드를
-에이드의 훅도 쓰니, 여기서 따로 셈하지 않고 그 스크립트를 불러 JSON을 받는다. 읽기만 한다: 스크립트가 쓰는 것은
-AIDE_HOME/work/board/의 캐시뿐이다.
+The board is built by a single file, src/cc/workboard.mjs in the Aide repository (the record of handed-off tasks, the roles' conversations, the repositories' git state). Aide's hooks use the same
+code too, so nothing is counted separately here: that script is called and its JSON received. Read only: the only thing the script writes is
+the cache in AIDE_HOME/work/board/.
 """
 import json
 import os
@@ -39,7 +39,7 @@ def _error(ko, en):
 
 
 def board(max_age=2.0):
-    """보드 한 장. 2초 안에 다시 물으면 같은 것 (화면이 3초마다 묻는다). 실패하면 이유를 담아 돌려준다."""
+    """One board. Asking again within 2 seconds gives the same one (the screen asks every 3 seconds). On failure, returns it with the reason."""
     with _lock:
         if _cache["data"] is not None and time.time() - _cache["at"] < max_age:
             return _cache["data"]
@@ -52,7 +52,7 @@ def board(max_age=2.0):
                                  env={**os.environ, "AIDE_HOME": str(home)})
             data = json.loads(out.stdout)
             try:
-                cardsteps.annotate(data, home=home)  # 일 카드의 고침·합침·올림·켜짐 (못 하면 카드에 단계가 안 붙을 뿐)
+                cardsteps.annotate(data, home=home)  # A work card's edited · merged · pushed · live (if this can't be done, the only effect is that the stages aren't attached to the card)
             except Exception as e:  # noqa: BLE001
                 print(f"cardsteps: {type(e).__name__}: {e}", flush=True)
         except (subprocess.TimeoutExpired, ValueError, OSError) as e:
@@ -74,7 +74,7 @@ def _run(*args, timeout=20):
 
 
 def turn():
-    """확인 필요 수와 목록 (에이드 상자의 '확인 필요 N', aide 10.51). 보드 한 장에서 센다 (2초 캐시 공유)."""
+    """Count and list of items that need your review (the 'Needs review N' in Aide's box, aide 10.51). Counted from one board (shares the 2-second cache)."""
     b = board()
     items = [c for c in b.get("cards", []) if c.get("lane") == "mine"]
     items.sort(key=lambda c: c.get("at", ""))
@@ -87,10 +87,10 @@ ACTS = ("yes", "no", "resume", "drop", "seen")
 
 
 def act(body, send=None):
-    """작업 보드의 버튼 (aide 10.43, 10.47). {task, what: yes|no|resume|drop|seen}.
-    seen(넘기기·확인했어요)은 보드 기록에만 적는다. 나머지는 켜져 있는 에이드에게 상자의 버튼과 같은 길로 보낸다
-    (/api/role/open?task=board:<what>:<id> → aide src/cc/main.ts boardPress). 답·그만두기도 보드에서는 seen으로 적어
-    에이드가 기록을 적기 전에 화면이 다시 그려져도 그 카드가 남지 않게 한다."""
+    """The work board's buttons (aide 10.43, 10.47). {task, what: yes|no|resume|drop|seen}.
+    seen (skip, or "I've checked it") is only written to the board record. The rest are sent to the running Aide the same way as the buttons in its box
+    (/api/role/open?task=board:<what>:<id> → aide src/cc/main.ts boardPress). Answering and dropping are also written as seen on the board, so that
+    the card doesn't linger if the screen redraws before Aide has written its record."""
     task, what = str(body.get("task", "")).strip(), str(body.get("what", "")).strip()
     if not task or what not in ACTS or not all(ch.isalnum() or ch in "-_" for ch in task):
         raise ValueError(L("task와 what(yes|no|resume|drop|seen)이 필요해요", "task and what (yes|no|resume|drop|seen) are required"))
@@ -109,9 +109,9 @@ def act(body, send=None):
     return {"ok": True}
 
 
-# ---------- 빠진 것 줄 (Docs · Commit · Push) ----------
-# Commit·Docs는 보드의 '확인해 주세요' 카드(끝났는데 안 담긴 줄이 남은 일)에서 센다. Push는 각 저장소가 올리는 곳보다 앞선 커밋 수.
-# Push는 사용자가 이 화면에서 누를 때만 한다 (push()): 에이드와 역할은 하지 않는다.
+# ---------- Missing-items line (Docs · Commit · Push) ----------
+# Commit and Docs are counted from the board's "확인해 주세요" (please check) cards (lines that are finished but whose work is not yet included). Push is the number of commits each repository is ahead of its push destination.
+# Push happens only when the user presses it on this screen (push()): Aide and the roles do not do it.
 _ahead_cache = {"at": 0.0, "data": None}
 
 
@@ -123,7 +123,7 @@ def _git(repo, *args, timeout=20):
 
 
 def _ahead(repo):
-    """올리는 곳(upstream)보다 앞선 커밋 수. 올리는 곳이 없으면 None."""
+    """Number of commits ahead of the upload target (upstream). None if there is no upload target."""
     r = _git(repo, "rev-list", "--count", "@{u}..HEAD")
     if r is None or r.returncode != 0:
         return None
@@ -133,14 +133,14 @@ def _ahead(repo):
         return None
 
 
-# ---------- push 화면의 신호 (aide D62): 저장소마다 한 줄과 네 꼬리표 Public·Guard·Secret·Old ----------
-OLD_DAYS = 7  # 정한 값 (잰 값 아님)
-_RISK_FILE = aide.AIDE_DIR / "src" / "cc" / "riskzones.json"  # 위험 구역 목록 한 곳 (스펙 03)
+# ---------- Push screen signals (aide D62): one line per repository plus four tags Public·Guard·Secret·Old ----------
+OLD_DAYS = 7  # Chosen values (not measured)
+_RISK_FILE = aide.AIDE_DIR / "src" / "cc" / "riskzones.json"  # The single place for the danger zone list (spec 03)
 _SECRET = re.compile(
     r"sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?i:(?:api[_-]?key|secret|token|password)[\w\"']{0,6}\s*[:=]\s*[\"'][A-Za-z0-9_\-/+=]{24,}[\"'])")
-_sig_cache = {}   # repo -> (head, upstream, 신호)
-_pub_cache = {}   # repo -> (시각, True/False/None)
+_sig_cache = {}   # repo -> (head, upstream, signals)
+_pub_cache = {}   # repo -> (time, True/False/None)
 
 
 def risk_patterns():
@@ -152,7 +152,7 @@ def risk_patterns():
 
 
 def is_public(repo, max_age=600.0):
-    """gh로 확인한 공개 저장소인지. 알 수 없으면 None. max_age=0이면 지금 다시 확인 (올리기 직전)."""
+    """Whether the repository is public, as checked with gh. None if unknown. max_age=0 checks again now (right before uploading)."""
     hit = _pub_cache.get(repo)
     if hit and max_age and time.time() - hit[0] < max_age:
         return hit[1]
@@ -164,7 +164,7 @@ def is_public(repo, max_age=600.0):
             val = r.stdout.strip().upper() == "PUBLIC"
     except (subprocess.TimeoutExpired, OSError):
         pass
-    if val is None:  # gh가 답하지 못함: 올리는 곳이 GitHub가 아니면 공개 저장소가 아니다, GitHub인데 모르면 모른다(None)
+    if val is None:  # gh could not answer: if the push destination is not GitHub, it is not a public repository; if it is GitHub but unknown, it is unknown (None)
         u = _git(repo, "remote", "get-url", "origin")
         if u is not None and u.returncode == 0 and "github.com" not in u.stdout:
             val = False
@@ -185,7 +185,7 @@ def _secret_hashes(repo):
 
 
 def repo_signals(repo, n=None):
-    """저장소의 안 올린 커밋에서 센 것: {since, commits:[{h,d,s,tags}], guard, secret, old}. 같은 커밋 상태면 다시 안 읽는다."""
+    """What was counted in the repository's not-yet-uploaded commits: {since, commits:[{h,d,s,tags}], guard, secret, old}. Not read again while the commit state is the same."""
     head = _git(repo, "rev-parse", "HEAD", "@{u}")
     key = tuple(head.stdout.split()) if head is not None and head.returncode == 0 else None
     hit = _sig_cache.get(repo)
@@ -235,7 +235,7 @@ def repos_ahead(max_age=10.0):
             sig = repo_signals(r["repo"], n)
             pub = is_public(r["repo"])
             tags = (["Public"] if pub else []) + [t for t, k in (("Guard", "guard"), ("Secret", "secret"), ("Old", "old")) if sig[k]]
-            # 커밋 줄: Guard·Secret이 붙은 것이 맨 위, 그다음 최신순 (git log가 이미 최신순)
+            # Commit lines: those tagged Guard·Secret go at the top, then newest first (git log is already newest first)
             commits = sorted(sig["commits"], key=lambda c: not ({"Guard", "Secret"} & set(c["tags"])))
             out.append({"repo": r["repo"], "name": r.get("name") or Path(r["repo"]).name, "ahead": n, "since": sig["since"], "public": pub,
                         "guard": sig["guard"], "secret": sig["secret"], "old": sig["old"], "tags": tags, "commits": commits})
@@ -245,7 +245,7 @@ def repos_ahead(max_age=10.0):
 
 
 def gaps(cards=None, ahead=None):
-    """{docs, commit, push, repos}. commit = 끝났는데 안 담긴 줄이 남은 일. docs = 그 가운데 문서(스펙·시안)를 안 고친 일."""
+    """{docs, commit, push, repos}. commit = tasks that are finished but still have uncommitted lines. docs = those among them that didn't update the documents (spec, mockups)."""
     cards = board().get("cards", []) if cards is None else cards
     check = [c for c in cards if c.get("lane") == "mine" and c.get("need") == "check"]
     docs = 0
@@ -258,7 +258,7 @@ def gaps(cards=None, ahead=None):
 
 
 def prepush_checks(repo):
-    """올리기 직전에 에이드 저장소는 타입 검사와 스펙 일치 검사를 다시 돈다 (시험 전체는 커밋 때 돌았다). 실패 이유 한 줄, 통과면 ""."""
+    """Right before uploading, the Aide repository runs the type check and the spec consistency check again (the full tests ran at commit time). One line with the failure reason, "" if it passes."""
     if Path(repo).resolve() != Path(aide.AIDE_DIR).resolve():
         return ""
     npx = shutil.which("npx") or "/opt/homebrew/bin/npx"
@@ -274,8 +274,8 @@ def prepush_checks(repo):
 
 
 def push(body, headers=None):
-    """사용자가 '올리기'를 누르고 한 번 더 확인한 뒤에만 (aide D·Push). {repos: "all" | [경로...], confirm: true}.
-    보드가 아는 저장소만, 올릴 커밋이 있는 것만, 현재 브랜치를 올리는 곳으로 그대로 (강제 아님)."""
+    """Only after the user presses 'Upload' and confirms once more (aide D·Push). {repos: "all" | [paths...], confirm: true}.
+    Only repositories the board knows, only those with commits to upload, and the current branch goes to its upload target as is (not forced)."""
     if body.get("confirm") is not True:
         raise ValueError(L("한 번 더 확인이 필요해요", "Press Upload once more to confirm"))
     known = {r["repo"]: r for r in repos_ahead(0)}
@@ -287,7 +287,7 @@ def push(body, headers=None):
         if repo not in known:
             out.append({"repo": repo, "ok": False, "error": L("push할 commit이 없거나 모르는 저장소예요", "There is nothing to upload")})
             continue
-        pub = is_public(repo, 0)  # 올리기 직전에 한 번 더 확인
+        pub = is_public(repo, 0)  # Check once more right before pushing
         if pub is None:
             out.append({"repo": repo, "name": known[repo]["name"], "ok": False, "n": 0, "error": L("공개 저장소인지 확인하지 못했어요", "Couldn't check whether this project is public, so nothing was uploaded")})
             continue

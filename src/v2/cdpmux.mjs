@@ -10,7 +10,7 @@
 // - Target.createTarget always opens in the background.
 // - In a hand's tabs, links and window.open that would open a new tab open in the same tab (measured: a target=_blank
 //   click in a background tab brought Chrome to the front and switched the user's tab).
-// - Only Aide itself raises a tab, through POST /mux/activate (the user pressed "열어서 보기").
+// - Only Aide itself raises a tab, through POST /mux/activate (the user pressed "Open and view").
 //
 // Run: node src/v2/cdpmux.mjs   (AIDE_AB_CDP=9444 for Aide's own Chrome; default the user's Chrome via DevToolsActivePort)
 // The application is never sent by a hand: the send guard below (sendguard.mjs) is in every document of a hand's tab.
@@ -268,7 +268,7 @@ function fromHand(c, m) {
 
 // ---- Aide's own Chrome: its window (2026-12-07, applying moved there) ---------------------------------------------------
 const ANCHOR = "about:blank#aide-anchor";
-/** "열어서 보기" on a tab of Aide's own Chrome: its window comes back if it was minimized or moved off every screen (it keeps
+/** "Open and view" on a tab of Aide's own Chrome: its window comes back if it was minimized or moved off every screen (it keeps
  *  working off-screen: the front tab still draws, measured 2026-12-07). The screen is the one the page reports. Returns what
  *  was done ("" = nothing). */
 async function onScreen(targetId, want) {
@@ -317,7 +317,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/mux/hand") { const h = handOf(u.searchParams.get("name")); const t = u.searchParams.get("target"); if (t) { h.targets.add(t); h.give = t; } return out(200, { ok: true }); }
     if (u.pathname === "/mux/drop") { hands.delete(u.searchParams.get("hand")); return out(200, { ok: true }); }
     if (u.pathname === "/mux/close") { await call("Target.closeTarget", { targetId: u.searchParams.get("target") }).catch(() => null); return out(200, { ok: true }); } // a tab whose hand never came (closing raises nothing)
-    if (u.pathname === "/mux/activate") { // the user's turn ("열어서 보기"): the guard is disarmed first, so their own press goes through
+    if (u.pathname === "/mux/activate") { // the user's turn ("Open and view"): the guard is disarmed first, so their own press goes through
       const targetId = u.searchParams.get("target");
       if (GUARD) { const s = await call("Target.attachToTarget", { targetId, flatten: true }).catch(() => null);
         if (s?.sessionId) { await call("Runtime.evaluate", { expression: DISARM_EXPR, returnByValue: true }, s.sessionId).catch(() => {}); call("Target.detachFromTarget", { sessionId: s.sessionId }).catch(() => {}); } }

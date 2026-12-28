@@ -1,7 +1,7 @@
 // Aide's explanation tour, drawn on any web page .
 //
 // This file is injected into the user's tab by tour.mjs (through Aide's one Chrome connection) and only draws: Aide's own
-// cursor, the light on the part (the rest goes dark), and the words bar with 이전 · 멈춤 · 다음 · 끝.
+// cursor, the light on the part (the rest goes dark), and the words bar with "이전" (previous) · "멈춤" (pause) · "다음" (next) · "끝" (end).
 // The user's real mouse is never moved and the page is never focused. tour.mjs decides what plays when and reads each
 // step aloud in Aide's voice; this page tells it what the user pressed through the binding __aideTourCmd.
 //

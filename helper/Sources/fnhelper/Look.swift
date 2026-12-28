@@ -1,30 +1,30 @@
-// 에이드와 역할의 생김새 (2026-12-06 사용자 확정: command-center/docs/aide-look-proposal.md 3차 · 6차).
-// - 에이드: 흑백 수묵 원 (2026-12-07 사용자가 고름, command-center/docs/aide-look/enso-ink-bw.html 맨 위 '고른 조합').
-//   쉼 = 1번 '스며드는 고리': 거친 먹 고리 안의 흰 긁힘이 아주 느리게(55초에 한 바퀴) 자리를 옮기고, 고리의 흐린 그림자가
-//        7초마다 종이에 먹이 스미듯 바깥으로 번지다 사라진다. 돌지 않는다.
-//   대답 = (12-07 세 번째, 사용자가 command-center/docs/aide-look/17-enso-swell.html의 3번 '깊은 일렁임'을 고름)
-//          고리가 0.35초에 은빛으로 물러나고, 먹이 얇은 꼬리에서 굵은 머리 쪽으로 가는 붓선으로 1.9초에 차오르며
-//          2.6초에 걸쳐 넓은 붓길로 열린다. 고리가 열린 뒤 안쪽 먹이 차오르고 흰 가운데가 동공처럼 좁아진다(0.42배).
-//          말하는 동안 시계 방향으로 14초에 한 바퀴 돌고, 깔짝이는 웅웅 대신 가로 · 세로 · 기울기가 느리게 엇갈려 일렁인다.
-//   듣기 = 고리가 숨 쉬듯 + 목소리만큼 굵어짐, 번짐이 빨라진다 · 생각/일 = 번짐이 빨라진다.
-//   노란 햇빛은 뺐다: 검은 커서와 한 세트인 흑백.
-// - 역할(서브 에이전트): 갓 쓴 혼불 (14-gat-spin.html, gat6.js). 미리 구운 그림(helper/assets/gat, bake-gat.mjs)을 넘기기만 한다.
-//   쉼 = 멈춘 한 장 · 생각(일하는 중) = 한 바퀴 9초 · 대답 = 한 바퀴 12초. 혼 색이 역할마다 다르다.
+// The look of Aide and the roles (confirmed by the user on 2026-12-06: command-center/docs/aide-look-proposal.md rounds 3 · 6).
+// - Aide: a black-and-white ink wash circle (chosen by the user on 2026-12-07, the 'chosen combination' at the top of command-center/docs/aide-look/enso-ink-bw.html).
+//   Rest = no. 1 'soaking ring': the white scratches inside a rough ink ring move very slowly (one turn in 55 seconds), and the ring's faint shadow
+//        spreads outward every 7 seconds like ink soaking into paper, then disappears. It does not spin.
+//   Answering = (third time on 12-07, the user chose no. 3 'deep ripple' from command-center/docs/aide-look/17-enso-swell.html)
+//          the ring recedes into silver in 0.35 seconds, the ink fills in over 1.9 seconds as a brush line going from the thin tail toward the thick head,
+//          and it opens into a wide brush stroke over 2.6 seconds. After the ring has opened, the inner ink fills up and the white center narrows like a pupil (to 0.42 times).
+//          While speaking it turns clockwise once every 14 seconds, and instead of a jittery buzz, its width · height · tilt ripple slowly out of step with each other.
+//   Listening = the ring as if breathing + thickens with the voice, the spreading speeds up · thinking/working = the spreading speeds up.
+//   The yellow sunlight was removed: black and white, as a set with the black cursor.
+// - Roles (sub-agents): a spirit flame wearing a gat (14-gat-spin.html, gat6.js). It only flips through pre-baked images (helper/assets/gat, bake-gat.mjs).
+//   Rest = one still frame · thinking (working) = one turn in 9 seconds · answering = one turn in 12 seconds. The spirit color differs for each role.
 import AppKit
 import SwiftUI
 
-// MARK: - 수묵 원
+// MARK: - Ink wash circle
 
 enum Enso {
     enum Kind: Int { case ring = 0, fill = 1, scratch = 2, scratchMask = 3, fillScratch = 4, fillScratchMask = 5, pupilMask = 6 }
-    /// 동공(고리 안 흰 가운데)의 반지름: 시안 TEX(440)의 0.25. 말할 때 이 비율로 줄어든다 (시안 PUPIL_ON).
+    /// Radius of the pupil (the white center inside the ring): 0.25 of the mockup's TEX (440). It shrinks by this ratio when speaking (the mockup's PUPIL_ON).
     static let pupilOn: CGFloat = 0.42
-    /// 동공 가림판은 원보다 이만큼 크다: 0.42 × (1 - 0.12) 배로 줄어도 안쪽 먹을 다 덮게
+    /// The pupil cover plate is this much larger than the circle: so that it still covers all the inner ink even when shrunk to 0.42 × (1 - 0.12) times
     static let pupilBoard: CGFloat = 2.4
     private static var cache: [Int: CGImage] = [:]
-    static var paintMs: [String: Double] = [:] // 성능 확인용: 그림 한 장 그리는 데 든 시간
+    static var paintMs: [String: Double] = [:] // For checking performance: the time taken to draw one image
 
-    /// px × px 화소의 그림 한 장 (크기마다 한 번만 그린다). 시안 페이지의 ringTex / discTex / scratchTex를 그대로 옮겼다.
+    /// One image of px × px pixels (drawn only once per size). ringTex / discTex / scratchTex from the mockup page are carried over as they were.
     static func image(_ kind: Kind, pt: CGFloat, white: Bool = false) -> CGImage? {
         let px = Int((pt * 2).rounded())
         let key = (px * 8 + kind.rawValue) * 2 + (white ? 1 : 0)
@@ -41,7 +41,7 @@ enum Enso {
         return img
     }
 
-    /// 같은 모양의 흰색 (접힌 작은 원)
+    /// White in the same shape (the small folded circle)
     private static func whiten(_ g: CGImage) -> CGImage? {
         guard let c = CGContext(data: nil, width: g.width, height: g.height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -50,7 +50,7 @@ enum Enso {
         return c.makeImage()
     }
 
-    /// 고리를 가리는 판: 1.5배 크기의 불투명 판에서 가운데 긁힘만 뚫는다 (돌려도 모서리가 비지 않게 크게)
+    /// Plate that masks the ring: an opaque plate 1.5 times the size, with only the scratches in the middle cut out (large, so the corners don't come up empty when rotated)
     private static func maskOf(_ scr: CGImage, px: Int) -> CGImage? {
         let M = Int(Double(px) * 1.5)
         guard let c = CGContext(data: nil, width: M, height: M, bitsPerComponent: 8, bytesPerRow: 0,
@@ -62,8 +62,8 @@ enum Enso {
         return c.makeImage()
     }
 
-    /// 동공 가림판: 원보다 pupilBoard배 큰 불투명 판의 가운데에 가장자리가 번진 울퉁불퉁한 구멍 (시안 pupilTex).
-    /// 이 판을 줄이면 구멍이 작아져서 흰 가운데가 동공처럼 좁아진다.
+    /// Pupil mask plate: an uneven hole with blurred edges in the middle of an opaque plate pupilBoard times larger than the circle (pupilTex in the mockup).
+    /// Shrinking this plate makes the hole smaller, so the white center narrows like a pupil.
     private static func pupil(px: Int) -> CGImage? {
         let M = Int(Double(px) * Double(pupilBoard))
         guard let c = CGContext(data: nil, width: M, height: M, bitsPerComponent: 8, bytesPerRow: 0,
@@ -77,7 +77,7 @@ enum Enso {
         return c.makeImage()
     }
 
-    // 시안과 같은 난수 (mulberry32)
+    // Same random number generator as the mockup (mulberry32)
     struct Rng {
         var a: UInt32
         init(_ seed: Int) { a = UInt32(truncatingIfNeeded: seed) }
@@ -88,7 +88,7 @@ enum Enso {
             return Double(t ^ (t >> 14)) / 4294967296
         }
     }
-    // 부드러운 1차원 잡음 (값 64개를 이어 붙임)
+    // Smooth 1D noise (64 values joined together)
     struct Noise {
         var v: [Double]
         init(_ seed: Int) { var r = Rng(seed); v = (0..<64).map { _ in r.next() } }
@@ -99,7 +99,7 @@ enum Enso {
         }
     }
 
-    /// 한 획의 붓털들: 털마다 먹이 다르고, 먹이 모자라면 끊겨서 흰 긁힘(비백)이 남는다. 크기는 TEX(440) 기준 비율로 받는다.
+    /// The brush hairs of one stroke: each hair carries a different amount of ink, and where the ink runs short it breaks off, leaving white scratches (flying white). Sizes are given as ratios relative to TEX(440).
     private static func bristleArc(_ c: CGContext, k: Double, cx: Double, cy: Double, R: Double, W: Double, a0: Double, sweep: Double,
                                    n: Int = 46, seed: Int = 1, dry: Double = 0.55, white: Bool = false, alpha: Double = 1,
                                    rough: Double = 1, wob: Double = 0.05, steps: Int) {
@@ -149,17 +149,17 @@ enum Enso {
     private static func paint(_ kind: Kind, px: Int) -> CGImage? {
         guard let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        c.translateBy(x: 0, y: CGFloat(px)); c.scaleBy(x: 1, y: -1) // 캔버스와 같은 방향 (y가 아래로)
+        c.translateBy(x: 0, y: CGFloat(px)); c.scaleBy(x: 1, y: -1) // Same orientation as the canvas (y points down)
         c.setLineCap(.round)
         let TEX = 440.0, C = TEX / 2, k = Double(px) / TEX, TAU = Double.pi * 2
-        // 붓털 한 가닥을 몇 토막으로 그을지: 작은 원은 덜 (보이는 차이 없이 빨리)
+        // How many segments to draw each brush hair in: fewer for small circles (faster, with no visible difference)
         let steps = max(90, min(300, Int(Double(px) * 1.4)))
         switch kind {
         case .ring:
             bristleArc(c, k: k, cx: C, cy: C, R: TEX * 0.32, W: TEX * 0.17, a0: -1.9, sweep: TAU * 0.9, n: px < 100 ? 30 : 48, seed: 3, dry: 0.85, wob: 0.1, steps: steps)
         case .fill:
-            // 고리 안에 차오르는 먹 (시안 fillTex(61)). 2026-12-07 사용자 검은색을 줄이고 흰색을 늘린다:
-            // 옅은 바탕 + 마른 붓 세 획 + 흰 긁힘 스물여섯. 가운데 흰 동공은 pupilMask가 뚫는다.
+            // Ink that fills up inside the ring (mockup fillTex(61)). 2026-12-07, user: less black, more white:
+            // a pale base + three dry-brush strokes + twenty-six white scratches. The white pupil in the center is cut out by pupilMask.
             let seed = 61
             var r = Rng(seed); let R = TEX * 0.27
             c.setFillColor(red: 0, green: 0, blue: 0, alpha: 0.5)
@@ -177,7 +177,7 @@ enum Enso {
             }
             c.setBlendMode(.normal)
         case .scratch, .scratchMask, .fillScratch, .fillScratchMask, .pupilMask:
-            // 고리의 긁힘은 씨앗 5, 안쪽 먹 위를 도는 긁힘은 씨앗 9 (시안 scratchTex)
+            // The ring's scratches use seed 5, the scratches rotating over the inner ink use seed 9 (mockup scratchTex)
             let seed = (kind == .scratch || kind == .scratchMask) ? 5 : 9
             var r = Rng(seed)
             for i in 0..<7 {
@@ -188,28 +188,28 @@ enum Enso {
         return c.makeImage()
     }
 
-    /// 느린 일렁임 (시안 17의 sw): 말소리의 큰 흐름만 남긴 물결, 0~1. 2026-12-07 사용자 일렁이는 모양으로. 두 주파수가 1/30의 배수(10/30, 17/30)라 30초마다 정확히 이어져, 30초치를 미리 뽑아 되풀이한다.
+    /// Slow sway (sw in mockup 17): a wave that keeps only the broad flow of speech, 0–1. 2026-12-07, user: make it a swaying shape. Both frequencies are multiples of 1/30 (10/30, 17/30), so it joins up exactly every 30 seconds; 30 seconds' worth is sampled in advance and repeated.
     static let swellPeriod = 30.0
     static func swell(_ t: Double, _ ph: Double = 0) -> Double {
         let tau = Double.pi * 2
         return 0.5 + 0.5 * (0.6 * sin(tau * 10 / 30 * t + ph) + 0.4 * sin(tau * 17 / 30 * t + 1.7 + ph * 1.3))
     }
-    /// 고리의 붓길 (ring을 그린 bristleArc와 같은 값): 머리 각 -1.9에서 캔버스 각이 줄어드는 쪽으로 0.9바퀴, 반지름 0.32
+    /// The ring's brush path (same values as the bristleArc that drew ring): 0.9 of a turn from head angle -1.9 in the direction of decreasing canvas angle, radius 0.32
     static let headAngle = -1.9, sweepTurns = 0.9, ringRadius: CGFloat = 0.32
 }
 
-/// 에이드의 수묵 원. mode: idle · listening · thinking · working · tool · speaking.
-/// 2026-12-06, 이유: 내가 말하거나 타이핑할 때 가만히 있으면 안 듣는 것 같다 → 듣기 · 입력 중에는 숨 쉬듯 커졌다 줄어들며
-/// (목소리가 크면 더 크게) 획이 굵어진다. 2026-12-07: 흑백, 쉼 = 스며드는 고리, 대답 = 꼬리부터 붓길이 열리며 돌고 일렁인다(17번 시안 3번).
-/// 2026-12-07 사용자 CPU를 낭비하지 않는다: 붓자국은 미리 한 번 그린 고정 그림이고, 움직임(그림자 번짐, 긁힘 회전,
-/// 일렁임, 숨)은 Core Animation이 창 서버에서 돌린다. 앱은 모드가 바뀔 때만 일한다. 창이 안 보이면 애니메이션을 뗀다.
+/// Aide's ink wash circle. mode: idle · listening · thinking · working · tool · speaking.
+/// 2026-12-06, reason: if it stays still while I'm speaking or typing, it seems like it isn't listening → while listening · typing, it grows and shrinks as if breathing
+/// (bigger when the voice is louder) and the stroke thickens. 2026-12-07: black and white, rest = a ring soaking in, answering = the brush path opens from the tail while it rotates and sways (mockup 17, option 3).
+/// 2026-12-07, user: don't waste CPU: the brush marks are a fixed picture drawn once in advance, and the movement (shadow spreading, scratch rotation,
+/// swaying, breathing) is run by Core Animation in the window server. The app only works when the mode changes. When the window isn't visible, the animations are removed.
 struct EnsoView: NSViewRepresentable {
     var mode: String
     var level: Double = 0
     var size: CGFloat = 72
-    var typing = false // 쓰기 상자에 글을 쓰는 중: 듣기와 같게 살아 있다
-    var white = false // 접힌 작은 원: 먹 대신 흰색 (2026-12-06, 사용자)
-    var idleTurn: Double? = nil // (예전 회전용, 이제 쓰지 않는다: 원은 돌지 않고 번진다)
+    var typing = false // Text is being written in the compose box: alive, the same as listening
+    var white = false // Small collapsed circle: white instead of ink (2026-12-06, user)
+    var idleTurn: Double? = nil // (For the old rotation, no longer used: the circle doesn't rotate, it spreads)
 
     private var hearing: Bool { mode == "listening" || (typing && (mode == "idle" || mode == "listening")) }
 
@@ -228,20 +228,20 @@ final class EnsoLayerView: NSView {
     private var state: State = .idle
     private var level: Double = 0
     private var running = false
-    // root > voiceGroup(목소리 크기) > swayGroup(일렁임) > spin(말할 때 시계 방향 회전) > inkGroup · ringGroup
+    // root > voiceGroup (voice volume) > swayGroup (sway) > spin (clockwise rotation while speaking) > inkGroup · ringGroup
     private let ringGroup = CALayer(), voiceGroup = CALayer(), swayGroup = CALayer(), spin = CALayer()
     private let shadows = [CALayer(), CALayer()], thick = [CALayer(), CALayer()]
     private let main = CALayer(), mask = CALayer()
-    // 말할 때 꼬리부터 열리는 고리: openBox(붓길 따라 그어지는 선 가림판 openPath) > openRing(같은 고리 + 같은 긁힘 가림판)
+    // Ring that opens from the tail while speaking: openBox (openPath, a mask of a line drawn along the brush path) > openRing (same ring + same scratch mask)
     private let openBox = CALayer(), openRing = CALayer(), openMask = CALayer(), openPath = CAShapeLayer()
-    // 말할 때 고리 안에 차오르는 먹: inkGroup(동공 가림판으로 가운데를 비움) > ink(도는 긁힘 가림판)
+    // Ink that fills up inside the ring while speaking: inkGroup (center emptied by the pupil mask plate) > ink (rotating scratch mask)
     private let inkGroup = CALayer(), ink = CALayer(), inkScratch = CALayer(), pupilBox = CALayer(), pupil = CALayer()
-    private var spinAngle: Double = 0 // 멈춘 자리 (다음에 말할 때 여기서 이어 돈다)
-    static let inkTone: Float = 0.85 // 차오른 먹의 짙기 (시안 FILL)
-    // 시안 17의 시간 (초)
+    private var spinAngle: Double = 0 // Where it stopped (the next time it speaks, it continues rotating from here)
+    static let inkTone: Float = 0.85 // Density of the filled-in ink (mockup FILL)
+    // Timings from mockup 17 (seconds)
     static let fade = 0.35, open = 1.9, widenAt = 0.2, widen = 2.6, inkAt = 1.2, inkIn = 1.4, out = 1.0, turn = 14.0
-    static let paleTone: Float = 0.2 // 말 시작에 물러난 고리의 짙기
-    static let bandMin: CGFloat = 0.024, bandMax: CGFloat = 0.68 // 열리는 붓길의 굵기 (원 지름에 대한 비: 시안 HMIN·HMAX의 두 배)
+    static let paleTone: Float = 0.2 // Density of the ring that has receded at the start of speech
+    static let bandMin: CGFloat = 0.024, bandMax: CGFloat = 0.68 // Thickness of the opening brush path (ratio to the circle's diameter: twice the mockup's HMIN·HMAX)
 
     init(size: CGFloat, white: Bool) {
         self.size = size
@@ -255,7 +255,7 @@ final class EnsoLayerView: NSView {
         root.addSublayer(voiceGroup)
         voiceGroup.addSublayer(swayGroup)
         swayGroup.addSublayer(spin)
-        spin.addSublayer(inkGroup) // 먹은 고리 밑에
+        spin.addSublayer(inkGroup) // The ink goes under the ring
         spin.addSublayer(ringGroup)
         for l in shadows + thick { fill(l, ring); l.opacity = 0; ringGroup.addSublayer(l) }
         fill(main, ring)
@@ -264,13 +264,13 @@ final class EnsoLayerView: NSView {
         mask.contents = scratchMask; mask.contentsGravity = .resize
         main.mask = mask
         ringGroup.addSublayer(main)
-        // 열리는 고리: 고리와 같은 그림, 같은 긁힘. 가림판은 꼬리에서 머리로 그어지는 선 (시계 방향, 화면 y가 위라 각이 줄어드는 쪽)
+        // The opening ring: same picture as the ring, same scratches. The mask is a line drawn from tail to head (clockwise; screen y points up, so in the direction of decreasing angle)
         fill(openRing, ring)
         openMask.frame = mask.frame; openMask.contents = scratchMask; openMask.contentsGravity = .resize
         openRing.mask = openMask
         openBox.addSublayer(openRing)
         let c = CGPoint(x: size / 2, y: size / 2), r = Enso.ringRadius * size
-        let head = -Enso.headAngle, tail = head + 2 * Double.pi * Enso.sweepTurns // 캔버스 각(y 아래) → 화면 각(y 위)
+        let head = -Enso.headAngle, tail = head + 2 * Double.pi * Enso.sweepTurns // Canvas angle (y down) → screen angle (y up)
         let p = CGMutablePath()
         p.addArc(center: c, radius: r, startAngle: CGFloat(tail + 0.12), endAngle: CGFloat(head - 0.12), clockwise: true)
         openPath.frame = b; openPath.path = p
@@ -300,7 +300,7 @@ final class EnsoLayerView: NSView {
         let changed = s != state
         let wasSpeaking = state == .speaking
         state = s
-        if abs(l - level) > 0.02 || changed { // 목소리 크기: 바뀔 때만 (마이크 크기는 원래 SwiftUI가 보내는 값)
+        if abs(l - level) > 0.02 || changed { // Voice volume: only when it changes (the mic level is a value SwiftUI already sends)
             level = l
             CATransaction.begin(); CATransaction.setAnimationDuration(0.12)
             let k = 1 + 0.05 * l
@@ -316,7 +316,7 @@ final class EnsoLayerView: NSView {
         }
     }
 
-    // 말 시작 (시안 17 3번): 한 번만 도는 애니메이션들. 모델 값은 끝 값으로 두고, 처음 값에서 시작하게 한다 (fillMode backwards).
+    // Start of speech (mockup 17, option 3): animations that run only once. The model values are set to the end values, and the animations start from the initial values (fillMode backwards).
     private func speakIn() {
         let now = CACurrentMediaTime()
         func once(_ l: CALayer, _ key: String, from: Any, to: Any, at: Double, dur: Double, ease: CAMediaTimingFunctionName = .easeInEaseOut) {
@@ -340,7 +340,7 @@ final class EnsoLayerView: NSView {
         once(pupilBox, "transform.scale", from: 1, to: Enso.pupilOn, at: Self.inkAt, dur: Self.inkIn)
     }
 
-    // 말 끝: 온 고리로 돌아오고 안쪽 먹이 빠진다. 회전은 멈춘 자리에서 천천히 선다.
+    // End of speech: it returns to the full ring and the inner ink drains. The rotation slowly comes to rest from where it is.
     private func speakOut() {
         for l in [main, openBox, openPath, inkGroup, pupilBox] as [CALayer] { l.removeAnimation(forKey: "in-opacity") }
         openPath.removeAllAnimations(); pupilBox.removeAllAnimations()
@@ -350,7 +350,7 @@ final class EnsoLayerView: NSView {
         pupilBox.transform = CATransform3DIdentity
         CATransaction.commit()
         let cur = holdSpin()
-        let stopAt = cur - 2 * Double.pi / Self.turn * Self.out / 2 // 같은 빠르기에서 고르게 느려지며 멈춘다
+        let stopAt = cur - 2 * Double.pi / Self.turn * Self.out / 2 // Slows down evenly from the same speed and stops
         let a = CABasicAnimation(keyPath: "transform.rotation.z")
         a.fromValue = cur; a.toValue = stopAt; a.duration = Self.out; a.timingFunction = CAMediaTimingFunction(name: .easeOut)
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -359,7 +359,7 @@ final class EnsoLayerView: NSView {
         spin.add(a, forKey: "settle")
     }
 
-    /// 도는 중이면 지금 보이는 각을 모델 값으로 붙잡고 회전을 뗀다 (떼어도 제자리에서 튀지 않게)
+    /// If it is rotating, pins the currently visible angle as the model value and removes the rotation (so that removing it doesn't make it jump out of place)
     @discardableResult private func holdSpin() -> Double {
         if spin.animation(forKey: "turn") != nil, let v = spin.presentation()?.value(forKeyPath: "transform.rotation.z") as? Double {
             spinAngle = v
@@ -371,7 +371,7 @@ final class EnsoLayerView: NSView {
         return spinAngle
     }
 
-    // 창이 보일 때만 돈다 (접혀 숨었거나 가려졌으면 애니메이션을 떼어 창 서버도 쉰다)
+    // Runs only while the window is visible (if it is collapsed, hidden, or covered, the animations are removed so the window server rests too)
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
@@ -387,7 +387,7 @@ final class EnsoLayerView: NSView {
 
     private func stop() {
         running = false
-        // 한 번만 도는 말 시작 · 끝(먹 차오름, 동공, 붓길 열림, 회전 멈춤)은 건드리지 않는다
+        // Leaves the one-time start · end of speech (ink filling, pupil, brush path opening, rotation stopping) untouched
         holdSpin()
         for l in shadows + thick + [main, mask, openMask, ringGroup, swayGroup, inkScratch, pupil] {
             for k in l.animationKeys() ?? [] where !k.hasPrefix("in-") { l.removeAnimation(forKey: k) }
@@ -404,14 +404,14 @@ final class EnsoLayerView: NSView {
             return a
         }
         if state == .speaking {
-            // 시계 방향으로 14초에 한 바퀴, 멈췄던 자리에서 이어서 (화면 y가 위라 −가 시계 방향)
+            // One turn clockwise every 14 seconds, continuing from where it stopped (screen y points up, so − is clockwise)
             spin.removeAnimation(forKey: "settle")
             let t = CABasicAnimation(keyPath: "transform.rotation.z")
             t.fromValue = spinAngle; t.toValue = spinAngle - 2 * Double.pi; t.duration = Self.turn
             t.repeatCount = .infinity; t.beginTime = now; t.isRemovedOnCompletion = false
             spin.add(t, forKey: "turn")
-            // 깊은 일렁임: 가로 · 세로 크기가 엇갈려 5% 안에서, 기울기가 ±0.025 라디안으로. 30초치를 1/10초마다 미리 뽑아 되풀이.
-            // 처음 값을 빼서 시작이 정확히 1(제자리)이라 튀지 않는다. 안쪽 동공도 같은 물결로 숨 쉰다.
+            // Deep sway: width · height scale in alternation within 5%, tilt within ±0.025 radians. 30 seconds' worth is sampled every 1/10 second in advance and repeated.
+            // The first value is subtracted so it starts at exactly 1 (in place) and doesn't jump. The inner pupil breathes with the same wave.
             let P = Enso.swellPeriod
             let ts = Array(stride(from: 0.0, through: P, by: 0.1))
             func wave(_ ph: Double) -> [Double] { let z = Enso.swell(0, ph); return ts.map { Enso.swell($0, ph) - z } }
@@ -424,7 +424,7 @@ final class EnsoLayerView: NSView {
             pupil.add(anim("transform.scale", wave(1).map { 1 - 0.12 * $0 }, P), forKey: "sway")
             inkScratch.add(anim("transform.rotation.z", [0, -2 * Double.pi], 40), forKey: "turn")
         }
-        // 고리의 흐린 그림자: 바깥으로 번지다 사라진다 (두 겹이 엇갈려 늘 하나는 번지는 중).
+        // The ring's faint shadow: spreads outward and disappears (two layers are staggered so one is always spreading).
         let period = state == .hearing ? 3.5 : state == .busy ? 4.5 : 7
         let ps: [Double] = Array(stride(from: 0.0, through: 1.0, by: 1.0 / 24))
         for (i, l) in shadows.enumerated() {
@@ -436,10 +436,10 @@ final class EnsoLayerView: NSView {
             g.duration = period; g.repeatCount = .infinity; g.timeOffset = period * 0.5 * Double(i); g.beginTime = now
             l.add(g, forKey: "seep")
         }
-        // 고리 속 흰 긁힘이 아주 느리게 자리를 옮긴다 (반시계, 55초에 한 바퀴). 화면 좌표는 y가 위라 +가 반시계.
-        // 열리는 고리의 긁힘도 같은 박자로 돌아, 은빛 고리와 먹 고리의 긁힘이 겹친다.
+        // The white scratches in the ring shift position very slowly (counterclockwise, one turn every 55 seconds). In screen coordinates y points up, so + is counterclockwise.
+        // The opening ring's scratches rotate to the same beat, so the scratches of the silver ring and the ink ring overlap.
         for m in [mask, openMask] { m.add(anim("transform.rotation.z", [0, 2 * Double.pi], 55), forKey: "turn") }
-        if state == .hearing { // 숨: 1.6초에 한 번
+        if state == .hearing { // Breath: once every 1.6 seconds
             let br: [Double] = ps.map { (u: Double) -> Double in 0.995 + 0.025 * sin(u * 2 * Double.pi) }
             ringGroup.add(anim("transform.scale", br, 1.6), forKey: "breath")
             thick[0].add(anim("transform.scale", [0.987, 0.955, 0.987], 1.6), forKey: "t")
@@ -448,8 +448,8 @@ final class EnsoLayerView: NSView {
     }
 }
 
-/// 역할의 혼 색 (gat.js GAT.SOUL과 같게): 역할 이름 글자와 이어서 하기 버튼의 점.
-/// PM은 에이드 자신이라 검정이다 (에이드는 흑백 · 실버, 2026-12-07, 이유: 노랑은 되살리지 않는다).
+/// The role's soul color (same as GAT.SOUL in gat.js): the role name text and the dot on the Continue button.
+/// PM is Aide itself, so it is black (Aide is black and white · silver, 2026-12-07, reason: yellow is not brought back).
 func soulColor(_ role: String) -> Color {
     switch Gat.key(role) {
     case "pm": return ink
@@ -462,8 +462,8 @@ func soulColor(_ role: String) -> Color {
     }
 }
 
-/// 이름표 한 줄 (2026-12-06 사용자): 색 표식 없이 글자만. 역할 상자는 "Coder at 프로젝트", 에이드 상자는 프로젝트만.
-/// 역할 이름은 갓과 같은 색 글자, 프로젝트는 회색. 모델은 상자 오른쪽 위 구석에 따로 둔다.
+/// One name tag line (2026-12-06, user): text only, no color marker. A role box reads "Coder at <project>", an Aide box shows just the project.
+/// The role name is text in the same color as its gat, the project is gray. The model is placed separately in the box's top right corner.
 struct TagStrip: View {
     var pack: String? = nil
     var role: String? = nil
@@ -484,7 +484,7 @@ struct TagStrip: View {
     }
 }
 
-// MARK: - 갓 쓴 혼불
+// MARK: - Spirit flame wearing a gat
 
 enum Gat {
     struct Meta { var px: Int; var py: Int; var fps: Double; var cols: Int; var box: [Double]; var counts: [String: Int] }
@@ -497,14 +497,14 @@ enum Gat {
         return Meta(px: j["px"] as? Int ?? 106, py: j["py"] as? Int ?? 115, fps: j["fps"] as? Double ?? 12, cols: j["cols"] as? Int ?? 12,
                     box: j["box"] as? [Double] ?? [-70, -56, 140, 152], counts: counts)
     }()
-    /// 앱 안 Resources/gat (build-app.sh가 넣는다). 앱 밖에서 돌릴 때는 저장소의 helper/assets/gat.
+    /// Resources/gat inside the app (put there by build-app.sh). When run outside the app, helper/assets/gat in the repository.
     static let dir: URL? = {
         if let r = Bundle.main.resourceURL?.appendingPathComponent("gat"), FileManager.default.fileExists(atPath: r.path) { return r }
         let dev = URL(fileURLWithPath: projectDir).appendingPathComponent("helper/assets/gat")
         return FileManager.default.fileExists(atPath: dev.path) ? dev : nil
     }()
 
-    /// 역할 이름 → 구운 그림의 이름 (gat.js GAT.key와 같게)
+    /// Role name → name of the baked image (same as GAT.key in gat.js)
     static func key(_ role: String) -> String {
         switch role.lowercased() {
         case "pm", "planner": return "pm"
@@ -517,7 +517,7 @@ enum Gat {
         }
     }
 
-    /// 구운 그림에는 역할 색이 있다. 에이드 자신(PM)만 흑백으로 바꾼다. 불러올 때 한 번만 (투명도는 그대로).
+    /// The baked images carry the role color. Only Aide itself (PM) is changed to black and white. Done just once, when loading (transparency is unchanged).
     private static func mono(_ img: CGImage) -> CGImage {
         let w = img.width, h = img.height
         guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
@@ -549,24 +549,24 @@ enum Gat {
     }
 }
 
-/// 역할 하나의 갓 쓴 혼불. state: rest · think · speak. size = 시안의 그림 너비(116 단위)가 차지하는 pt.
-/// 꼬리는 아래로 size 밖까지 흘러내린다 (자리는 size × size만 차지한다).
+/// One role's spirit flame wearing a gat. state: rest · think · speak. size = the pt taken up by the mockup's picture width (116 units).
+/// The tail flows down beyond size (it only occupies a size × size space).
 struct GatView: View {
     var role: String
     var state: String = "rest"
     var size: CGFloat = 44
-    var mono = false // 에이드 자신의 상자("PM at Aide")
+    var mono = false // Aide's own box ("PM at Aide")
 
     var body: some View {
         let name = "\(Gat.key(role))-\(state)"
         let fr = Gat.sheet(name, mono: mono || Gat.key(role) == "pm")
         let m = Gat.meta
-        let k = size / 116 // 시안의 한 단위 = k pt
+        let k = size / 116 // One mockup unit = k pt
         let w = CGFloat(m?.box[2] ?? 140) * k, h = CGFloat(m?.box[3] ?? 152) * k
-        // 시안 viewBox(-58 -50 116 110)의 가운데(0, 5)를 자리의 가운데에 둔다
+        // Places the center (0, 5) of the mockup viewBox(-58 -50 116 110) at the center of the space
         let dy = (CGFloat((m?.box[1] ?? -56) + (m?.box[3] ?? 152) / 2) - 5) * k
         let fps = m?.fps ?? 12
-        // 쉼은 한 장: 시계를 돌리지 않는다 (쉬는 동안 CPU 0)
+        // Rest is a single frame: the clock isn't run (0 CPU while resting)
         TimelineView(.periodic(from: .distantPast, by: fr.count > 1 ? 1 / fps : 3600)) { ctx in
             let i = fr.count > 1 ? Int(ctx.date.timeIntervalSinceReferenceDate * fps) % fr.count : 0
             frame(fr, i, w, h).offset(y: dy).frame(width: size, height: size)

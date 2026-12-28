@@ -1,8 +1,8 @@
-// 판단의 근거: "이거 지원할까?" 같은 판단에 실제로 쓴 자료만 보여 준다.
-//   자료 = 지원자 프로필 항목(P)과 이력서 조각(R: 경력·프로젝트·학력 단위). 번호 붙인 목록은 profile.judgePrompt가 만든다
-//   (판단과 지원서가 같은 프로필을 읽는다: profile.ts).
-//   모델은 대답 끝 "§근거" 줄에 쓴 번호와 짧은 제목을 적는다. 그 번호만 에이드 상자에 제목으로 보이고,
-//   펼치면 내용을 보고 고친다 (이력서 조각은 읽기만).
+// Basis for a judgment: for a judgment like "should I apply to this?", show only the material actually used.
+//   Material = applicant profile items (P) and resume pieces (R: units of experience, project, education). profile.judgePrompt builds the numbered list
+//   (judgments and applications read the same profile: profile.ts).
+//   The model writes the numbers it used and short titles on the "§근거" (basis) line at the end of its answer. Only those numbers appear as titles in the Aide box,
+//   and expanding one lets you view and edit the content (resume pieces are read-only).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as mem from "./aide-memory.js";
@@ -10,16 +10,16 @@ import * as profile from "./profile.js";
 
 export type BasisItem = profile.Ground;
 
-const TITLES = () => join(mem.AIDE_HOME(), "basis-titles.json"); // 항목마다 붙인 짧은 제목 (다음 판단에도 같은 제목으로 보이게)
+const TITLES = () => join(mem.AIDE_HOME(), "basis-titles.json"); // Short title given to each item (so it shows under the same title in the next judgment too)
 const readJson = (f: string, d: any) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
 
-/** 전에 붙여 둔 제목을 근거 후보에 단다 */
+/** Attaches previously given titles to the basis candidates */
 export function withTitles(items: BasisItem[]): BasisItem[] {
   const titles = readJson(TITLES(), {});
   return items.map((x) => ({ ...x, title: titles[x.key] }));
 }
 
-/** "§근거 P12=제목 | R2=제목" 을 읽어 쓴 자료만 돌려준다. 새 제목은 저장해 다음에도 쓴다. */
+/** Reads "§근거 P12=title | R2=title" (basis) and returns only the material used. New titles are saved and used next time too. */
 export function parseBasis(raw: string, items: BasisItem[]): BasisItem[] {
   const m = raw.match(/§\s*근거[:\s]*([^\n]*)/);
   if (!m) return [];
@@ -42,7 +42,7 @@ function saveTitles(used: BasisItem[]) {
   if (changed) writeFileSync(TITLES(), JSON.stringify(titles, null, 1));
 }
 
-/** 프로필 한 항목 고치기 ("work_preferences.relocation"). 빈 글이면 지운다. */
+/** Edit one profile item ("work_preferences.relocation"). Empty text deletes it. */
 export function editEntry(key: string, text: string): boolean {
   return profile.setPath(key, text);
 }

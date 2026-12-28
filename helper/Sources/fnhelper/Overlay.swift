@@ -1,58 +1,58 @@
-// 오른쪽 위에 뜨는 작은 창: 일렁이는 동그라미 + 자막(받아쓴 말, 동료의 대답).
-// 상태: listening(듣는 중, 목소리 크기에 반응) / thinking(받아쓰기·생각 중) / working·tool(일하는 중) / speaking(대답 중) / idle(숨김)
-// 동료(node)는 상태를 JSON 파일에 쓰고, 헬퍼가 0.1초마다 읽어 반영한다.
+// Small window at the top right: a rippling circle + captions (the transcribed words, the coworker's answer).
+// States: listening (responds to voice volume) / thinking (transcribing, thinking) / working·tool (working) / speaking (answering) / idle (hidden)
+// The coworker (node) writes the state to a JSON file, and the helper reads it every 0.1 seconds and applies it.
 //   {mode, heard, tool, reply, pack?, role?, list?: {title?, items: [String], selected?}, receipt?, steps?: [{text, state}],
-//    rec?: {started(ms), count, steps: [{text, icon}]}}   rec: 스킬 녹화 중. 있는 동안 상자는 작은 기록 줄로 계속 남는다
-//   - heard/reply/tool: 없으면 이전 값을 그대로 둔다 (예전 그대로)
-//   - pack/role/list/receipt: 없거나 null이거나 ""이면 숨긴다
-//   - list.selected: items의 0부터 세는 번호 (items[0]이 화면에 "1"로 보인다). 범위 밖이면 무시
-//   - list.items: 최대 10개까지 보여준다
+//    rec?: {started(ms), count, steps: [{text, icon}]}}   rec: a skill is being recorded. While present, the box stays as a small record line
+//   - heard/reply/tool: if absent, the previous value is kept (as before)
+//   - pack/role/list/receipt: hidden if absent, null, or ""
+//   - list.selected: a 0-based index into items (items[0] is shown as "1" on screen). Ignored if out of range
+//   - list.items: at most 10 are shown
 import AppKit
 import SwiftUI
 
-// 화면 글자 언어: VS_LOCALE이 en으로 시작하면 영어, 없으면 영어, 그 밖에는 한국어
+// Language of on-screen text: English if VS_LOCALE starts with en, English if it is absent, otherwise Korean
 enum L {
     static let en = (ProcessInfo.processInfo.environment["VS_LOCALE"] ?? "en-US").lowercased().hasPrefix("en")
     static func t(_ ko: String, _ en: String) -> String { L.en ? en : ko }
 }
 
-// 뒤에서 도는 작업 한 단계 (예: 배포). state: run · done · fail
-/// 활동 상자 한 줄: 쓴 도구나 기억. 같은 것은 묶여 count가 늘고, 펼치면 details(주소·경로·미리 보기)가 보인다.
-/// 역할 상자 하나: 일하는 역할(서브에이전트) 하나. 같은 역할이 두 일을 맡으면 상자도 둘 (id = Claude Code의 작업 번호).
+// One step of a job running in the background (e.g. a deployment). state: run · done · fail
+/// One line of the activity box: a tool or memory that was used. Identical ones are grouped and count goes up; expanding shows details (address, path, preview).
+/// One role box: one working role (subagent). If the same role takes on two jobs, there are two boxes (id = Claude Code's task number).
 struct RoleItem: Equatable, Identifiable {
     var id: String
     var pack: String
     var role: String
     var title: String
-    var state: String      // run · done · fail · ask (물음으로 끝나 답을 기다림)
+    var state: String      // run · done · fail · ask (ended with a question and is waiting for an answer)
     var steps: [ActivityItem]
-    var reply: String      // 그 역할이 한 말 (따로 알리면 소리로 읽히고, 모아서 알리면 글로만 남는다)
-    var gather: Bool       // Aide가 다른 역할과 모아서 답한다
-    var open: String? = nil // 상자 안 버튼 글자 (로그인하기, 탭 열기): 누르면 그 일의 탭을 앞으로 띄운다 (/api/role/open)
-    var model: String = ""  // 그 역할의 세션이 쓰는 모델 (Sonnet · Opus · Haiku): Aide 상자의 배지처럼 보인다
-    var asks = false        // 끝 보고가 사용자에게 묻거나 부탁한다: 접지 않는다
-    // 물음으로 끝난 상자 (2026-12-07, src/asks.ts): 상황 설명, 답 버튼 둘, 지금 읽어 준 물음인지, 답, 누가 이어받았는지
+    var reply: String      // What that role said (if reported separately it is read aloud, if reported in a batch it remains only as text)
+    var gather: Bool       // Aide answers together with other roles
+    var open: String? = nil // Button text inside the box (Log in, Open tab): pressing it brings that job's tab to the front (/api/role/open)
+    var model: String = ""  // The model used by that role's session (Sonnet · Opus · Haiku): shown like the badge on the Aide box
+    var asks = false        // The final report asks or requests something of the user: do not collapse it
+    // Box that ended with a question (2026-12-07, src/asks.ts): explanation of the situation, two answer buttons, whether it is the question just read out, the answer, who took it over
     var context = ""
-    var body = ""           // 물음 위의 보고 글 전체: 펼치면 보인다
+    var body = ""           // The full report text above the question: visible when expanded
     var yes = ""
     var no = ""
-    var listening = false   // Aide가 방금 이 물음을 읽었다: 말로 답하면 여기로 간다
+    var listening = false   // Aide just read this question: an answer by voice goes here
     var answer = ""
     var takenBy: [String] = []
     var skipped = false
-    var stale = false       // 지난 세션의 답 안 한 물음: 곧 보관함으로 옮겨진다 (src/box-tidy.ts)
-    var unheard = false     // 끝 보고를 아직 안 들음 (2026-12-07, src/inbox.ts): 끝난 일로 치지 않고 "보고 대기"로 보인다
-    var hearKey = ""        // 그 보고의 대기함 줄: 카드에 "지금 듣기 · 넘기기"가 붙는다
-    var hearTour = false    // 점검을 통과한 둘러보기가 있는 보고: "둘러보기 · 말로 설명"
+    var stale = false       // Unanswered question from a past session: will soon be moved to the archive (src/box-tidy.ts)
+    var unheard = false     // The final report has not been heard yet (2026-12-07, src/inbox.ts): not counted as finished, shown as "Report waiting"
+    var hearKey = ""        // The queue line of that report: the card gets "Listen now · Skip"
+    var hearTour = false    // A report with a walkthrough that passed the check: "Walkthrough · Explain by voice"
     var waiting: Bool { state == "ask" && answer.isEmpty }
-    /// 역할·프로젝트 없는 상자 (생각 에이전트 aide-self:think 등 에이드 자신). 화면에는 "PM at Aide"로 보인다
-    /// (2026-12-07 사용자). 내부 이름(role "Aide", pack 없음)은 그대로 둔다.
+    /// A box with no role or project (Aide itself, such as the thinking agent aide-self:think). Shown on screen as "PM at Aide"
+    /// (2026-12-07, the user). The internal name (role "Aide", no pack) is left as is.
     var isSelf: Bool { role == "Aide" && pack.isEmpty }
     var shownRole: String { isSelf ? "PM" : roleName(role) }
     var shownPack: String { isSelf ? "Aide" : pack }
-    /// 개요에 쓰는 이름: 생각 에이전트는 "고민"
+    /// The name used in the overview: the thinking agent is "Pondering"
     var askName: String { role == "Aide" && ["고민", "되물음", "Thinking", "Follow-up"].contains { title.hasPrefix($0) } ? L.t("고민", "Thinking") : shownRole }
-    /// 답한 뒤 상자에 남는 한 줄
+    /// The one line left on the box after answering
     var answeredLine: String {
         if answer.isEmpty { return "" }
         if skipped { return L.t("답: \(answer) · 건너뜀", "Answer: \(answer) · skipped") }
@@ -63,7 +63,7 @@ struct RoleItem: Equatable, Identifiable {
     }
 }
 
-/// 못 들은 보고의 버튼 (2026-12-09, 쌓이는 카드 정리: 보고는 카드 한 곳에만 보인다). src/inbox.ts press
+/// Buttons of an unheard report (2026-12-09, tidying up piling cards: a report is shown in only one place, the card). src/inbox.ts press
 struct HearButtons: View {
     let r: RoleItem
     var body: some View {
@@ -86,7 +86,7 @@ struct HearButtons: View {
     }
 }
 
-/// 창 단추 (접기 · 닫기): 흰 바탕에 테두리와 그림자가 있는 네모. 둥근 칩(표시)과 모양이 다르고, 올리면 검게 바뀐다
+/// Window buttons (collapse · close): squares with a white background, a border and a shadow. Shaped differently from the round chips (indicators), and turn black on hover
 struct WindowButton: View {
     let symbol: String
     let help: String
@@ -110,18 +110,18 @@ func closeHelp(_ r: RoleItem) -> String {
 }
 
 extension View {
-    /// 자르는 상자만 자른다. 아주 큰 모양으로 "안 자르기"를 하면 그림이 옅게 달라졌다 (픽셀로 비교했다)
+    /// Only the box that clips does clipping. Doing "no clipping" with a very large shape made the picture faintly different (compared by pixels)
     @ViewBuilder fileprivate func clipped<S: Shape>(to shape: S, if on: Bool) -> some View {
         if on { clipShape(shape) } else { self }
     }
 }
 
-/// 접힌 역할 상자 한 줄 (2026-12-07 사용자): 상태 · 역할 · 맡은 일 · 닫기. 줄을 누르면 다시 펼쳐진다.
-/// 상자의 속만 그린다: 바탕 · 테두리 · 그림자는 roleBox가 열린 상자와 같이 그린다 (여기에도 두면 두 겹이 된다)
+/// One line of a collapsed role box (2026-12-07, the user): status · role · assigned job · close. Pressing the line expands it again.
+/// Draws only the inside of the box: background · border · shadow are drawn by roleBox, the same as for an open box (putting them here too would double them)
 struct FoldedRoleRow: View {
     let r: RoleItem
     let open: () -> Void
-    /// 일하는 중이면 지금 단계, 못 들은 보고면 "보고 대기", 아니면 맡은 일
+    /// The current step if working, "Report waiting" if the report is unheard, otherwise the assigned job
     private var line: String {
         if r.state == "run" { return r.steps.last.map { "\(r.title) · \($0.title)" } ?? r.title }
         if r.unheard { return r.title }
@@ -156,8 +156,8 @@ struct FoldedRoleRow: View {
     }
 }
 
-/// Aide 자신의 대답에 달린 버튼 (지식 지도): Aide 상자에 있다. 누르면 /api/role/open?task=… (cc/main.ts openTask).
-/// 역할의 답 버튼은 그 역할 상자에 있다 (2026-12-07).
+/// A button attached to Aide's own answer (knowledge map): it is on the Aide box. Pressing it calls /api/role/open?task=… (openTask in cc/main.ts).
+/// A role's answer buttons are on that role's box (2026-12-07).
 struct RoleOffer: Equatable, Identifiable {
     var task: String
     var label: String
@@ -165,52 +165,52 @@ struct RoleOffer: Equatable, Identifiable {
     var id: String { task }
 }
 
-/// 끝난 일 보고의 대기열 (2026-12-06, src/inbox.ts): 대화 중에 끝난 역할의 보고는 바로 말하지 않고 여기 기다린다.
-/// 줄마다 "지금 듣기"는 그 보고를 먼저 읽고, "넘기기"는 읽지 않고 뺀다 (/api/role/open?task=inbox:now:<id> · inbox:skip:<id>).
+/// The queue of finished-job reports (2026-12-06, src/inbox.ts): a report from a role that finishes during a conversation is not spoken right away and waits here.
+/// On each line, "Listen now" reads that report first, and "Skip" removes it without reading (/api/role/open?task=inbox:now:<id> · inbox:skip:<id>).
 struct InboxInfo: Equatable {
-    /// tour: 점검을 통과한 둘러보기 대본이 있는 보고 (src/show.ts reportKind "ready"). 줄 버튼이 "둘러보기 · 말로 설명" 둘이다
+    /// tour: a report with a walkthrough script that passed the check (src/show.ts reportKind "ready"). The line has two buttons, "Walkthrough · Explain by voice"
     struct Item: Equatable, Identifiable { var id: String; var who: String; var title: String; var tour: Bool = false }
     var count: Int
     var roles: [String]
     var asked: Bool
     var later: Bool
     var items: [Item]
-    /// 소리로 한 물음·제안이 답을 기다려서 목록의 보고를 묻지 않는 중 (2026-12-09, src/inbox.ts waiting)
+    /// A spoken question or suggestion is waiting for an answer, so the reports in the list are not being asked about (2026-12-09, src/inbox.ts waiting)
     var waiting: Bool = false
 }
 
-/// 지난번에 하다 끊긴 일 (2026-12-06, src/resume.ts): 에이드가 켜질 때 찾는다 (재시작, 토큰 한도, 따로 도는 수집의 끊김).
-/// "이어서 하기"는 그 역할을 이어 부르고, "그만두기"는 다시 묻지 않는다 (/api/role/open?task=resume:go · resume:drop).
+/// Jobs cut off last time (2026-12-06, src/resume.ts): found when Aide starts (restart, token limit, interruption of a separately running collection).
+/// "Resume" calls that role again to continue, and "Drop" does not ask again (/api/role/open?task=resume:go · resume:drop).
 struct ResumeInfo: Equatable {
     struct Item: Equatable { var who: String; var goal: String; var why: String }
     var count: Int
     var items: [Item]
     var asked: Bool
     var later: Bool
-    var going: [Item] = []   // 지금 이어 맡기는 중: 그 역할 상자가 뜨면 빠진다 (2026-12-08)
-    var failed = false       // items가 모두 이어 하지 못한 일
+    var going: [Item] = []   // Being handed off to continue now: removed once that role's box appears (2026-12-08)
+    var failed = false       // All of the items are jobs that could not be resumed
 }
 
-/// 다시 켜는 단계 (2026-12-09, D59, src/restart-view.ts): 역할 마무리 → 조용해지면 3초 → 저장하고 끄기 → 켜는 중 → 켜졌어요 → 끊긴 일 이어 맡기기.
-/// until: 지금 단계가 끝나는 시각 (남은 초를 센다), since·est: 막대가 차는 처음과 예상 끝 (est가 없으면 막대만 움직인다).
+/// Restart stages (2026-12-09, D59, src/restart-view.ts): roles wrap up → 3 seconds once it is quiet → save and shut down → starting up → started → hand off the cut-off jobs to continue.
+/// until: the time the current stage ends (the remaining seconds are counted), since·est: the start of the bar's fill and the expected end (without est, the bar only moves).
 struct RestartInfo: Equatable {
     struct Step: Equatable { var key: String; var text: String; var state: String }
     var steps: [Step]
-    var box = false          // 상자만 다시 띄우는 것 (제목이 다르다)
+    var box = false          // Only brings the box up again (the title is different)
     var until: Double?
     var upTo = false
     var since: Double?
     var est: Double?
     var now: Step? { steps.first { $0.state == "now" } }
     var over: Bool { !steps.isEmpty && steps.allSatisfy { $0.state == "done" } }
-    /// 새 에이드가 뜨기 전까지: 다른 상자는 흐리게 막는다 (D73)
+    /// Until the new Aide comes up: the other boxes are dimmed and blocked (D73)
     var blocking: Bool { ["build", "drain", "quiet", "save", "off"].contains(now?.key ?? "") }
-    /// 저장하기 전까지만 중단할 수 있다
+    /// Can be aborted only before saving
     var cancelable: Bool { ["build", "drain", "quiet"].contains(now?.key ?? "") }
 }
 
 extension View {
-    /// 다시 켜는 동안의 다른 상자: 흐리게, 눌리지 않게
+    /// Other boxes during a restart: dimmed and not clickable
     func restartBlocked(_ on: Bool) -> some View { opacity(on ? 0.35 : 1).allowsHitTesting(!on) }
 }
 
@@ -223,18 +223,18 @@ struct ActivityItem: Equatable, Identifiable {
     var details: [String]
     var link: String?
     var state: String
-    var notes: [MemNote] = []   // 기억: 판단의 근거가 된 메모 전부 (그 자리에서 고친다)
+    var notes: [MemNote] = []   // Memory: all the notes that were the basis of the judgment (edited right there)
 }
 
-/// 팩 안의 메모 한 줄. index는 팩 파일 memories 배열의 자리 (고칠 때 쓴다).
+/// One note line in a pack. index is its position in the memories array of the pack file (used when editing).
 struct MemNote: Equatable, Identifiable {
     var pack: String
     var index: Int
     var text: String
-    var common: Bool          // 롤 전용이 아닌 팩 공통 메모
-    var key: String? = nil    // applicant.json 항목 ("facts.relocation") 또는 이력서 조각
-    var title: String? = nil  // 판단 근거의 짧은 제목 (리로케이션). 누르면 내용이 펼쳐진다
-    var readonly = false      // 이력서 조각: 보기만
+    var common: Bool          // A note common to the pack, not specific to a role
+    var key: String? = nil    // An applicant.json entry ("facts.relocation") or a résumé fragment
+    var title: String? = nil  // Short title of the basis for the judgment (relocation). Pressing it expands the content
+    var readonly = false      // Résumé fragment: view only
     var id: String { key.map { "\(pack)#\($0)" } ?? "\(pack)#\(index)" }
 }
 
@@ -242,10 +242,10 @@ struct WorkStep: Equatable, Identifiable {
     var text: String
     var state: String
     var id: Int
-    var icon: String = ""   // http(s) 주소 · 파일 경로 · "sf:이름"
+    var icon: String = ""   // http(s) address · file path · "sf:name"
 }
 
-// 스킬 녹화 중 (recorder.ts). 최근 단계 몇 개만 보인다.
+// A skill is being recorded (recorder.ts). Only the last few steps are shown.
 struct RecInfo: Equatable {
     var started: Date
     var count: Int
@@ -255,106 +255,106 @@ struct RecInfo: Equatable {
 struct UIList: Equatable {
     var title: String?
     var items: [String]
-    var selected: Int?   // items 안의 0부터 세는 번호
+    var selected: Int?   // 0-based number within items
 }
 
 final class OverlayState: ObservableObject {
     @Published var mode = "idle"
-    @Published var level: Double = 0      // 0...1 마이크 크기
-    @Published var roles: [RoleItem] = []   // 일하는 역할마다 상자 하나
-    @Published var offers: [RoleOffer] = []  // 역할 보고의 버튼 (Aide 상자 안)
-    @Published var inbox: InboxInfo?         // 기다리는 끝난 일 보고 (지금 듣기 · 나중에)
-    @Published var resume: ResumeInfo?       // 지난번에 끊긴 일 (이어서 하기 · 그만두기)
-    @Published var restart: RestartInfo?     // 다시 켜는 중의 단계 (D59)
-    @Published var myTurn: Int = 0           // 커맨드 센터 작업 보드의 확인 필요 수 (2026-12-09, 20초마다)
-    @Published var room: CGFloat = 0             // 상자 창이 쓸 수 있는 높이 (창 윗변에서 화면 바닥까지). 0이면 아직 모른다
-    let spot = ScrollSpot()                      // 에이드 아래 상자들의 스크롤 자리
-    // 펼침·접힘은 상자 앱을 다시 켜도 그대로 (2026-12-09, 이유: 열려 있던 카드가 접혀 있다): 바뀔 때마다 적고,
-    // 다시 켠 뒤 상자 목록이 처음 오면 되살린다 (Overlay.syncFolds)
-    @Published var minimized: [String: String] = [:] { didSet { UserDefaults.standard.set(minimized, forKey: "aide.box.minimized") } } // "–"로 한 줄로 접은 상자: id → 접을 때의 상태 (상태가 바뀌면, 예: 묻게 되면, 다시 펼친다)
-    @Published var reading: String?              // 지금 소리로 읽는 보고의 상자
-    @Published var userOpen: Set<String> = [] { didSet { UserDefaults.standard.set(Array(userOpen), forKey: "aide.box.userOpen") } } // 사용자가 접힌 줄을 눌러 펼친 상자
-    /** 지난번 상자 앱이 적어 둔 펼침·접힘: 상자 목록이 처음 오면 한 번 되살린다 */
+    @Published var level: Double = 0      // 0...1 mic level
+    @Published var roles: [RoleItem] = []   // One box for each working role
+    @Published var offers: [RoleOffer] = []  // Buttons for a role report (inside the Aide box)
+    @Published var inbox: InboxInfo?         // Pending report on finished work (listen now · later)
+    @Published var resume: ResumeInfo?       // Work cut off last time (continue · drop)
+    @Published var restart: RestartInfo?     // Stage while restarting (D59)
+    @Published var myTurn: Int = 0           // Number of items needing review on the command center task board (2026-12-09, every 20 seconds)
+    @Published var room: CGFloat = 0             // Height the box window can use (from the window's top edge to the bottom of the screen). 0 means not yet known
+    let spot = ScrollSpot()                      // Scroll position of the boxes below Aide
+    // Expanded and collapsed states persist even when the box app is restarted (2026-12-09, reason: a card that had been open was collapsed): written down on every change,
+    // and restored when the box list first arrives after a restart (Overlay.syncFolds)
+    @Published var minimized: [String: String] = [:] { didSet { UserDefaults.standard.set(minimized, forKey: "aide.box.minimized") } } // Boxes collapsed to one line with "–": id → state at the time of collapsing (if the state changes, e.g. it starts asking, expand it again)
+    @Published var reading: String?              // Box of the report currently being read aloud
+    @Published var userOpen: Set<String> = [] { didSet { UserDefaults.standard.set(Array(userOpen), forKey: "aide.box.userOpen") } } // Box the user expanded by clicking the collapsed line
+    /** Expanded and collapsed states written down by the previous box app: restored once, when the box list first arrives */
     var keptFolds: (open: Set<String>, minimized: [String: String])? = (
         Set((UserDefaults.standard.array(forKey: "aide.box.userOpen") as? [String]) ?? []),
         (UserDefaults.standard.dictionary(forKey: "aide.box.minimized") as? [String: String]) ?? [:])
-    @Published var parked = 0                    // 오래 답이 없어 커맨드 센터로 옮긴 물음 수 (src/box-tidy.ts)
-    @Published var foldedRoleTools: Set<String> = [] // 도구 줄을 접어 둔 역할 상자 (제목 한 줄만)
-    @Published var sayBy: String?           // 지금 말하는 사람: 역할 상자의 id, 없으면 Aide
-    @Published var ccEars = false         // 받아쓰기를 Claude Code가 듣는다 (이 앱의 마이크는 막대 · 자막 · 예비용)
-    @Published var talkByClick = false    // 이번 듣기를 마이크 버튼으로 켰다: 끝내면 보내지 않고 입력칸에 글로 넣는다
-    @Published var talkSince: Date?       // 말하기 모드를 켠 시각 (듣는 중에만 값이 있다: 상자에 흐른 시간을 보여 준다)
-    @Published var heard = ""             // 받아쓴 말
-    @Published var reply = "" { didSet { saidLog.add(reply) } } // Aide의 대답 (전체 글: 한 번에 보인다)
-    // 앞서 한 말과 넘겨 보는 자리 (Said.swift). 말은 상자 앱을 다시 켜도 남는다
+    @Published var parked = 0                    // Number of questions moved to the command center after going unanswered for a long time (src/box-tidy.ts)
+    @Published var foldedRoleTools: Set<String> = [] // Role boxes with the tool lines collapsed (title line only)
+    @Published var sayBy: String?           // Who is speaking now: the role box's id, or Aide if none
+    @Published var ccEars = false         // Claude Code listens for dictation (this app's mic is for the bar · captions · backup)
+    @Published var talkByClick = false    // This listening session was started with the mic button: when it ends, don't send; put it in the input field as text
+    @Published var talkSince: Date?       // Time talk mode was turned on (has a value only while listening: the box shows the elapsed time)
+    @Published var heard = ""             // Dictated words
+    @Published var reply = "" { didSet { saidLog.add(reply) } } // Aide's answer (full text: shown all at once)
+    // Things said earlier and the position while paging through them (Said.swift). What was said remains even when the box app is restarted
     @Published var saidLog = SaidLog((UserDefaults.standard.array(forKey: "aide.box.said") as? [String]) ?? []) {
         didSet { if saidLog.items != oldValue.items { UserDefaults.standard.set(saidLog.items, forKey: "aide.box.said") } } }
-    @Published var said: Int?             // 지금 말하는 문장이 시작하는 자리 (reply 안에서, UTF-16 단위). 없으면 예전처럼 속도로만 따라간다
-    @Published var sayTo: Int?            // 지금 말하는 문장이 끝나는 자리
-    @Published var sayMs: Double?         // 지금 문장의 말소리가 이어지는 시간 (ms). 있으면 자막이 이 시간에 맞춰 따라간다
-    @Published var sayAt: Double?         // 지금 문장의 소리가 시작하는 시각 (epoch ms). 글은 이보다 먼저 상자에 온다
-    @Published var tool = ""              // 지금 쓰는 도구 (예: "브라우저 열기")
-    @Published var pack: String?          // 지금 프로젝트 팩 (예: "Acme")
-    @Published var role: String?          // 지금 역할 (예: "PM")
-    @Published var list: UIList?          // 고를 것이 있을 때 아래로 내려오는 목록
-    @Published var asks = false            // 에이드의 글이 답을 기다린다 (src/ask-buttons.ts boxButtons)
-    @Published var picks: [String] = []   // 그 물음의 답 버튼 이름들: 네 · 아니요, 두 선택지, 열린 물음이면 없음 (직접 답하기만)
-    @Published var receipt: String?       // 기억을 쓴 기록 한 줄
-    @Published var steps: [WorkStep] = [] // 뒤에서 도는 작업 단계
-    @Published var rec: RecInfo?          // 스킬 녹화 중
-    @Published var compact = false        // 말이 끝난 뒤 녹화 줄만 남긴 상태
-    @Published var mini = false           // 쉬는 중: 붓자국 원 + 연필만
-    @Published var speed: Double = 1.0    // 말 속도 (배속 버튼)
-    @Published var writing = false        // 쓰기 상자가 열려 있다
-    @Published var draft = ""             // 쓰는 중인 글
-    @Published var focusTick = 0          // 바뀌면 입력창에 커서를 둔다
-    @Published var shot: String?          // 이번 말에 에이드가 본 화면 (스크린샷 파일 경로)
+    @Published var said: Int?             // Where the sentence being spoken now starts (within reply, in UTF-16 units). If absent, follow by speed only, as before
+    @Published var sayTo: Int?            // Where the sentence being spoken now ends
+    @Published var sayMs: Double?         // How long the speech for the current sentence lasts (ms). If present, captions follow along in time with it
+    @Published var sayAt: Double?         // Time the audio for the current sentence starts (epoch ms). The text reaches the box before this
+    @Published var tool = ""              // Tool in use now (e.g. "Opening browser")
+    @Published var pack: String?          // Current project pack (e.g. "Acme")
+    @Published var role: String?          // Current role (e.g. "PM")
+    @Published var list: UIList?          // List that drops down when there is something to choose
+    @Published var asks = false            // Aide's text is waiting for an answer (src/ask-buttons.ts boxButtons)
+    @Published var picks: [String] = []   // Names of that question's answer buttons: yes · no, two options, or none for an open question (only answering directly)
+    @Published var receipt: String?       // One line recording that memory was used
+    @Published var steps: [WorkStep] = [] // Steps of work running in the background
+    @Published var rec: RecInfo?          // Recording a skill
+    @Published var compact = false        // State where only the recording line is left after speech ends
+    @Published var mini = false           // Idle: just the brushstroke circle + pencil
+    @Published var speed: Double = 1.0    // Speech speed (playback speed button)
+    @Published var writing = false        // The writing box is open
+    @Published var draft = ""             // Text being written
+    @Published var focusTick = 0          // When this changes, put the cursor in the input field
+    @Published var shot: String?          // Screen Aide saw for this utterance (screenshot file path)
     @Published var shotImage: NSImage?
-    @Published var shots: [String] = []          // 이번 말에서 본 화면들 (화면이 바뀌어 다시 찍으면 늘어난다)
+    @Published var shots: [String] = []          // Screens seen during this utterance (grows when the screen changes and is captured again)
     @Published var shotImages: [String: NSImage] = [:]
-    @Published var shotIndex = 0                 // 지금 보는 장
-    @Published var shotOpen = false              // 펼침: 새 화면이면 3초 펼치고 스스로 접힌다
-    @Published var engineModel = ""              // 지금 생각하는 모델 (Haiku · Sonnet · Opus)
-    @Published var engineCU = false              // 컴퓨터 유즈 켜짐
-    @Published var shortcut: ShortcutMark?       // 모델 판단 없이 코드가 바로 보낸 말 (바로가기·스킬): 표시 + "이건 아니야"
-    @Published var continuing: ContinueMark?     // 이번 말이 이어 받을 에이드의 마지막 물음 (✕로 새로 시작)
-    @Published var replyOpen = false             // 다 말한 대답을 펼침 (말하는 동안만 크고, 끝나면 두 줄로 줄어든다)
-    @Published var heardOpen = false             // 접힌 내 말을 펼침 (내 말은 한 번 보여 준 뒤 한 줄로 접힌다)
-    @Published var notice: String?        // 입력줄 위에 잠깐 보이는 안내 (예: 입력된 내용이 없어요)
+    @Published var shotIndex = 0                 // Page being viewed now
+    @Published var shotOpen = false              // Expanded: for a new screen, expands for 3 seconds and collapses on its own
+    @Published var engineModel = ""              // Model thinking now (Haiku · Sonnet · Opus)
+    @Published var engineCU = false              // Computer use on
+    @Published var shortcut: ShortcutMark?       // Speech the code sent directly without a model judgment (shortcuts · skills): marker + "not this"
+    @Published var continuing: ContinueMark?     // Aide's last question that this utterance will pick up from (✕ starts fresh)
+    @Published var replyOpen = false             // Expand an answer that has finished being spoken (it is large only while speaking, and shrinks to two lines when done)
+    @Published var heardOpen = false             // Expand my collapsed words (my words are shown once and then collapse to one line)
+    @Published var notice: String?        // Notice shown briefly above the input line (e.g. Nothing was entered)
     @Published var why = ""                      // first run: one short reason under what Aide does now ("" hides it)
     @Published var light = ""                    // first run guide: the lit part of Aide's card ("mine", "now", "arrow"; "" none)
-    @Published var activity: [ActivityItem] = [] // 이번 말에서 쓴 도구·기억
-    @Published var expanded: Set<String> = []    // 펼친 활동 줄
-    @Published var usageOpen = false             // Claude Code 사용량 칸을 폈다 (ClaudeUsage.swift)
-    @Published var usage: [UsageRow]?            // 마지막으로 읽은 한도 (다시 펼 때 먼저 보이고 새로 읽는다)
+    @Published var activity: [ActivityItem] = [] // Tools and memory used during this utterance
+    @Published var expanded: Set<String> = []    // Expanded activity line
+    @Published var usageOpen = false             // The Claude Code usage section is expanded (ClaudeUsage.swift)
+    @Published var usage: [UsageRow]?            // Last limits read (shown first when expanded again, then read anew)
     @Published var usageAt: Date?
     @Published var usageLoading = false
-    @Published var historyAlways = false         // 설정 "히스토리 항상 보여주기" (기본 꺼짐: 도구 줄은 숨긴다)
+    @Published var historyAlways = false         // Setting "Always show history" (off by default: tool lines are hidden)
     @Published var historyOpen: Set<String> = [] // role cards whose tool lines were opened with "History" (role card ids)
-    @Published var textOpen: Set<String> = []    // "펼치기"로 긴 글을 연 곳 (역할 상자 id, "resume")
-    @Published var activityHidden = false        // ✕로 이번 말 동안 숨김
+    @Published var textOpen: Set<String> = []    // Where long text was opened with "Expand" (role box id, "resume")
+    @Published var activityHidden = false        // Hidden with ✕ for the rest of this utterance
     @Published var flashGone: Set<String> = []
-    @Published var askField: String?             // 에이드가 물은 지원서 칸: 다음에 쓰는 글은 그 칸의 답이 된다   // 끝나고 사라진 도구 줄 (도구는 잠깐 나왔다 사라진다)
-    var turnAt: Double = 0                       // 이번 말의 시각 (커맨드 센터에서 그 대화를 찾는 열쇠)
-    var hold = false                      // 대답을 기다리는 중 (예: 녹화한 스킬 저장할까요?): 말이 끝나도 숨기지 않는다
+    @Published var askField: String?             // Application form field Aide asked about: the next thing written becomes the answer for that field   // Tool lines that finished and disappeared (a tool shows up briefly, then disappears)
+    var turnAt: Double = 0                       // Time of this utterance (the key for finding that conversation in the command center)
+    var hold = false                      // Waiting for an answer (e.g. Should I save the recorded skill?): don't hide even when speech ends
 }
 
-// 에이드는 흑백과 은색이다 (2026-12-07, 이유: 흑백 톤, 흰색은 은빛에 가깝게).
-// 역할 상자의 테두리는 프로젝트 색(packColor), 역할 이름과 갓은 역할 색(soulColor): 둘은 다른 것이다 (2026-12-07 사용자).
-// 상태는 색이 아니라 굵기 · 명암 · 모양으로 가른다 (BoxEdge, roleStatus).
-let ink = Color(white: 0.09)                                  // 검정: 글자, 누르는 것, 나를 기다리는 것
-let paper = Color(red: 0.953, green: 0.956, blue: 0.964)      // 은빛 흰색
-/// 상자 바탕: 위는 거의 희고 아래로 은색
+// Aide is black, white and silver (2026-12-07, reason: black-and-white tone, with white close to silver).
+// A role box's border is the project color (packColor), while the role name and gat (traditional Korean hat) are the role color (soulColor): the two are different things (2026-12-07 user).
+// State is told apart not by color but by thickness, shade and shape (BoxEdge, roleStatus).
+let ink = Color(white: 0.09)                                  // Black: text, things to press, things waiting for me
+let paper = Color(red: 0.953, green: 0.956, blue: 0.964)      // Silvery white
+/// Box background: almost white at the top, turning silver toward the bottom
 let silverFill = LinearGradient(colors: [Color(red: 0.982, green: 0.984, blue: 0.990), Color(red: 0.916, green: 0.922, blue: 0.936)],
                                 startPoint: .top, endPoint: .bottom)
-/// 은색 테: 빛 받는 위는 밝고 아래는 짙다
+/// Silver rim: bright at the top where the light hits, dark at the bottom
 private func silverEdge(_ dark: Double) -> LinearGradient {
     LinearGradient(colors: [Color(white: min(0.97, dark + 0.2)), Color(red: dark - 0.01, green: dark, blue: dark + 0.025), Color(white: min(0.95, dark + 0.12))],
                    startPoint: .topLeading, endPoint: .bottomTrailing)
 }
-/// 상자 테두리 = 상태. plain: 내 상자 · 메모 / aide: 에이드 / run: 일하는 중 / done: 끝남 / unheard: 보고 대기
-/// ask: 답을 기다림 (검은 선) / live: 지금 듣는 중 (굵은 검은 선) / fail: 멈춤 · 실패 (끊긴 검은 선)
-/// aideLive: 프로젝트 없는 생각 상자의 물음을 지금 듣는 중 (에이드 상자와 같은 은색, 굵게만)
+/// Box border = state. plain: my box · memo / aide: Aide / run: working / done: finished / unheard: report pending
+/// ask: waiting for an answer (black line) / live: listening now (thick black line) / fail: stopped · failed (broken black line)
+/// aideLive: now listening to the question of a thought box with no project (same silver as the Aide box, only thicker)
 enum BoxEdge {
     case plain, aide, aideLive, run, done, unheard, ask, live, fail
     var stroke: AnyShapeStyle {
@@ -380,7 +380,7 @@ enum BoxEdge {
         }
     }
 }
-/// 멈추기: 검은 원 안의 흰 네모 (모양이 뜻이다)
+/// Stop: a white square inside a black circle (the shape is the meaning)
 struct StopDot: View {
     var size: CGFloat = 20
     var body: some View {
@@ -391,23 +391,23 @@ struct StopDot: View {
     }
 }
 private let boxWidth: CGFloat = 386        // 12 + 280 + 10 + 72 + 12
-private let slotSpring = Animation.spring(response: 0.55, dampingFraction: 0.72) // 팩 꽂기·모자 쓰기: 보는 사람이 따라올 만큼
+private let slotSpring = Animation.spring(response: 0.55, dampingFraction: 0.72) // Plugging in a pack and putting on a hat: slow enough for the viewer to follow
 
-/// 화면에 보이는 역할 이름. 내부 이름(이벤트, 기억, 커맨드 센터 기록)은 그대로 둔다.
-/// "Application Writer" → "Applier" (2026-12-02, 이유: 짧고 읽기 쉬운 이름, 두 언어 같은 이름)
+/// Role name shown on screen. Internal names (events, memory, command center records) stay as they are.
+/// "Application Writer" → "Applier" (2026-12-02, reason: short, easy-to-read name, the same name in both languages)
 func roleName(_ role: String) -> String {
     switch role.lowercased() {
     case "application writer": return "Applier"
     default: return role
     }
 }
-/// 팩(프로젝트) 색: 커맨드 센터(cc/app.html :root)의 프로젝트 색과 같게. 거기 없는 팩(Knowledge Map, Partnership)만 여기서 정했다.
-/// 모르는 팩은 이름으로 정한 색.
+/// Pack (project) color: kept the same as the project colors in the command center (cc/app.html :root). Only the packs not there (Knowledge Map, Partnership) were set here.
+/// An unknown pack gets a color derived from its name.
 func packColor(_ pack: String) -> Color {
     func hex(_ v: Int) -> Color { Color(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255) }
     switch pack.lowercased().replacingOccurrences(of: " ", with: "") {
     case "jobsearch": return hex(0x5f9e7c)
-    case "aide": return hex(0x1d1e22) // 에이드의 색은 먹빛 검정 (2026-12-06 사용자)
+    case "aide": return hex(0x1d1e22) // Aide's color is ink black (2026-12-06 user)
     case "knowledgemap", "knowmap": return hex(0xc0587a)
     case "partnership": return hex(0xd9825f)
     default:
@@ -416,10 +416,10 @@ func packColor(_ pack: String) -> Color {
     }
 }
 private let ease = Animation.easeInOut(duration: 0.28)
-private let quick = Animation.easeOut(duration: 0.16) // 누른 것에 대한 반응: 처음부터 빠르게 나타난다
+private let quick = Animation.easeOut(duration: 0.16) // Response to something pressed: appears quickly right from the start
 private let drawerSpring = Animation.spring(response: 0.32, dampingFraction: 0.86)
 
-/// 목소리 크기에 따라 움직이는 막대 네 개 (말하기 모드 표시). 소리가 없으면 납작하게 가라앉는다.
+/// Four bars that move with voice volume (talk mode indicator). With no sound they settle down flat.
 struct LevelBars: View {
     var level: Double
     var color: Color
@@ -438,18 +438,18 @@ struct LevelBars: View {
 
 struct OrbView: View {
     @ObservedObject var s: OverlayState
-    var aideHat = false // 쉬는 중의 작은 원: 이름표 없이 붓자국 원만
+    var aideHat = false // The small circle while idle: just the brushstroke circle, no name tag
     var forPack: String? = nil
-    var showRoleChip = true // 역할 상자는 이름을 제목 줄에 달아서 원 아래 칩은 뺀다 (2026-12-06, 사용자)
-    var forRole: String? = nil // 역할 상자의 원: 그 역할의 모자와 이름 칩 (Aide 상자의 원과 같은 모양)
-    @State private var bump: Double = 0 // 팩이 꽂힐 때 한 번 커졌다 돌아온다
-    private var role: String? { forRole } // Aide 본체의 원은 늘 은색 Aide: 역할은 역할 상자에서만 보인다 (2026-12-06)
+    var showRoleChip = true // A role box carries the name in its title line, so the chip under the circle is left out (2026-12-06, user)
+    var forRole: String? = nil // Circle of a role box: that role's hat and name chip (same shape as the circle of the Aide box)
+    @State private var bump: Double = 0 // When a pack is plugged in, grows once and returns
+    private var role: String? { forRole } // The circle of Aide itself is always the silver Aide: roles show only in role boxes (2026-12-06)
 
-    // 쉬는 중에는 멈춘 그림 한 장이다: 매 프레임 다시 그리지 않는다 (EnsoView · GatView가 쉼에는 시계를 멈춘다).
-    // 2026-11-26에 쟀다: 쉬는 동안에도 계속 그려서 Aide 앱이 11시간 46분 평균 CPU 35%를 썼다.
+    // While idle it is a single still picture: it is not redrawn every frame (EnsoView · GatView stop their clocks when idle).
+    // Measured on 2026-11-26: it kept drawing even while idle, so the Aide app used an average of 35% CPU over 11 hours 46 minutes.
 
     var body: some View {
-        // 2026-12-06, 이유: 에이드 = 닫히지 않는 수묵 붓자국 원, 역할 = 갓 쓴 혼불 (Look.swift). 예전의 일렁이는 동그라미와 모자는 뺐다.
+        // 2026-12-06, reason: Aide = an ink wash brushstroke circle that never closes, role = a soul flame wearing a gat (traditional Korean hat) (Look.swift). The old wavering circle and hat were removed.
         Group {
             if let role {
                 GatView(role: role, state: s.mode == "idle" ? "rest" : "think", size: 44)
@@ -459,7 +459,7 @@ struct OrbView: View {
         }
             .scaleEffect(1 + bump * 0.12)
             .frame(width: 72, height: 72)
-            // 이름 칩은 동그라미 아래에 늘 달려 있다 (모자와 같은 규칙): 역할이 있으면 그 역할의 이름과 색, 없으면 흰 Aide 칩
+            // The name chip always hangs under the circle (same rule as the hat): with a role, that role's name and color; without one, a white Aide chip
             .overlay(alignment: .bottom) {
                 Group {
                     if let role {
@@ -483,12 +483,12 @@ struct OrbView: View {
     }
 }
 
-// 고를 것이 있을 때 상자 아래로 내려오는 번호 목록
+// Numbered list that drops down below the box when there is something to choose
 struct ListDrawer: View {
     let list: UIList
 
     private var items: [String] { Array(list.items.prefix(10)) }
-    // 짧은 항목이 많으면 두 열로: 1~5 왼쪽, 6~10 오른쪽
+    // Two columns when there are many short items: 1–5 on the left, 6–10 on the right
     private var twoColumns: Bool { items.count >= 6 && items.allSatisfy { $0.count <= 18 } }
 
     private func row(_ i: Int) -> some View {
@@ -546,13 +546,13 @@ struct ListDrawer: View {
     }
 }
 
-// 도구 아이콘: 앱 아이콘처럼 둥근 사각 타일. 주소 뒤 #bg=색&pad=여백&zoom=확대 (src/icons.ts)
+// Tool icon: a rounded square tile like an app icon. After the address, #bg=color&pad=padding&zoom=zoom (src/icons.ts)
 struct ToolIcon: View {
     let src: String
     private let size: CGFloat = 20
 
     private var parts: (path: String, bg: Color, pad: CGFloat, zoom: CGFloat) {
-        // 빈 주소("")도 안전하게: split은 빈 배열을 돌려주므로 components를 쓴다 (빈 주소 → 기본 아이콘)
+        // Safe even with an empty address (""): split returns an empty array, so components is used (empty address → default icon)
         let bits = src.components(separatedBy: "#")
         var bg = src.hasPrefix("sf:") ? Color(white: 0.28) : Color.white, pad: CGFloat = 2, zoom: CGFloat = 1
         if bits.count > 1 {
@@ -560,7 +560,7 @@ struct ToolIcon: View {
                 let p = kv.split(separator: "=").map(String.init)
                 guard p.count == 2 else { continue }
                 switch p[0] {
-                case "bg": if let v = Int(p[1], radix: 16) { bg = Color(white: (0.299 * Double((v >> 16) & 255) + 0.587 * Double((v >> 8) & 255) + 0.114 * Double(v & 255)) / 255) } // 타일 색은 밝기만
+                case "bg": if let v = Int(p[1], radix: 16) { bg = Color(white: (0.299 * Double((v >> 16) & 255) + 0.587 * Double((v >> 8) & 255) + 0.114 * Double(v & 255)) / 255) } // Tile color is brightness only
                 case "pad": pad = CGFloat(Double(p[1]) ?? 2)
                 case "zoom": zoom = CGFloat(Double(p[1]) ?? 1)
                 default: break
@@ -590,17 +590,17 @@ struct ToolIcon: View {
                 }
             }
         }
-        .grayscale(1) // 사이트 · 앱 아이콘도 흑백
+        .grayscale(1) // Site · app icons are black and white too
         .frame(width: size, height: size)
         .clipShape(tile)
         .overlay(tile.stroke(ink.opacity(0.1), lineWidth: 0.5))
     }
 }
 
-// 에이드가 쓰는 도구들: 한 줄에 하나 (아이콘 · 하는 일 · 도는 중/끝)
+// Tools Aide is using: one per line (icon · what it does · running/done)
 struct ToolsView: View {
     let steps: [WorkStep]
-    @State private var open = false   // 접힘: 지금 단계 한 줄만 (2026-12-04)
+    @State private var open = false   // Collapsed: only one line for the current step (2026-12-04)
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if steps.count > 1 {
@@ -637,7 +637,7 @@ struct ToolsView: View {
     }
 }
 
-// 스킬 녹화 줄: 깜빡이는 검은 기록 타일 · 기록 중 0:12 · 3단계 · 끝내기, 아래에 최근 단계 (도구 줄과 같은 모양)
+// Skill recording line: blinking black record tile · Recording 0:12 · 3 steps · Finish, with recent steps below (same shape as the tool lines)
 struct RecBar: View {
     let rec: RecInfo
     @State private var on = false
@@ -683,9 +683,9 @@ struct RecBar: View {
     }
 }
 
-// 생각 중: 점 세 개가 차례로
+// Thinking: three dots in turn
 struct ThinkingDots: View {
-    var label: String? = nil  // 지금 하는 일 (예: 이력서 올리는 중). 없으면 "생각 중"
+    var label: String? = nil  // What it is doing now (e.g. uploading the resume). If none, "Thinking"
     var body: some View {
         TimelineView(.animation) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
@@ -701,21 +701,21 @@ struct ThinkingDots: View {
     }
 }
 
-// 두 상자: 위는 내 말(왼쪽 끝 멈추기 버튼), 아래는 에이드(왼쪽 위 팩 → 모자 쓴 동그라미, 오른쪽에 말, 아래 도구)
+// Two boxes: the top one is what I say (stop button at the left end), the bottom one is Aide (pack at top left → circle wearing a hat, speech on the right, tools below)
 struct OverlayView: View {
     @ObservedObject var s: OverlayState
-    /// 창에 올릴 때: 내용을 창의 오른쪽 위에 붙인다 (크기를 잴 때는 붙이지 않는다)
+    /// When putting it in the window: pin the content to the window's top right (not pinned when measuring the size)
     var pinned = false
 
-    // 멈추기는 Aide가 일하는 동안만
+    // Stop is shown only while Aide is working
     private var busy: Bool { ["thinking", "speaking", "tool", "working"].contains(s.mode) }
-    private let replyWidth: CGFloat = boxWidth - 24 - 80 - 10   // 에이드 대답 글의 너비 (모자 동그라미 오른쪽)
-    // 내가 한 말: 말하는 동안과 보낸 직후(에이드가 대답을 시작하기 전)에는 한 번 다 보여 주고, 그 뒤로는 한 줄로 접힌다 (2026-12-05 사용자)
+    private let replyWidth: CGFloat = boxWidth - 24 - 80 - 10   // Width of Aide's reply text (right of the hat circle)
+    // What I said: shown in full once while I am speaking and right after sending (before Aide starts replying), then collapsed to one line (2026-12-05 user)
     private var heardFolded: Bool { s.mode != "listening" && !s.heardOpen && (s.mode == "speaking" || !s.reply.isEmpty) }
 
-    // 도구 줄: 작업 단계 + 쓴 기억(뇌) + AI가 쓰는 도구(공구)
+    // Tool lines: work steps + memories used (brain) + tools the AI uses (wrench)
     private var tools: [WorkStep] {
-        s.steps // 도구 한 번 한 번은 모자 오른쪽 위로 지나가고, 기억은 메모 상자에 쌓인다
+        s.steps // Each individual tool use passes by at the top right of the hat, and memories pile up in the memo box
     }
     // Aide's card looks as it did with the History button closed. The button is gone;
     // a small arrow (ExpandButton) opens the memory used, the number of steps and each tool line. Without it, tool lines show only
@@ -734,13 +734,13 @@ struct OverlayView: View {
     // the memory box under Aide's card steps aside while the same lines are open inside the card
     private var showMemoryBox: Bool { showAide && !memories.isEmpty && !s.activityHidden && !(stepsOpen && !resumingOnly && !slim) }
 
-    // 에이드 상자: 보낸 뒤(생각·말·일하는 중)이거나 대답이 남아 있을 때. 다시 듣기 시작하면 접힌다.
+    // Aide box: when after sending (thinking, speaking, working) or when a reply remains. Collapses when listening starts again.
     private var showAide: Bool { s.mode != "listening" && (busy || !s.reply.isEmpty || s.saidLog.pin != nil || s.usageOpen || !tools.isEmpty || !actions.isEmpty || !s.offers.isEmpty || s.inbox != nil || s.resume != nil) }
     private let slide = Animation.easeInOut(duration: 0.3)
     private var asksQuestion: Bool {
         return s.asks || s.askField != nil
     }
-    /// 답을 기다리는 역할들 (Aide 상자의 개요 한 줄: 누구의 물음인지만, 버튼은 그 역할 상자에)
+    /// Roles waiting for an answer (one overview line in the Aide box: only whose question it is, the buttons are in that role's box)
     private var waitingNames: [String] {
         var seen: [String] = []
         for r in s.roles where r.waiting && !seen.contains(r.askName) { seen.append(r.askName) }
@@ -750,24 +750,24 @@ struct OverlayView: View {
     private var memories: [ActivityItem] { s.activity.filter { $0.kind == "memory" } }
     private var actions: [ActivityItem] { s.activity.filter { $0.kind != "memory" } }
 
-    /// tint: 프로젝트 색 테두리 (역할 상자). 굵기 · 끊긴 선은 edge 그대로다.
+    /// tint: project color border (role box). Thickness · broken line still follow edge.
     private func panel<C: View>(_ edge: BoxEdge = .plain, tint: Color? = nil, probe: String, clips: Bool = false, @ViewBuilder _ c: () -> C) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return c().padding(12)
             .frame(width: boxWidth, alignment: .leading)
-            .clipped(to: shape, if: clips) // 줄어드는 동안 나가는 글이 상자 밖(아래 카드 위)에 그려지지 않게
+            .clipped(to: shape, if: clips) // So that outgoing text isn't drawn outside the box (over the card below) while it shrinks
             .background(shape.fill(silverFill))
             .cardProbe(probe)
             .overlay(shape.strokeBorder(tint.map { AnyShapeStyle($0) } ?? edge.stroke, style: edge.style).allowsHitTesting(false))
             .shadow(color: ink.opacity(0.18), radius: 12, y: 5)
     }
 
-    // 내 말 상자: 왼쪽 끝 = 멈추기(일하는 중) 또는 마이크(듣는 중), 오른쪽 = 내 말 (말하는 동안 실시간)
-    // 내 상자: 위에는 내가 한 말(5줄, 스크롤), 아래에는 입력줄 (쓰기 + 보내기 + 🎤). Claude 앱의 입력 상자처럼 한 상자.
+    // Box for what I say: left end = stop (while working) or mic (while listening), right = what I say (live while speaking)
+    // My box: what I said on top (5 lines, scrollable), input line below (writing + send + 🎤). One box, like the input box in the Claude app.
     private var listening: Bool { s.mode == "listening" }
     private func clock(_ sec: TimeInterval) -> String { let n = max(0, Int(sec)); return String(format: "%d:%02d", n / 60, n % 60) }
 
-    // 말하기 모드 줄: 켜져 있는 동안만 입력줄 바로 아래에 보인다 (목소리 막대 · 흐른 시간 · 끄는 법)
+    // Talk mode line: shown right below the input line only while it is on (voice bars · elapsed time · how to turn it off)
     private var talkRow: some View {
         HStack(spacing: 6) {
             LevelBars(level: s.level, color: ink)
@@ -796,10 +796,10 @@ struct OverlayView: View {
 
     private var mine: some View {
         panel(listening ? .ask : .plain, probe: "mine") {
-            // 입력줄은 늘 맨 위 같은 자리. 내가 한 말은 그 아래에 붙는다 (상자는 아래로만 자란다)
+            // The input line is always in the same place at the very top. What I said attaches below it (the box grows only downward)
             VStack(alignment: .trailing, spacing: 8) {
-                // 입력창 하나: 글 칸 오른쪽 안에 보내기, 맨 오른쪽에 녹음 (Claude Code의 입력창과 같은 순서). 버튼은 세로 가운데.
-                // 아이콘은 한 식구: 같은 크기의 원, 잉크색. 보내기 = 채운 원, 녹음 = 테두리 원. 흰 네모가 든 원은 "멈추기"일 때만.
+                // One input field: send inside the right end of the text area, record at the far right (same order as the Claude Code input field). Buttons are vertically centered.
+                // The icons are one family: circles of the same size, ink color. Send = filled circle, record = outlined circle. A circle with a white square is only for "stop".
                 HStack(alignment: .center, spacing: 4) {
                     WriteField(s: s)
                     Button(action: { Overlay.shared.sendDraft() }) {
@@ -808,12 +808,12 @@ struct OverlayView: View {
                             Image(systemName: "arrow.up").font(.system(size: 11, weight: .semibold)).foregroundColor(paper)
                         }.frame(width: 28, height: 28).contentShape(Circle())
                     }.buttonStyle(.plain).help(L.t("보내기 (⏎)", "Send (⏎)"))
-                    // 이 자리는 늘 마이크다: 켜면 검게 채워지고, 끄면 빈 마이크. 에이드가 말하거나 일하는 중에 눌러도 마이크다
-                    // (끼어들어 말하기). 멈추기(네모)는 에이드 상자 오른쪽 위에 따로 있다 (2026-11-26, 이유: 둘을 분리하자).
+                    // This spot is always the mic: filled black when on, an empty mic when off. Pressing it while Aide is speaking or working is still the mic
+                    // (talking over it). Stop (the square) is separate, at the top right of the Aide box (2026-11-26, reason: "let's separate the two").
                     Button(action: { Overlay.shared.micButton() }) {
                         ZStack {
                             if listening {
-                                // 말하기 모드 켜짐: 검게 채운 원 + 목소리에 따라 움직이는 막대 (꺼지면 아래의 빈 마이크로 돌아간다)
+                                // Talk mode on: a circle filled black + bars that move with the voice (when off, it goes back to the empty mic below)
                                 Circle().fill(ink).frame(width: 24, height: 24)
                                 Circle().stroke(ink.opacity(0.2 + 0.6 * s.level), lineWidth: 2).frame(width: 28, height: 28)
                                 LevelBars(level: s.level, color: .white, height: 11)
@@ -831,15 +831,15 @@ struct OverlayView: View {
                 if listening {
                     talkRow.transition(.opacity)
                 }
-                // 이어서: 지금 하는 말을 에이드의 마지막 물음에 대한 대답으로 받는다. ✕면 새로 시작 (2026-12-04).
-                // 듣는 동안에는 에이드 상자가 숨으니 내 상자에, 내 말 바로 위에 둔다
+                // Continuing: take what is being said now as the answer to Aide's last question. ✕ starts fresh (2026-12-04).
+                // The Aide box hides while listening, so this goes in my box, right above what I say
                 if let c = s.continuing {
                     ContinueRow(mark: c).transition(.opacity)
                 }
                 if !s.heard.isEmpty || s.mode == "listening" {
                   Group {
                     if heardFolded {
-                        // 접힌 내 말: 한 줄 + 펼치기 (한 줄에 다 들어가면 단추 없이 그대로)
+                        // My collapsed words: one line + expand (if it all fits on one line, shown as is, without a button)
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(s.heard).font(.system(size: 13.5, weight: .medium)).foregroundColor(ink.opacity(0.92))
                                 .lineLimit(1).truncationMode(.tail)
@@ -852,7 +852,7 @@ struct OverlayView: View {
                     } else {
                         ScrolledText(text: s.heard.isEmpty ? L.t("듣는 중…", "Listening…") : s.heard, size: 13.5, weight: .medium,
                                      width: boxWidth - 24, color: ink.opacity(s.heard.isEmpty ? 0.45 : 0.92), align: .leading, lines: s.heardOpen ? 12 : 5)
-                        // 왼쪽 정렬 (2026-12-03, 이유: 오른쪽 정렬이면 받아쓰는 글이 아랍어처럼 오른쪽부터 왼쪽으로 나온다)
+                        // Left-aligned (2026-12-03, reason: with right alignment the dictated text comes out right to left, like Arabic)
                         if s.heardOpen && s.mode != "listening" { heardToggle }
                     }
                   }.guideLight(s.light == "mine")
@@ -866,14 +866,14 @@ struct OverlayView: View {
         }
     }
 
-    // 에이드 상자: 테두리 = 지금 팩의 색 (그 팩 안에서 일한다), 팩 이름은 윗변에 붙은 탭
-    /// 역할에게 맡긴 뒤의 Aide: 한 줄로 접힌다 (누구에게 맡겼는지, 몇 개 끝났는지). Aide가 직접 말할 때만 크게 펴진다.
+    // Aide box: border = color of the current pack (it works inside that pack), the pack name is a tab attached to the top edge
+    /// Aide after handing work to a role: collapses into one line (who it was handed to, how many are done). Expands large only when Aide speaks directly.
     private var slim: Bool { !s.roles.isEmpty && s.offers.isEmpty && s.inbox == nil && s.resume == nil && (s.reply.isEmpty || s.sayBy != nil) && s.saidLog.pin == nil }
-    // 생각 중은 세 낱말이라 작은 상자 (2026-12-04, 이유: 생각 중에는 큰 상자가 필요 없다). 지금 하는 일 한 줄, 펼치면 지난 단계도
+    // Thinking is only three words, so a small box (2026-12-04, reason: no big box is needed while thinking). One line for the current task; when expanded, past steps too
     private var thinkingSmall: Bool { busy && s.saidLog.pin == nil && s.mode != "speaking" && s.reply.isEmpty && s.offers.isEmpty && s.inbox == nil && s.resume == nil }
     private var toolRunning: Bool { actions.contains { $0.state == "run" } }
-    // 끊긴 일을 이어 맡기는 동안 (2026-12-08, 이유: 멈췄는지 부르는 중인지 알 수 없다): 말도 물을 것도 없으면 작은 상자에
-    // 일하는 중의 원(번짐이 빨라진다, 돌지 않는다)과 "이어 하는 중 · 작업". 말하거나 다른 것이 있으면 큰 상자 안의 같은 줄(ResumeBar)
+    // While handing off interrupted work to continue (2026-12-08, reason: can't tell whether it has stopped or is being called): if there is nothing to say or ask, the small box shows
+    // the working circle (the bleed gets faster, it does not spin) and "Resuming · task". If Aide is speaking or there is something else, the same line inside the big box (ResumeBar)
     private var resumingOnly: Bool {
         guard let r = s.resume, !r.going.isEmpty, r.items.isEmpty, s.saidLog.pin == nil else { return false }
         return s.mode != "listening" && s.mode != "speaking" && s.reply.isEmpty && s.offers.isEmpty && s.inbox == nil
@@ -904,8 +904,8 @@ struct OverlayView: View {
         let n = s.roles.count, done = s.roles.filter { $0.state != "run" }.count
         let gather = s.roles.contains { $0.gather && $0.state == "run" }
         let running = n - done
-        // 2026-12-07, 이유: 묻고 답을 기다리는데 "2개 중 0개 끝남"만 보였다. 메인이 생각하면 "생각 중"(지금 하는 일),
-        // 아니면 맡긴 것을 말한다. 메인이 맡긴 역할을 기다리는 중(gather)이면 생각이 아니라 맡긴 것이다.
+        // 2026-12-07, reason: while asking and waiting for an answer, only "0 of 2 done" was visible. If main is thinking, "Thinking" (what it is doing now),
+        // otherwise say what was handed off. If main is waiting for the roles it handed work to (gather), that is not thinking but handed-off work.
         let thinking = ["thinking", "tool", "working"].contains(s.mode) && !gather
         let handed = running > 0
             ? L.t("역할 \(running)개에게 맡겼어요\(done > 0 ? " · \(done)개 끝남" : "")\(gather ? " · 다 끝나면 모아서 알려 드려요" : "")",
@@ -933,14 +933,14 @@ struct OverlayView: View {
                 }
                 CloseButton()
             }
-            // 메인이 생각하거나 도구를 쓰는 동안: 맡긴 뒤의 작은 상자에도 지금 하는 일 칩
+            // While main is thinking or using tools: the current-task chip also on the small box after handoff
             if thinking || toolRunning { NowChip(items: actions, s: s) }
             if s.usageOpen { UsagePanel(s: s) }
         }
     }
 
-    /// 역할 상자 오른쪽 위의 창 단추 둘: 한 줄로 접기(–)와 닫기(✕) (2026-12-07, 이유: 접는 조작이 어색하다, 브라우저처럼 오른쪽에
-    /// 작게, 칩과 달리 단추로 보이게, 그리고 안 할 일은 닫을 수 있게). 닫기 = "안 할래": 일하는 중이면 멈춘다 (coworker.ts closeBox)
+    /// The two window buttons at the top right of a role box: collapse to one line (–) and close (✕) (2026-12-07, reason: the collapse control is awkward; on the right like a browser,
+    /// small, looking like buttons unlike chips, and able to close things that won't be done). Close = "I won't do it": if it is working, it stops (coworker.ts closeBox)
     private func windowButtons(_ r: RoleItem) -> some View {
         HStack(spacing: 4) {
             WindowButton(symbol: "minus", help: L.t("한 줄로 접기", "Fold to one line")) {
@@ -959,29 +959,29 @@ struct OverlayView: View {
         }.buttonStyle(.plain).help(L.t("이 역할만 멈추기", "Stop this role"))
     }
 
-    /// 일하는 중인 역할: 맡긴 뒤의 Aide 상자처럼 한 줄로 작게 (2026-12-03, 이유: 작업 중일 때는 메인 에이드 상자처럼 작게).
-    /// 작은 모자 원 · 역할 이름과 맡은 일 · 지금 쓰는 도구 한 줄 · 멈추기 · 숨기기. 말이 생기거나 끝나면 큰 상자로 펴진다.
+    /// A role at work: small, in one line, like the Aide box after handoff (2026-12-03, reason: small while working, like the main Aide box).
+    /// Small hat circle · role name and assigned task · one line for the tool in use · stop · hide. Expands to the big box when there is something said or when it finishes.
     private func roleSlim(_ r: RoleItem) -> some View {
-        // 2026-12-05, 이유: 역할이 일하는 동안 무엇을 하는지 눈에 안 들어온다 (아이콘 없는 회색 한 줄). Aide 상자처럼 아래에
-        // 아이콘 달린 도구 칩(ActionChips: 지금 도구 한 줄 + 개수, 누르면 지나온 도구 전부)을 둔다.
-        // 2026-12-06, 이유: 지금 하는 일이 가장 중요. 예전에는 원 · 역할 칩 · 맡은 일 · 모델 · 접기 · 멈춤 · 숨기기가
-        // 한 줄에 있어서 맡은 일이 일곱 글자("재시작 때 멈춘…")에서 잘렸다. 그래서 이름표(프로젝트 · 역할 · 모델)는 윗변에 걸친 탭으로
-        // 올리고, 상자 안은 맡은 일(두 줄까지) + 그 오른쪽의 상태 버튼(멈추기 · 끝남 체크 · 멈춤) 하나, 그 아래 지금 쓰는 도구만 둔다.
+        // 2026-12-05, reason: what a role is doing while it works doesn't catch the eye (one gray line with no icon). As in the Aide box, put
+        // tool chips with icons below (ActionChips: one line for the current tool + count, click for all tools used so far).
+        // 2026-12-06, reason: what is being done now matters most. Before, circle · role chip · assigned task · model · collapse · stop · hide were
+        // all on one line, so the assigned task was cut off at seven characters ("Stopped at rest…"). So the name tag (project · role · model) moves up into a tab straddling the top edge,
+        // and inside the box there are only the assigned task (up to two lines) + one status button to its right (stop · done check · stopped), and below it the tool in use.
         return VStack(alignment: .leading, spacing: 7) {
-                // 답을 받아 같은 역할이 이어서 한다: 무엇이라고 답했는지 위에 작게 (2026-12-07, 답하면 상자가 반응)
+                // The same role continues after getting an answer: what the answer was, shown small above (2026-12-07, the box reacts when you answer)
                 if r.state == "run" && !r.answer.isEmpty {
                     Text(r.answeredLine).font(.system(size: 10.5, weight: .semibold)).foregroundColor(ink.opacity(0.5))
                         .lineLimit(1).truncationMode(.tail).transition(.opacity)
                 }
                 HStack(alignment: .center, spacing: 9) {
-                    GatView(role: r.role, state: s.sayBy == r.id ? "speak" : r.state == "run" ? "think" : "rest", size: 44, mono: r.isSelf) // 갓 쓴 혼불: 일하는 동안 돈다
+                    GatView(role: r.role, state: s.sayBy == r.id ? "speak" : r.state == "run" ? "think" : "rest", size: 44, mono: r.isSelf) // Spirit flame wearing a gat (traditional Korean hat): spins while working
                     Text(r.title).font(.system(size: 13, weight: .semibold)).foregroundColor(ink.opacity(0.88))
                         .lineLimit(2).truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .help(r.title)
                     if let o = r.open, !o.isEmpty {
-                        // 지원서 탭 열어 보기 · 로그인하기: 그 일의 탭을 앞으로 (/api/role/open)
+                        // Open the application tab · log in: bring that task's tab to the front (/api/role/open)
                         Button(action: { Overlay.shared.requestOpenRole(r.id) }) {
                             Text(o).font(.system(size: 11, weight: .semibold)).foregroundColor(paper).lineLimit(1).fixedSize()
                                 .padding(.horizontal, 9).padding(.vertical, 4)
@@ -992,7 +992,7 @@ struct OverlayView: View {
                 }
                 if r.unheard && !r.hearKey.isEmpty { HStack { Spacer(minLength: 0); HearButtons(r: r) } }
                 if r.state == "ask" {
-                    // 물음으로 끝난 일 (2026-12-07): 상황 설명, 물음, 답 버튼 둘. 답하면 버튼 대신 답이 보인다
+                    // Work that ended with a question (2026-12-07): explanation of the situation, the question, two answer buttons. Once answered, the answer shows instead of the buttons
                     askBlock(r).transition(.opacity)
                 } else if r.state == "done" && !r.answer.isEmpty {
                     Text(r.answeredLine).font(.system(size: 11.5, weight: .semibold)).foregroundColor(ink.opacity(r.skipped ? 0.45 : 0.72))
@@ -1000,8 +1000,8 @@ struct OverlayView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .transition(.opacity)
                 } else if !(s.historyAlways || s.historyOpen.contains(r.id) || r.state == "fail") {
-                    // 지난 도구 줄은 숨김이 기본 (2026-12-07). 일하는 동안에는 지금 하는 일 칩(아직 없으면 "생각 중")은 늘 보인다.
-                    // 멈춘(막힌) 상자는 아래처럼 마지막 줄을 보인다
+                    // Past tool lines are hidden by default (2026-12-07). While working, the current-task chip ("Thinking" if there is none yet) is always visible.
+                    // A stopped (blocked) box shows the last line, as below
                     if r.state == "run" {
                         if r.steps.isEmpty { ThinkingDots() } else { NowChip(items: r.steps, s: s) }
                     } else if r.unheard {
@@ -1022,14 +1022,14 @@ struct OverlayView: View {
                     .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(0.035)))
                 }
             }
-            .padding(.top, 5) // 윗변 탭의 아랫단이 모자를 가리지 않게
+            .padding(.top, 5) // So that the bottom of the top-edge tab doesn't cover the hat
     }
 
-    /// 열린 역할 상자의 윗변에 걸친 것: 프로젝트 탭 · 모델 · 히스토리 · 접기 · 닫기
+    /// What straddles the top edge of an open role box: project tab · model · history · collapse · close
     private func roleTabs<V: View>(_ card: V, _ r: RoleItem, open: Bool) -> some View {
         card
-        // 윗변 왼쪽: 프로젝트 탭 (2026-12-06, 이유: 색만으로는 어느 프로젝트인지 헷갈린다) 바로 오른쪽에 역할 · 모델.
-        // 모자는 역할, 탭은 프로젝트. 상자 사이 틈(18)에 걸친다. 숨기기는 오른쪽 위 꼭짓점에 작게.
+        // Top edge, left: project tab (2026-12-06, reason: color alone makes it confusing which project it is), and right next to it role · model.
+        // The hat is the role, the tab is the project. It straddles the gap between boxes (18). Hide is small, at the top right corner.
         .overlay(alignment: .topLeading) {
             if open {
                 HStack(spacing: 5) {
@@ -1038,8 +1038,8 @@ struct OverlayView: View {
                 .offset(x: 14, y: -12).allowsHitTesting(false)
             }
         }
-        // 모델: 오른쪽 위 구석에 작은 회색 글자 (접기·닫기 단추 왼쪽). 2026-12-06 사용자
-        // 그 오른쪽에 "히스토리": 볼 도구 줄이 있고 지금 그 자리가 도구 줄인 상자에만 (물음 · 답 · 멈춤 상자에는 없다). 2026-12-07
+        // Model: small gray text in the top right corner (left of the collapse · close buttons). 2026-12-06 user
+        // To its right, "History": only on boxes that have tool lines to view and where that spot is currently the tool line (not on question · answer · stopped boxes). 2026-12-07
         .overlay(alignment: .topTrailing) {
             if open {
                 HStack(spacing: 4) {
@@ -1060,8 +1060,8 @@ struct OverlayView: View {
         .overlay(alignment: .topTrailing) { if open { windowButtons(r).offset(x: 4, y: -9) } }
     }
 
-    /// 역할 상자의 상태 자리 (맡은 일 오른쪽, 늘 같은 자리): 일하는 중 = 멈추기(네모), 답 기다림 = 채운 물음표, 멈춤 = 채운 팔각 ✕,
-    /// 보고 대기 = 채운 말풍선, 끝남 = 옅은 빈 원 체크, 건너뜀 = 더 옅은 빈 원 빼기
+    /// Status spot of a role box (right of the assigned task, always the same place): working = stop (square), waiting for answer = filled question mark, stopped = filled octagon ✕,
+    /// waiting to report = filled speech bubble, done = faint empty circle check, skipped = fainter empty circle minus
     private func roleStatus(_ r: RoleItem) -> some View {
         ZStack {
             if r.state == "run" {
@@ -1085,7 +1085,7 @@ struct OverlayView: View {
         }.frame(width: 24, height: 24)
     }
 
-    /// 긴 글의 펼치기 · 접기 (2026-12-07, 이유: 끊긴 채로 보면 알 수 없다)
+    /// Expand · collapse for long text (2026-12-07, reason: seen cut off, it can't be understood)
     private func moreButton(_ key: String, open: Bool) -> some View {
         Button(action: { withAnimation(smooth) { if open { s.textOpen.remove(key) } else { s.textOpen.insert(key) } }; Overlay.shared.relayout() }) {
             HStack(spacing: 3) {
@@ -1095,11 +1095,11 @@ struct OverlayView: View {
         }.buttonStyle(.plain)
     }
 
-    /// 물음으로 끝난 역할 상자의 속: 맥락 한두 줄 · 물음 · 긍정 버튼과 아니요 버튼 (/api/role/open?task=ask:yes:… · ask:no:…)
+    /// Inside of a role box that ended with a question: one or two lines of context · question · affirmative button and no button (/api/role/open?task=ask:yes:… · ask:no:…)
     private func askBlock(_ r: RoleItem) -> some View {
         let w = boxWidth - 24
         let open = s.textOpen.contains(r.id)
-        // 펼치면 맥락과 그 아래 보고 글 전체. 보고 글이 맥락뿐이면 한 번만 보인다
+        // When expanded, the context and the full report text below it. If the report text is only the context, show it just once
         let flat = { (t: String) in t.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
         let more = !r.body.isEmpty && flat(r.body) != flat(r.context)
         let full = [flat(r.body).contains(flat(r.context)) ? "" : r.context, more ? r.body : (flat(r.body).contains(flat(r.context)) ? r.context : "")]
@@ -1107,14 +1107,14 @@ struct OverlayView: View {
         let folds = more || lineCount(r.context, size: 11.5, weight: .regular, width: w) > 3 || lineCount(r.reply, size: 12.5, weight: .semibold, width: w) > 3
         return VStack(alignment: .leading, spacing: 6) {
             if open && !full.isEmpty {
-                // 아주 길면 상자 안에서 스크롤
+                // If very long, scroll inside the box
                 ScrolledText(text: full, size: 11.5, weight: .regular, width: w, color: ink.opacity(0.72), align: .leading, lines: 14, fromTop: true)
             } else if !r.context.isEmpty {
                 Text(r.context).font(.system(size: 11.5)).foregroundColor(ink.opacity(0.6))
                     .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // 물음 표시는 하나: 맡은 일 오른쪽의 상태 자리(roleStatus). 물음 글 앞에는 아이콘을 두지 않는다 (2026-12-07 사용자)
+            // There is only one question mark: the status spot right of the assigned task (roleStatus). No icon before the question text (2026-12-07 user)
             if !r.reply.isEmpty {
                 if open && lineCount(r.reply, size: 12.5, weight: .semibold, width: w) > 3 {
                     ScrolledText(text: r.reply, size: 12.5, weight: .semibold, width: w, color: ink.opacity(0.88), align: .leading, lines: 8, fromTop: true)
@@ -1153,7 +1153,7 @@ struct OverlayView: View {
         }
     }
 
-    /// 오래 답이 없어 상자에서 뺀 물음 (2026-12-09): 커맨드 센터의 확인 필요에 있다. 누르면 그 화면
+    /// A question removed from the boxes after a long time without an answer (2026-12-09): it is in Needs attention in the command center. Click for that screen
     private var parkedRow: some View {
         Button(action: { Overlay.shared.openBoard(kept: true) }) {
             HStack(spacing: 5) {
@@ -1169,14 +1169,14 @@ struct OverlayView: View {
         }.buttonStyle(.plain).help(L.t("답 없이 30분이 지난 물음. 커맨드 센터의 확인 필요에서 답할 수 있어요", "Questions with no answer for 30 minutes: answer them in Command Center"))
     }
 
-    /// 역할 상자: 늘 작게 (2026-12-05, 이유: 역할 상자는 누가 일하는지, 지금 쓰는 도구, 멈춤 버튼만). 역할의 말은 Aide가 받아서
-    /// Aide 상자에서 한다 (cc/main.ts: 역할 보고는 메인에게 먼저 간다). 물음으로 끝나면 이 상자에 답 버튼 (2026-12-07).
-    // 접힌 줄과 열린 상자도 같은 상자다 (바탕 · 테두리가 하나): 접고 펼 때 테두리가 아래 카드와 같이 자라고 줄어든다
+    /// Role box: always small (2026-12-05, reason: a role box only needs who is working, the tool in use, and the stop button). Aide receives what the role says
+    /// and says it in the Aide box (cc/main.ts: role reports go to main first). If it ends with a question, answer buttons on this box (2026-12-07).
+    // The collapsed line and the open box are the same box (one background · one border): when collapsing and expanding, the border grows and shrinks together with the card below
     private func roleBox(_ r: RoleItem) -> some View {
         let open = unfolded(r)
-        // 프로젝트 없는 생각 상자("PM at Aide")는 에이드 자신이다: 상태와 상관없이 에이드 상자의 은색 테두리, 듣는 중에만 굵게
+        // A thinking box with no project ("PM at Aide") is Aide itself: the silver border of the Aide box regardless of state, thick only while listening
         let edge: BoxEdge = r.isSelf ? (r.listening ? .aideLive : .aide) : r.listening ? .live : r.state == "ask" ? .ask : r.state == "fail" ? .fail : r.state == "run" ? .run : r.unheard ? .unheard : .done
-        let line: BoxEdge = r.unheard ? .unheard : .done // 접힌 줄의 테두리
+        let line: BoxEdge = r.unheard ? .unheard : .done // Border of the collapsed line
         let shape = RoundedRectangle(cornerRadius: open ? 14 : 10, style: .continuous)
         let card = ZStack(alignment: .topTrailing) {
             if open {
@@ -1191,8 +1191,8 @@ struct OverlayView: View {
         .clipShape(shape)
         .background(shape.fill(silverFill))
         .cardProbe("role:\(r.id)")
-        // 테두리는 하나다: 접힘 · 열림에 따라 가지(if)로 갈아 끼우면 새 테두리가 다 된 크기로 먼저 그려져 두 겹으로 보인다.
-        // 열린 상자는 안쪽으로(strokeBorder처럼 선 굵기의 반만큼), 접힌 줄은 가장자리에 걸쳐 긋는다
+        // There is only one border: if it is swapped by a branch (if) between collapsed · open, the new border is drawn first at its final size and looks doubled.
+        // The open box is stroked inward (by half the line width, like strokeBorder), the collapsed line is stroked straddling the edge
         .overlay(
             shape.inset(by: open ? edge.style.lineWidth / 2 : 0)
                 .stroke(r.pack.isEmpty ? (open ? edge : line).stroke : AnyShapeStyle(packColor(r.pack).opacity(open ? (edge == .done ? 0.55 : 0.9) : (r.unheard ? 0.9 : 0.5))),
@@ -1201,21 +1201,21 @@ struct OverlayView: View {
                 .allowsHitTesting(false)
         )
         .shadow(color: ink.opacity(open ? 0.18 : 0.1), radius: open ? 12 : 4, y: open ? 5 : 1)
-        return roleTabs(card, r, open: open) // 상자를 가지(if)로 가르지 않는다: 갈라지면 접고 펼 때 새 상자가 된다
+        return roleTabs(card, r, open: open) // Don't split the box with a branch (if): if split, collapsing and expanding creates a new box
     }
 
-    // 펼치는 것은 새로 생긴 카드(Overlay.openNew)와 사용자가 연 것(둘 다 userOpen), 지금 듣는 카드. 나머지는 한 줄 (2026-12-09)
+    // What gets expanded: newly created cards (Overlay.openNew) and ones the user opened (both userOpen), and the card being listened to now. The rest are one line (2026-12-09)
     private func unfolded(_ r: RoleItem) -> Bool {
         s.userOpen.contains(r.id) || ((r.listening || s.reading == r.id) && s.minimized[r.id] != r.state)
     }
 
-    // 접힌 줄이 잇달아 있으면 좁게 붙이고, 에이드 상자나 펼친 상자 곁은 boxGap 그대로
+    // Consecutive collapsed lines are packed tightly; next to the Aide box or an expanded box, keep boxGap as is
     private func roleGap(_ r: RoleItem) -> CGFloat {
         guard let i = s.roles.firstIndex(where: { $0.id == r.id }), i + 1 < s.roles.count, !unfolded(r), !unfolded(s.roles[i + 1]) else { return boxGap }
         return foldedGap
     }
 
-    // 에이드가 앞서 한 말 넘겨 보기 (Said.swift): ‹ 3 / 8 ›
+    // Paging through what Aide said earlier (Said.swift): ‹ 3 / 8 ›
     private func turnSaid(_ move: (inout SaidLog) -> Void) {
         withAnimation(smooth) { move(&s.saidLog) }
         Overlay.shared.relayout()
@@ -1226,7 +1226,7 @@ struct OverlayView: View {
                 .frame(width: 20, height: 18).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!on).help(help)
     }
-    /// 상자 윗변, "확인 필요" 표시 왼쪽에 걸친다 (2026-12-10 사용자). live: 그 상자에 지금 보이는 말 (작은 상자는 없다)
+    /// Straddles the top edge of the box, left of the "Needs attention" mark (2026-12-10 user). live: the words currently shown in that box (small boxes have none)
     @ViewBuilder private func saidArrows(live: String) -> some View {
         let n = s.saidLog.items.count, i = s.saidLog.at(live: live)
         if s.saidLog.pin != nil || n > (live.isEmpty ? 0 : 1) {
@@ -1246,11 +1246,11 @@ struct OverlayView: View {
 
     private var aideFull: some View {
             VStack(alignment: .leading, spacing: 10) {
-                // 왼쪽 위: 말 속도 · 지금 모델 · 컴퓨터 유즈. 오른쪽 위: 멈추기 (에이드가 말하거나 일하는 동안만)
+                // Top left: speech speed · current model · computer use. Top right: stop (only while Aide is speaking or working)
                 HStack(alignment: .center, spacing: 6) {
                     EngineBadges(s: s, expand: canExpand)
                     if busy {
-                        // 네모 든 검은 원 = 멈추기: 말과 메인이 지금 하던 일을 멈춘다. 뒤에서 일하는 역할은 그대로 (2026-12-07, 역할은 제 상자의 멈추기로)
+                        // Black circle with a square = stop: stops the speech and what main was doing. Roles working in the background keep going (2026-12-07, roles are stopped with the stop on their own box)
                         Button(action: { Overlay.shared.requestStop() }) {
                             StopDot(size: 22)
                         }.buttonStyle(.plain).help(L.t("멈추기 (말과 지금 하던 일. 역할은 제 상자에서)", "Stop (speech and the current turn; roles stop in their own box)"))
@@ -1259,36 +1259,36 @@ struct OverlayView: View {
                     CloseButton()
                 }
                 if s.usageOpen { UsagePanel(s: s).transition(.opacity) }
-                // 바로가기: 이 말은 모델이 고르지 않고 코드가 바로 보냈다. 틀렸으면 "이건 아니야"로 되돌린다 (2026-12-04)
+                // Shortcut: the code sent these words directly, without the model choosing. If wrong, undo with "not this" (2026-12-04)
                 if let sc = s.shortcut {
                     ShortcutRow(mark: sc).transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
                 HStack(alignment: .top, spacing: 10) {
-                    // 왼쪽: 에이드의 붓자국 원과 이름표
+                    // Left: Aide's brushstroke circle and name tag
                     ZStack(alignment: .leading) {
-                        // 원(머리)을 손으로 누르면 쓰기다 (마이크는 켜지 않는다; 에이드가 말하던 중이면 말을 멈춘다).
-                        // 말하기는 오른쪽 command나 입력줄의 마이크 버튼으로만 켠다 (2026-11-26, 이유: 클릭은 쓰기, command는 말하기).
+                        // Clicking the circle (head) by hand is for typing (the mic is not turned on; if Aide was speaking, it stops speaking).
+                        // Speaking is turned on only with the right command or the mic button on the input line (2026-11-26, reason: click is for typing, command is for speaking).
                         Button(action: { Overlay.shared.openWrite() }) {
                             OrbView(s: s).frame(width: 64, height: 64).contentShape(Circle())
                         }.buttonStyle(.plain).help(L.t("쓰기 (에이드의 말은 멈춰요)", "Write (Aide stops talking)"))
-                        // (쓰기는 위 입력칸에서 한다: 에이드 상자 안에는 연필을 두지 않는다)
+                        // (Typing is done in the input field above: no pencil inside the Aide box)
                     }
                         .padding(.top, 8)
-                        .padding(.bottom, 12) // 이름 칩 자리 (늘 있다)
+                        .padding(.bottom, 12) // Spot for the name chip (always there)
                         .frame(width: 80)
-                    // 오른쪽: 에이드의 말 (말하면 그 말, 생각하면 점 세 개)
+                    // Right: Aide's words (the words when speaking, three dots when thinking)
                     VStack(alignment: .leading, spacing: 6) {
                         if let old = s.saidLog.shown, s.mode != "listening" {
-                            // 넘겨 보는 중 (새 말이 오면 풀린다). 답 버튼은 지금 말의 것이라 감춘다
+                            // While paging through (cleared when new words arrive). Answer buttons belong to the current words, so they are hidden
                             ScrolledText(text: old, size: 14, weight: .semibold, width: replyWidth, align: .leading, lines: 14, fromTop: true)
                                 .id(s.saidLog.pin)
                         } else if !s.reply.isEmpty && s.mode != "listening" {
-                            // 채팅처럼: 내 말은 오른쪽, 에이드 말은 왼쪽
-                            // 화면 자리는 이유가 있어야 한다 (2026-12-04). 2026-12-05, 이유: 세 줄은 갑갑하다, 5줄은 보여야.
-                            // 그래서 늘 5줄까지 보이고 (짧은 글은 글 길이만큼만), 5줄이 넘을 때만 펼치기 (펼치면 14줄, 그 너머는 스크롤)
+                            // Like a chat: my words on the right, Aide's on the left
+                            // Screen space needs a reason (2026-12-04). 2026-12-05, reason: three lines feel cramped, 5 lines should be visible.
+                            // So up to 5 lines always show (short text only as tall as it is), and expand appears only past 5 lines (expanded shows 14 lines, scroll beyond that)
                             SpokenText(s: s, width: replyWidth, lines: s.mode != "speaking" && s.replyOpen ? 14 : 5)
-                                .transition(.asymmetric(insertion: .opacity, removal: .identity)) // 점과 글은 같은 자리: 나가는 쪽은 바로 비킨다
+                                .transition(.asymmetric(insertion: .opacity, removal: .identity)) // The dots and the text share one spot: the outgoing one gets out of the way at once
                             if s.mode != "speaking" && lineCount(s.reply, size: 14, weight: .semibold, width: replyWidth) > 5 {
                                 Button(action: { withAnimation(smooth) { s.replyOpen.toggle() }; Overlay.shared.relayout() }) {
                                     HStack(spacing: 3) {
@@ -1297,12 +1297,12 @@ struct OverlayView: View {
                                     }.foregroundColor(ink.opacity(0.45))
                                 }.buttonStyle(.plain).transition(.opacity)
                             }
-                            // 에이드가 물으면 바로 고를 수 있게: 네 · 아니요 · 직접 쓰기 (고를 목록이 따로 있으면 목록이 대신한다)
+                            // So the user can choose right away when Aide asks: Yes · No · Type it yourself (if there is a separate list of choices, the list replaces these)
                             if !busy && (s.list == nil || s.askField != nil) && asksQuestion {
                                 QuickAnswers(s: s).transition(.opacity)
                             }
                         }
-                        // "생각 중": 아직 말이 없거나, 한마디 한 뒤에도 계속 일하는 동안. 지금 하는 일은 아래 칩에 보인다
+                        // "Thinking": when there are no words yet, or while it keeps working after saying something. What it is doing now shows in the chips below
                         if busy && (s.reply.isEmpty || s.mode != "speaking") {
                             ThinkingDots(label: actions.isEmpty && !showSteps ? tools.last?.text : nil).transition(.asymmetric(insertion: .opacity, removal: .identity))
                         }
@@ -1310,18 +1310,18 @@ struct OverlayView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
                 }
-                // 지난번에 끊긴 일: 무엇이 끊겼는지와 "이어서 하기 · 그만두기"
+                // Work cut off last time: what was cut off, plus "Continue · Drop it"
                 if let rs = s.resume {
                     ResumeBar(resume: rs, s: s).transition(.opacity)
                 }
-                // 답 기다림(누구) · 끝난 일 보고 N개, 그 아래 보고 목록(줄마다 지금 듣기 · 넘기기). 답 버튼은 역할 상자에 있다
+                // Waiting for an answer (who) · N reports of finished work, with the report list below (each row: hear now · skip). The answer buttons are in the role box
                 if s.inbox != nil || !waitingNames.isEmpty {
                     InboxBar(inbox: s.inbox, waiting: waitingNames, pack: s.pack).transition(.opacity)
                 }
                 if !s.offers.isEmpty {
                     OfferButtons(offers: s.offers, pack: s.pack).transition(.opacity)
                 }
-                // 아래 층: 도구
+                // Lower layer: tools
                 if showSteps {
                     ToolsView(steps: tools)
                         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -1329,15 +1329,15 @@ struct OverlayView: View {
                         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(ink.opacity(0.04)))
                         .transition(.opacity)
                 }
-                // 에이드가 한 일: 행동 칩 (말은 생각, 칩은 행동)
+                // What Aide did: action chips (words are thoughts, chips are actions)
                 if showActions {
                     historyBox.transition(.opacity)
                 } else if (busy && (s.mode != "speaking" || toolRunning)) || !s.why.isEmpty {
-                    // 접혀 있어도 지금 하는 일은 보인다. In the first run (a Why is set) also while Aide waits for the user
+                    // What it is doing now shows even when collapsed. In the first run (a Why is set) also while Aide waits for the user
                     NowChip(items: actions, s: s).guideLight(s.light == "now").transition(.opacity)
                 }
                 if !s.why.isEmpty { WhyLine(text: s.why).padding(.top, -4).transition(.opacity) }
-                // 에이드가 본 화면: 에이드 아래. 새로 찍으면 3초 펼치고 접힌다
+                // The screen Aide saw: below Aide. On a new capture it expands for 3 seconds, then collapses
                 if !s.shots.isEmpty {
                     ShotStrip(s: s, width: boxWidth - 24)
                         .transition(.opacity)
@@ -1345,8 +1345,8 @@ struct OverlayView: View {
             }
     }
 
-    /// 에이드 상자는 하나다: 작게(이어 하는 중 · 맡긴 뒤 · 생각 중)와 크게는 같은 상자의 속이 바뀌는 것이다. 상자를 갈아 끼우면
-    /// 새 상자가 다 자란 크기로 먼저 나타나 아래 카드를 덮었다 (2026-12-23). 한 상자면 테두리가 아래 카드와 같이 자라고 줄어든다.
+    /// There is one Aide box: small (resuming · after handing off · thinking) and large are the same box with its contents changing. When the box was swapped out,
+    /// the new box appeared first at its fully grown size and covered the card below (2026-12-23). With one box, its border grows and shrinks together with the card below.
     private var aide: some View {
         let small = resumingOnly || slim || thinkingSmall
         return panel(.aide, probe: "aide", clips: true) {
@@ -1361,7 +1361,7 @@ struct OverlayView: View {
             if small && !resumingOnly { saidArrows(live: "").offset(x: -18, y: -9) }
         }
         .overlay(alignment: .topTrailing) { if !small { commandCenterButton.transition(.opacity) } }
-        // 앞서 한 말 ‹ › 와 확인 필요 N (작업 보드): 커맨드 센터 화살표 왼쪽, 윗변에 걸쳐
+        // Earlier words ‹ › and Needs checking N (task board): left of the Command Center arrow, straddling the top edge
         .overlay(alignment: .topTrailing) {
             if !small {
                 HStack(spacing: 6) {
@@ -1370,7 +1370,7 @@ struct OverlayView: View {
                 }.offset(x: -18, y: -9).transition(.opacity)
             }
         }
-        // 팩 탭: 상자 윗변에 걸쳐 붙는다
+        // Pack tabs: attached straddling the box's top edge
         .overlay(alignment: .topLeading) {
             if !small, let pack = s.pack {
                 TagStrip(pack: pack)
@@ -1381,8 +1381,8 @@ struct OverlayView: View {
         }
     }
 
-    // 이 대화를 커맨드 센터에서 보기: 에이드 상자 오른쪽 위.
-    // 덜 중요한 버튼: 회색, 상자 오른쪽 위 꼭짓점에 걸쳐 둔다 (글 자리를 차지하지 않게)
+    // View this conversation in the Command Center: top right of the Aide box.
+    // A less important button: gray, placed straddling the box's top right corner (so it takes no room from the text)
     private var commandCenterButton: some View {
         Button(action: { Overlay.shared.openCommandCenter() }) {
             Image(systemName: "arrow.up.forward").font(.system(size: 8.5, weight: .bold)).foregroundColor(ink.opacity(0.45))
@@ -1394,21 +1394,21 @@ struct OverlayView: View {
         .offset(x: 6, y: -6)
     }
 
-    // 쉬는 중: 종이 위의 붓자국 원 + 손에 든 연필.
-    // 원(머리)이나 연필을 누르면 쓰기 상자가 열린다 (마이크는 켜지 않는다). 말하기는 오른쪽 command.
+    // At rest: a brushstroke circle on paper + a pencil in hand.
+    // Clicking the circle (head) or the pencil opens the writing box (the mic is not turned on). To speak, use the right command.
     private var miniBox: some View {
         ZStack(alignment: .bottomLeading) {
             Button(action: { Overlay.shared.openWrite() }) {
-                // 종이 바탕 없이 붓자국 원만 (2026-12-06, 사용자). 닫혀 있어도 상태(생각·말·듣기)대로 돈다.
+                // Just the brushstroke circle, with no paper background (2026-12-06, user). Even when closed it turns according to the state (thinking, speaking, listening).
                 OrbView(s: s, aideHat: true)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .help(L.t("Aide · 누르면 쓰기 · 말하기는 오른쪽 command · 끌어서 옮기기 · 두 번 클릭하면 원위치", "Aide · click to write · right command to speak · drag to move · double-click to reset"))
         }
-        // 두 팔: 왼손에 연필(쓰기), 오른손에 command 키(말하기). 어느 쪽이든 한 번에 시작한다.
+        // Two arms: a pencil in the left hand (writing), a command key in the right (speaking). Either one starts in a single step.
         .overlay(alignment: .leading) {
-            arm("pencil", help: L.t("쓰기", "Write")) { Overlay.shared.openWrite() }.offset(x: 8, y: 17) // 몸에 살짝 겹치게: 손처럼
+            arm("pencil", help: L.t("쓰기", "Write")) { Overlay.shared.openWrite() }.offset(x: 8, y: 17) // Overlapping the body slightly: like hands
         }
         .overlay(alignment: .trailing) {
             arm("command", help: L.t("말하기 (오른쪽 command를 눌러도 돼요)", "Speak (or hold right command)")) { Overlay.shared.micButton() }.offset(x: -8, y: 17)
@@ -1432,7 +1432,7 @@ struct OverlayView: View {
         .help(help)
     }
 
-    // 메모 상자 오른쪽 위의 두 버튼: 커맨드 센터에서 보기 · 이번 말 동안 숨기기
+    // The two buttons at the top right of the memo box: view in the Command Center · hide for this turn
     private var boxButtons: some View {
         HStack(spacing: 4) {
             Button(action: { s.activityHidden = true; Overlay.shared.relayout() }) {
@@ -1442,7 +1442,7 @@ struct OverlayView: View {
         }
     }
 
-    // 메모 상자: 에이드 대답 아래. 이번 판단의 근거가 된 메모를 보여 주고 그 자리에서 고친다. ✕로 이번 말 동안 숨김.
+    // Memo box: below Aide's answer. Shows the memos this judgment was based on and lets you edit them right there. ✕ hides it for this turn.
     private var activityBox: some View {
         panel(probe: "memory") {
             VStack(alignment: .leading, spacing: 6) {
@@ -1454,14 +1454,14 @@ struct OverlayView: View {
         }
     }
 
-    // 늘 제자리: 내 상자(내 말 + 입력줄) → 에이드 대답 (각각 5줄, 스크롤)
+    // Always in place: my box (my words + input line) → Aide's answer (5 lines each, scrolling)
     @ViewBuilder private var heads: some View {
         mine.restartBlocked(restarting).zIndex(3)
-        // 다시 켜는 중: 내 상자 바로 아래 작은 상자 (에이드가 꺼져 있는 동안에도 이 앱은 남아 이것을 보인다)
+        // Restarting: a small box right below my box (this app stays and shows it even while Aide is off)
         if let rs = s.restart {
             RestartBox(info: rs).zIndex(2.5).transition(cardFade)
         }
-        // 나타날 때는 페이드만 (2026-11-26: 세로로 쌓인 상자가 미끄러지며 나오면 서로 밀어내 덜컹거렸다)
+        // Fade only when appearing (2026-11-26: when vertically stacked boxes slid in, they pushed each other and juddered)
         if showAide || !s.roles.isEmpty || s.parked > 0 {
             aide.restartBlocked(restarting).zIndex(2).transition(.opacity)
         }
@@ -1469,25 +1469,25 @@ struct OverlayView: View {
 
     private var restarting: Bool { s.restart?.blocking == true }
 
-    /// 열에 카드가 생기고 없어질 때: 아래 상자들이 자리를 다 비켜 준 뒤(slide 0.3초)에 흐려지며 나타나고, 없어질 때는 바로 없앤다.
-    /// 옮기는 동안 흐려지며 나타나거나 사라지면 옮겨 가는 카드와 겹쳐 그려졌다 (2026-12-23)
+    /// When a card appears in or disappears from the column: it fades in after the boxes below have fully made room (slide 0.3 s), and when it disappears it is removed at once.
+    /// Fading in or out during the move drew it overlapping the card that was moving (2026-12-23)
     private var cardFade: AnyTransition { .asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.15).delay(0.3)), removal: .identity) }
 
     private var hasBelow: Bool {
         !s.roles.isEmpty || s.parked > 0 || showMemoryBox || (s.list != nil && s.askField == nil)
     }
 
-    // 에이드 아래에 쌓이는 것: 화면을 넘으면 이 부분만 스크롤한다 (BoxScroll.swift). 위 틈은 각자 갖는다 (스크롤해 갈 때 탭이 안 잘리게)
+    // What stacks below Aide: if it runs past the screen, only this part scrolls (BoxScroll.swift). Each item has its own top gap (so tabs are not clipped when scrolled to)
     private var below: some View {
         VStack(alignment: .trailing, spacing: 0) {
-            // 일하는 역할마다 상자 하나. 새로 생긴 것일수록 위, 에이드 상자 바로 밑 (2026-12-09, 사용자)
+            // One box for each working role. The newer it is, the higher it sits, right under the Aide box (2026-12-09, user)
             ForEach(s.roles.reversed()) { r in
                 roleBox(r).padding(.top, roleGap(r)).scrollBox(r.id).zIndex(1.5).transition(cardFade)
             }
             if s.parked > 0 {
                 parkedRow.padding(.top, boxGap).zIndex(1.45).transition(cardFade)
             }
-            // 쓴 메모는 에이드 상자 아래에 하나씩 쌓인다
+            // Written memos stack one by one below the Aide box
             if showMemoryBox {
                 activityBox.padding(.top, boxGap).zIndex(1).transition(cardFade)
             }
@@ -1501,7 +1501,7 @@ struct OverlayView: View {
         .restartBlocked(restarting)
     }
 
-    // 창에 올릴 때만 스크롤을 끼운다. 크기를 잴 때(pinned = false)는 다 펼친 높이가 나와야 한다.
+    // Insert the scroll only when putting it in the window. When measuring size (pinned = false), the fully expanded height must come out.
     @ViewBuilder private var stack: some View {
         if pinned {
             PinnedStack(room: s.room > 0 ? s.room : .greatestFiniteMagnitude) {
@@ -1519,12 +1519,12 @@ struct OverlayView: View {
     }
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 18) { // 에이드 상자 윗변의 팩 탭이 들어갈 틈
+        VStack(alignment: .trailing, spacing: 18) { // Gap for the pack tabs on the Aide box's top edge
             if let rec = s.rec {
                 RecBar(rec: rec).restartBlocked(restarting).transition(.opacity)
             }
-            // 작은 원과 펼친 상자는 같은 자리에서 겹쳐서 바뀐다. 세로로 쌓으면 바뀌는 동안 둘이 같이 있어서
-            // 새 상자가 아래에서 나타났다가 위로 올라붙는다 (사용자가 본 덜컹거림).
+            // The small circle and the expanded box swap overlapping in the same spot. Stacked vertically, both are present during the change,
+            // so the new box appears below and then jumps up into place (the judder the user saw).
             ZStack(alignment: .topTrailing) {
                 if s.mini && !s.writing && !s.compact {
                     miniBox.restartBlocked(restarting).transition(.opacity)
@@ -1533,12 +1533,12 @@ struct OverlayView: View {
                 }
             }
         }
-        .tint(ink) // 커서 · 글 선택 · 돌아가는 표시도 맥의 강조색 대신 검정
-        .padding(.horizontal, 14).padding(.bottom, 18) // 그림자가 창 가장자리에서 잘리지 않게
+        .tint(ink) // The cursor, text selection and spinner are also black instead of the Mac's accent color
+        .padding(.horizontal, 14).padding(.bottom, 18) // So the shadow is not clipped at the window edge
         .fixedSize(horizontal: false, vertical: true)
-        // 위쪽 고정은 애니메이션보다 "안쪽"에 둔다. 바깥에 두면 크기는 천천히 바뀌는데 자리는 바로 바뀌어서, 내용이
-        // 가운데 맞춤처럼 움직인다: 상자가 42pt 커질 때 전체가 21pt 아래로 튀었다가 0.3초에 걸쳐 올라왔다
-        // (2026-11-26, 화면을 75fps로 녹화해 프레임마다 상자 자리를 쟀다. 사용자가 본 "아래에서 위로" 덜컹거림).
+        // The top pinning goes "inside" the animation. If it is outside, the size changes slowly while the position changes at once, so the content
+        // moves as if center-aligned: when the box grew by 42pt, the whole thing jumped down 21pt and then came back up over 0.3 s
+        // (2026-11-26, recorded the screen at 75fps and measured the box position frame by frame. The "bottom to top" judder the user saw).
         .frame(maxWidth: pinned ? .infinity : nil, maxHeight: pinned ? .infinity : nil, alignment: .topTrailing)
         .animation(slide, value: showAide)
         .animation(slide, value: s.restart == nil)
@@ -1551,13 +1551,13 @@ struct OverlayView: View {
         .animation(slide, value: s.list == nil)
         .animation(ease, value: s.rec == nil)
         .animation(quick, value: s.compact)
-        .animation(quick, value: s.mini)       // 작은 원 ↔ 펼친 상자: 누르면 바로 반응하게 짧게
+        .animation(quick, value: s.mini)       // Small circle ↔ expanded box: short, so it responds as soon as it is clicked
         .animation(quick, value: s.writing)
         .animation(ease, value: s.expanded)
         .animation(ease, value: s.activityHidden)
         .animation(quick, value: s.mode == "listening")
-        // 상자 높이를 바꾸는 값의 애니메이션은 모두 여기(열 전체)에 건다. 카드 안에 걸면 카드는 천천히 자라고 줄어드는데 아래 상자들은
-        // 한 번에 옮겨 가서, 줄어드는 동안 에이드 상자가 아래 카드를 덮었다 (2026-12-23)
+        // All animations on values that change box heights go here (on the whole column). If put inside a card, the card grows and shrinks slowly while the boxes below
+        // move in one jump, so the Aide box covered the card below while it was shrinking (2026-12-23)
         .animation(ease, value: s.heard)
         .animation(ease, value: s.reply)
         .animation(ease, value: s.mode)
@@ -1577,34 +1577,34 @@ struct OverlayView: View {
     }
 }
 
-/// 에이드 대답: 말하는 동안은 말 속도로 한 글자씩 나온다 (글이 말보다 앞서지 않게).
-/// 말하지 않을 때(쓰기만 한 대답, 다 말한 뒤)는 바로 다 보인다. 5줄이 넘으면 위로 밀리며 말하는 데를 따라간다.
+/// Aide's answer: while speaking, it comes out one character at a time at speech speed (so the text does not get ahead of the voice).
+/// When not speaking (a written-only answer, or after it has finished speaking), it all shows at once. Past 5 lines it pushes upward, following where the speech is.
 struct SpokenText: View {
     @ObservedObject var s: OverlayState
     let width: CGFloat
-    var owner: String? = nil   // 역할 상자의 글이면 그 상자의 id (그 상자가 말할 때만 따라 진해진다)
-    var text: String? = nil    // 역할 상자의 글 (없으면 Aide의 대답)
-    var lines: CGFloat = 5     // 보이는 줄 수 (Aide 상자: 말하는 동안 5줄, 다 말하면 2줄)
+    var owner: String? = nil   // If this is a role box's text, that box's id (it darkens along only when that box speaks)
+    var text: String? = nil    // The role box's text (if none, Aide's answer)
+    var lines: CGFloat = 5     // Number of visible lines (Aide box: 5 lines while speaking, 2 lines once finished)
     private var full: String { text ?? s.reply }
     private var talking: Bool { s.mode == "speaking" && s.sayBy == owner }
-    // 대답 글은 전체가 한 번에 보인다 (흐리게). 목소리가 가 있는 데까지만 진하다: shown = 진한 글의 길이 (UTF-16 단위).
-    // 지금 말하는 문장의 처음(said)과 끝(sayTo)은 에이드가 알려 주고, 그 사이는 목소리 속도로 따라간다.
-    // 진하게 바뀌는 것은 글자 단위다 (2026-12-03 오후, 이유: 단어 단위 말고 글자 단위로. 오전에는 문장 → 단어였다). 눈이 귀보다 먼저:
-    // 글자는 소리보다 조금 먼저 진해지고, 다음 줄로의 스크롤은 그 줄을 말하기 전에 끝난다 (사용자: 눈으로 먼저 보고 듣는다).
-    // 문장 끝 무렵에는 스크롤이 다음 문장으로 미리 넘어간다 (다음 문장의 시작 시각은 그 소리를 틀 때 온다).
-    // 소리가 시작하는 시각(sayAt)은 에이드가 알려 준다: 에이드는 문장을 상자에 먼저 보내고, 조금 뒤에 소리를 낸다.
+    // The whole answer text is visible at once (faint). It is dark only up to where the voice has reached: shown = length of the dark text (in UTF-16 units).
+    // Aide reports the start (said) and end (sayTo) of the sentence now being spoken, and in between it follows at the voice's speed.
+    // Darkening goes character by character (2026-12-03 afternoon, reason: by character, not by word. In the morning it went sentence → word). Eyes before ears:
+    // characters darken a little before the sound, and the scroll to the next line finishes before that line is spoken (user: I see it with my eyes first, then hear it).
+    // Near the end of a sentence the scroll moves ahead to the next sentence (the next sentence's start time arrives when its audio is played).
+    // Aide reports when the sound starts (sayAt): Aide sends the sentence to the box first and plays the sound a little later.
     @State private var shown = 0
-    @State private var look = 0    // 스크롤이 따라갈 자리: 진한 데보다 조금 앞 (그 줄이 소리보다 먼저 보이게)
+    @State private var look = 0    // The spot the scroll follows: a little ahead of the dark part (so that line is seen before it is heard)
     @State private var timer: Timer?
-    @State private var last = ""  // 방금까지 보이던 글 (다른 대답으로 바뀌면 처음부터 다시 따라간다)
-    @State private var localAt = 0.0 // 에이드가 sayAt을 주지 않았을 때: 이 문장을 받은 시각
-    // 한국어 목소리가 1배속에서 1초에 읽는 글자 수쯤 (1.25배속에서 11자). 문장 길이(sayMs)를 모를 때만 쓴다.
+    @State private var last = ""  // The text shown until just now (if it changes to a different answer, follow from the start again)
+    @State private var localAt = 0.0 // When Aide did not give sayAt: the time this sentence was received
+    // About how many characters a Korean voice reads per second at 1x speed (11 characters at 1.25x). Used only when the sentence length (sayMs) is unknown.
     private let perSecondAt1x = 8.8
     private let tick = 1.0 / 30
-    private let charAhead = 120.0   // 글자가 소리보다 먼저 진해지는 시간 (ms)
-    private let lineAhead = 600.0   // 스크롤이 소리보다 먼저 가는 시간 (ms): 스크롤 애니메이션 0.4초가 소리 전에 끝난다
+    private let charAhead = 120.0   // How long characters darken ahead of the sound (ms)
+    private let lineAhead = 600.0   // How far the scroll runs ahead of the sound (ms): the 0.4 s scroll animation finishes before the sound
     private func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
-    /// 그때(ms) 목소리가 가 있는 글자 자리 (UTF-16). past: 지금 문장이 끝난 뒤로도 같은 빠르기로 더 나아간다 (스크롤이 다음 문장을 미리 보게)
+    /// The character position (UTF-16) the voice has reached at that time (ms). past: keep advancing at the same pace even after the current sentence ends (so the scroll can look ahead to the next sentence)
     private func charAt(_ full: String, at t: Double, past: Bool = false) -> Int {
         let n = full.utf16.count
         let a = min(s.said ?? 0, n), b = min(s.sayTo ?? n, n)
@@ -1616,7 +1616,7 @@ struct SpokenText: View {
         let p = a + Int((Double(b - a) * (past ? f : min(1, f))).rounded(.down))
         return min(p, past ? n : b)
     }
-    /// 진한 부분: 글자 중간(이모지 등)에서 끊기지 않게 글자 경계로 맞춘다
+    /// The dark part: snapped to character boundaries so it does not break in the middle of a character (such as an emoji)
     private func lead(_ full: String) -> String {
         let n = min(shown, full.utf16.count)
         if n >= full.utf16.count { return full }
@@ -1637,7 +1637,7 @@ struct SpokenText: View {
     }
     private func step(_ full: String) {
         let t = nowMs()
-        // 진한 데는 뒤로 돌아가지 않는다 (앞 문장의 남은 글자는 다음 문장이 오면 다 진해진다)
+        // The dark part never moves backward (any remaining characters of the previous sentence all darken when the next sentence arrives)
         let w = charAt(full, at: t + charAhead)
         if w > shown { shown = w }
         let l = charAt(full, at: t + lineAhead, past: true)
@@ -1645,13 +1645,13 @@ struct SpokenText: View {
     }
     private func sync(_ full: String) {
         let n = full.utf16.count
-        if !full.hasPrefix(last) && !last.hasPrefix(full) { shown = 0; look = 0 } // 이어 붙은 글이 아니라 새 대답이다
+        if !full.hasPrefix(last) && !last.hasPrefix(full) { shown = 0; look = 0 } // Not text appended to the old one, but a new answer
         last = full
         if shown > n { shown = n }
-        // 이 글을 말하는 중이 아니면 다 진하다 (다 말했거나, 소리 없이 글만 온 대답, 다른 상자가 말하는 중)
+        // If this text isn't the one being spoken, it's all dark (finished speaking, a text-only reply without sound, or another box is speaking)
         if !talking { timer?.invalidate(); timer = nil; shown = n; look = n; return }
         if localAt == 0 { localAt = nowMs() }
-        // 지금 문장의 처음까지는 이미 말한 글이다. 진한 데가 그보다 앞서 있으면 그대로 둔다 (뒤로 가면 스크롤이 위로 튄다)
+        // Everything up to the start of the current sentence has already been spoken. If the dark part is ahead of that, leave it as is (moving back makes the scroll jump up)
         if let said = s.said { let at = min(said, n); if shown < at { shown = at } }
         if look < shown { look = shown }
         step(full)
@@ -1663,8 +1663,8 @@ struct SpokenText: View {
     }
 }
 
-/// 최대 5줄까지 보이고 넘치면 스크롤되는 글. 높이는 미리 계산한다 (창 크기를 정할 때도 같은 값이 나와야 해서).
-/// 이 너비에 놓으면 몇 줄이 되나 (펼치기 단추가 필요한지: 보이는 줄보다 길 때만)
+/// Text that shows at most 5 lines and scrolls beyond that. The height is calculated in advance (the same value has to come out when setting the window size).
+/// How many lines at this width (whether an expand button is needed: only when longer than the visible lines)
 func lineCount(_ text: String, size: CGFloat, weight: NSFont.Weight, width: CGFloat) -> Int {
     let storage = NSTextStorage(string: text, attributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)])
     guard storage.length > 0, width > 0 else { return 0 }
@@ -1686,17 +1686,17 @@ struct ScrolledText: View {
     var color: Color = ink
     var align: TextAlignment = .trailing
     var lines: CGFloat = 5
-    var sizeFor: String? = nil // 높이는 이 글로 잰다 (한 글자씩 나오는 글: 다 나왔을 때의 높이를 미리 잡아 창 크기가 맞게)
-    var lead: String? = nil    // 글의 앞부분 중 진하게 보일 데 (에이드 대답: 말한 데까지 진하고 나머지는 흐리다). nil이면 전부 한 색
-    var look: Int? = nil       // 스크롤이 따라갈 자리 (UTF-16). 없으면 진한 데의 끝. 진한 데보다 앞서 있으면 그 줄이 소리보다 먼저 올라온다
-    var fromTop = false        // 펼쳐 읽는 글: 끝으로 따라가지 않고 첫 줄부터 보인다
+    var sizeFor: String? = nil // Measure the height with this text (text that appears one character at a time: reserve the height of the fully shown text in advance so the window size fits)
+    var lead: String? = nil    // The leading part of the text to show dark (Aide's reply: dark up to what has been spoken, the rest faint). If nil, all one color
+    var look: Int? = nil       // Position the scroll follows (UTF-16). If absent, the end of the dark part. If it's ahead of the dark part, that line comes up before the sound
+    var fromTop = false        // Text expanded for reading: shown from the first line, without following the end
 
     private var font: NSFont { NSFont.systemFont(ofSize: size, weight: weight) }
     private var lineH: CGFloat { NSLayoutManager().defaultLineHeight(for: font) }
     private var fullH: CGFloat { height(of: text) }
-    @State private var shownH: CGFloat = 0 // 화면에 실제로 그려진 글 전체의 높이 (줄 높이를 화면 기준으로 맞추려고 잰다)
-    /// 글 전체를 이 너비로 놓았을 때 (전체 줄 수, 앞에서 n번째 글자(UTF-16)가 있는 줄의 번호). 줄 번호는 1부터, n이 0이면 0.
-    /// 앞부분만 따로 재면 낱말이 다음 줄로 넘어가는 자리가 달라서 줄이 어긋난다: 전체를 놓고 그 글자의 줄을 찾는다.
+    @State private var shownH: CGFloat = 0 // Height of the whole text as actually drawn on screen (measured to base the line height on what's on screen)
+    /// When the whole text is laid out at this width: (total line count, number of the line holding the nth character (UTF-16) from the start). Line numbers start at 1; if n is 0, it's 0.
+    /// Measuring the leading part on its own puts words wrapping to the next line in different places, so the lines get out of step: lay out the whole text and find that character's line.
     private func lines(upTo n: Int) -> (all: Int, at: Int) {
         let storage = NSTextStorage(string: text, attributes: [.font: font])
         guard storage.length > 0 else { return (0, 0) }
@@ -1721,12 +1721,12 @@ struct ScrolledText: View {
     var body: some View {
         let h = min(sizeFor.map { height(of: $0) } ?? fullH, lineH * lines + 2)
         let done = lead.map { $0.count >= text.count } ?? true
-        // 목소리가 가 있는 줄의 "다음 줄" 아랫변: 여기를 보이는 칸의 바닥에 맞춘다 (말하는 줄 아래로 한 줄이 미리 보인다).
-        // 줄 높이는 화면에 그려진 높이로 센다: 계산한 높이와 조금 달라서, 그대로 쓰면 줄이 반쯤 잘려 보인다.
+        // Bottom edge of the "next line" after the line the voice is on: align this with the floor of the visible area (one line below the spoken line is shown ahead).
+        // Line height is counted from the height drawn on screen: it differs slightly from the calculated height, and using that as is makes a line look half cut off.
         let ln = lead.map { lines(upTo: max(look ?? 0, $0.utf16.count)) } ?? (all: 0, at: 0)
         let oneLine = ln.all > 0 && shownH > 0 ? shownH / CGFloat(ln.all) : lineH
         let at = min(CGFloat(ln.at + 1) * oneLine, shownH > 0 ? shownH : .greatestFiniteMagnitude)
-        let scrolled = lead != nil && fullH > h && at > h + 1 // 위로 넘어간 줄이 있다
+        let scrolled = lead != nil && fullH > h && at > h + 1 // There are lines that have scrolled off the top
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: fullH > h) {
                 VStack(spacing: 0) {
@@ -1740,26 +1740,26 @@ struct ScrolledText: View {
                             .background(GeometryReader { g in
                                 Color.clear.onAppear { shownH = g.size.height }.onChange(of: g.size.height) { shownH = $0 }
                             })
-                        // 진한 글이 끝나는 줄 (긴 대답은 목소리가 가 있는 줄을 따라 스크롤한다)
+                        // The line where the dark text ends (long replies scroll following the line the voice is on)
                         if lead != nil { Color.clear.frame(width: 1, height: 1).padding(.top, max(0, at - 1)).id("at") }
                     }
                     Color.clear.frame(height: 0).id("end")
                 }
             }
             .frame(width: width, height: h)
-            // 끝을 따라가는 글(받아쓰는 내 말)이 넘치면 높이를 애니메이션 없이 바꾼다. 상자의 애니메이션 안에서 글이 늘면 끝으로 옮기는
-            // 순간에 글 전체의 높이가 아직 옛 값이라 새 줄까지 못 가서, 다음 자막이 올 때까지 맨 아랫줄 하나가 가려졌다
-            // (2026-12-09, 이유: 말이 길어지면 지금 말하는 줄이 가려진다. scripts/test-heard-scroll.mts로 쟀다)
+            // When text that follows the end (my words being transcribed) overflows, change the height without animation. If the text grows inside the box's animation, at the moment of moving
+            // to the end the height of the whole text is still the old value, so it can't reach the new line, and the bottom line stayed hidden until the next caption came
+            // (2026-12-09, reason: when the speech gets long, the line being spoken is hidden. Measured with scripts/test-heard-scroll.mts)
             .transaction { if lead == nil && !fromTop && fullH > h { $0.animation = nil } }
-            // 넘친 줄은 가장자리에서 흐려진다 (반쯤 잘린 줄이 딱 끊겨 보이지 않게): 위는 지나간 줄, 아래는 아직 안 온 줄
+            // Overflowing lines fade at the edges (so a half-cut line doesn't look sharply chopped): top is lines already passed, bottom is lines not reached yet
             .mask(VStack(spacing: 0) {
                 LinearGradient(colors: [.black.opacity(scrolled ? 0 : 1), .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
                 Color.black
                 LinearGradient(colors: [.black, .black.opacity(lead != nil && fullH > h && !done ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 14)
             })
             .onChange(of: text) { _ in if lead == nil && !fromTop { proxy.scrollTo("end", anchor: .bottom) } }
-            // 줄이 바뀔 때만, 부드럽게 한 줄씩 따라간다 (글자마다 옮기면 한꺼번에 튄다). 말하는 줄의 다음 줄이 바닥에 온다:
-            // 글은 늘 아래쪽에 맞춰져 있고, 아래에 다음 줄이 하나 미리 보인다. 다 말하면 끝으로 간다.
+            // Only when the line changes, follow smoothly one line at a time (moving on every character jumps all at once). The line after the spoken line sits at the floor:
+            // the text is always aligned toward the bottom, with one next line shown ahead below. Once everything is spoken, go to the end.
             .onChange(of: at) { _ in
                 guard lead != nil, !done else { return }
                 withAnimation(.easeInOut(duration: 0.4)) { proxy.scrollTo("at", anchor: .bottom) }
@@ -1781,19 +1781,19 @@ extension Font.Weight {
     }
 }
 
-/// 활동 한 줄: 아이콘 · 제목 · ×N · 진행/완료 · 펼침 화살표. 누르면 상세가 펼쳐진다.
+/// One activity line: icon · title · ×N · in progress/done · expand arrow. Pressing it expands the details.
 struct ActivityRow: View {
     let a: ActivityItem
     @ObservedObject var s: OverlayState
     var trailing: AnyView? = nil
-    // 메모는 펼친 채로 시작한다 (근거를 바로 보고 고치게). 누르면 접힌다.
+    // Memos start expanded (so the basis can be seen and fixed right away). Pressing collapses them.
     private var open: Bool { s.expanded.contains(a.id) != !a.notes.isEmpty }
     private func sf(_ icon: String) -> String { icon.hasPrefix("sf:") ? String(icon.dropFirst(3)) : "wrench.and.screwdriver.fill" }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
           HStack(spacing: 6) {
             Button(action: {
-                // expanded는 "기본과 반대로 둔 줄"이다 (메모는 기본 펼침): 있으면 빼고 없으면 넣는다
+                // expanded means "lines set opposite to the default" (memos are expanded by default): remove if present, add if not
                 if s.expanded.contains(a.id) { s.expanded.remove(a.id) } else { s.expanded.insert(a.id) }
                 Overlay.shared.relayout()
             }) {
@@ -1828,7 +1828,7 @@ struct ActivityRow: View {
                         Text(d).font(.system(size: 11.5)).foregroundColor(ink.opacity(0.62))
                             .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                     }
-                    // 메모가 많으면 상자가 화면을 넘는다: 3개 넘으면 높이를 고정하고 안에서 스크롤
+                    // With many memos the box overflows the screen: beyond 3, fix the height and scroll inside
                     if a.notes.count > 3 {
                         ScrollView(.vertical, showsIndicators: true) {
                             VStack(alignment: .leading, spacing: 3) {
@@ -1852,15 +1852,15 @@ struct ActivityRow: View {
     }
 }
 
-/// 에이드 질문에 바로 답하기: 제안 답을 한 줄씩 (누르면 보낸다) + 그 아래 바로 쓰는 칸.
-/// 지원서 칸을 물었으면 제안은 선택지·에이드가 고른 답, 그냥 질문이면 네 · 아니요.
+/// Answer Aide's question right away: suggested answers one per line (press to send) + a field below to write directly.
+/// If it asked about an application form field, the suggestions are the options and the answer Aide picked; for a plain question, yes · no.
 struct QuickAnswers: View {
     @ObservedObject var s: OverlayState
     @State private var text = ""
     @FocusState private var focused: Bool
     private var picks: [String] {
         if s.askField != nil { return s.list?.items ?? [] }
-        return s.picks // 버튼 이름은 코드(src/ask-buttons.ts)가 정해 보낸다
+        return s.picks // Button names are decided by code (src/ask-buttons.ts) and sent over
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -1880,7 +1880,7 @@ struct QuickAnswers: View {
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
-            // 바로 쓰는 칸: 누르지 않아도 여기에 쓰면 된다
+            // Direct writing field: you can just write here without pressing anything
             HStack(spacing: 6) {
                 TextField(L.t("직접 답하기…", "Or type an answer…"), text: $text, axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: 12.5)).foregroundColor(ink)
@@ -1908,19 +1908,19 @@ struct QuickAnswers: View {
     }
 }
 
-/// 메모들이 실제로 차지하는 높이 (스크롤 상자를 내용보다 크게 만들지 않으려고 미리 잰다)
+/// Height the memos actually take up (measured in advance so the scroll box isn't made larger than its content)
 func notesHeight(_ notes: [MemNote]) -> CGFloat {
     let font = NSFont.systemFont(ofSize: 11.5)
-    let w = boxWidth - 24 - 6 - 14 - 11 - 20  // 상자 안쪽 − 스크롤 여백 − 메모 안쪽 − 점 − 저장 표시
+    let w = boxWidth - 24 - 6 - 14 - 11 - 20  // box interior − scroll margin − memo interior − dot − saved indicator
     return notes.reduce(0) { h, n in
-        if n.title != nil { return h + 26 }  // 제목 한 줄 (펼치면 다시 잰다)
+        if n.title != nil { return h + 26 }  // Title is one line (measured again when expanded)
         let r = (n.text as NSString).boundingRect(with: NSSize(width: w, height: .greatestFiniteMagnitude),
                                                   options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
         return h + ceil(r.height) + 10 + 3
     }
 }
 
-/// 메모 한 줄: 바로 고친다. ⏎ 또는 다른 곳을 누르면 저장, 비우고 저장하면 지운다.
+/// One memo line: edit it directly. ⏎ or clicking elsewhere saves; saving it empty deletes it.
 struct NoteEditor: View {
     let note: MemNote
     let itemId: String
@@ -1985,17 +1985,17 @@ struct NoteEditor: View {
     }
 }
 
-/// 앞에 있지 않은 패널에서도 첫 클릭이 바로 버튼에 닿게 한다 (접기·고치기가 한 번에 눌리게)
+/// Lets the first click reach the button right away even in a panel that isn't in front (so collapse and edit work with one press)
 final class FirstMouseHost<V: View>: NSHostingView<V> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// 글을 쓸 수 있게 키보드를 받는 패널 (테두리 없는 패널은 기본으로 못 받는다)
+/// Panel that receives the keyboard so text can be written (a borderless panel can't by default)
 final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     /// ⌘V/C/X/A/Z in the write box. The app is an accessory with no Edit menu and this panel never
     /// activates it, so AppKit has no key window to route these shortcuts to: send the edit action
-    /// straight to this panel's focused field. Keys by position (keyCode), so it works with 한글 input too.
+    /// straight to this panel's focused field. Keys by position (keyCode), so it works with Korean (Hangul) input too.
     func editShortcut(_ e: NSEvent) -> Bool {
         guard e.type == .keyDown, isKeyWindow || isVisible else { return false }
         let mods = e.modifierFlags.intersection([.command, .shift, .option, .control])
@@ -2018,7 +2018,7 @@ final class KeyPanel: NSPanel {
     }
 }
 
-/// 쓰기 칸: 엔터 = 보내기, 시프트+엔터 = 줄바꿈, esc = 닫기
+/// Write field: Enter = send, Shift+Enter = line break, esc = close
 struct WriteField: View {
     @ObservedObject var s: OverlayState
     @FocusState private var focused: Bool
@@ -2029,7 +2029,7 @@ struct WriteField: View {
             .foregroundColor(ink)
             .lineLimit(1...4)
             .focused($focused)
-            .padding(.leading, 10).padding(.vertical, 10)   // 상자(흰 바탕과 테두리)는 버튼까지 감싸는 바깥 줄이 그린다
+            .padding(.leading, 10).padding(.vertical, 10)   // The box (white background and border) is drawn by the outer row that also wraps the buttons
             .onSubmit { Overlay.shared.sendDraft() }
             .onExitCommand { Overlay.shared.closeChat() }
             .onAppear { if s.writing { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focused = true } } }
@@ -2037,7 +2037,7 @@ struct WriteField: View {
             .onChange(of: focused) { f in if f { Overlay.shared.inputFocused() } }
             .onChange(of: s.draft) { d in
                 if s.notice != nil { s.notice = nil }
-                // 듣는 중에 글을 쓰기 시작하면 말하기 모드를 끈다 (Claude 입력창의 마이크처럼: 쓰는 것과 말하는 것은 한 번에 하나)
+                // Starting to type while listening turns off voice mode (like the mic in Claude's input box: typing or speaking, one at a time)
                 if fnDown, !d.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { talkOffForTyping() }
                 Overlay.shared.relayout()
             }
@@ -2055,11 +2055,11 @@ final class Overlay {
 
     func setup(controlPath: String?) {
         self.controlPath = controlPath
-        // 지난번 실행이 남긴 ui.json은 읽지 않는다 (재시작할 때 마지막 말이 다시 뜨지 않게)
+        // Don't read the ui.json left by the previous run (so the last words don't reappear on restart)
         if let path = controlPath, let m = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date {
             controlStamp = m
         }
-        // 내용은 창의 오른쪽 위에 붙인다. 창 크기는 직접 맞춘다 (커질 땐 바로, 작아질 땐 애니메이션이 끝난 뒤)
+        // Content is pinned to the window's top right. The window size is set by hand (immediately when growing, after the animation ends when shrinking)
         let root = OverlayView(s: state, pinned: true)
         let host = FirstMouseHost(rootView: root)
         host.sizingOptions = []
@@ -2067,45 +2067,45 @@ final class Overlay {
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false
         p.backgroundColor = .clear
-        // 창 그림자는 끈다: macOS가 창 전체(팩 탭 위 빈자리까지)에 검은 테두리처럼 그리고, 크기가 바뀐 뒤에야 늦게 따라온다.
-        // 상자마다 SwiftUI로 그린 그림자·팩 색 빛만 쓴다.
+        // Turn the window shadow off: macOS draws it like a black border around the whole window (including the empty space above the pack tab), and it only catches up late after the size changes.
+        // Use only the shadow and pack-color glow drawn by SwiftUI for each box.
         p.hasShadow = false
         p.level = .statusBar
-        // 멈추기 버튼을 누를 수 있게 클릭은 받되, 포커스는 빼앗지 않는다 (nonactivatingPanel)
+        // Accept clicks so the stop button can be pressed, but don't take focus (nonactivatingPanel)
         p.ignoresMouseEvents = false
         p.becomesKeyOnlyIfNeeded = true
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
-        // 내용 판(host)의 크기는 바꾸지 않는다: 화면보다 긴 판을 창의 위쪽에 붙여 두고, 창은 그 위에서 보이는 만큼만 자른다.
-        // 창 크기에 맞춰 판 크기까지 바꾸면, 그 순간에 걸려 있던 애니메이션(도구 줄, 화면 사진 펼침…)이 내용 전체의 자리에도
-        // 걸린다. 자리는 가운데 기준이라 창이 42pt 커질 때 내용이 21pt 아래로 튀었다가 0.3초에 걸쳐 올라왔다
-        // (2026-11-26, 75fps 녹화로 쟀다. 사용자가 본 "가운데 맞춤처럼 왔다 갔다").
-        // 너비도 같다: 판의 너비가 창을 따라가면, 작은 원(100pt)이 입력 상자(414pt)로 펼쳐질 때 원이 창의 왼쪽 끝으로
-        // 두 프레임 튀었다 (2026-11-26, 60fps 녹화). 판은 넉넉히 넓게 두고 창의 오른쪽에 붙인다.
+        // Don't change the size of the content board (host): keep a board longer than the screen pinned to the top of the window, and let the window clip only the visible part over it.
+        // If the board size also changes with the window size, whatever animation is running at that moment (tool row, screenshot expanding…) also applies
+        // to the position of the whole content. The position is center-based, so when the window grew by 42pt the content jumped down 21pt and rose back over 0.3s
+        // (2026-11-26, measured from a 75fps recording. The "moving back and forth as if center-aligned" the user saw).
+        // Same for width: if the board's width follows the window, when the small circle (100pt) unfolds into the input box (414pt) the circle jumped to the window's left edge
+        // for two frames (2026-11-26, 60fps recording). Keep the board generously wide and pin it to the window's right.
         let tall: CGFloat = 3000, wide: CGFloat = 1200
         let holder = NSView(frame: NSRect(x: 0, y: 0, width: boxWidth, height: 120))
         holder.wantsLayer = true
         holder.layer?.masksToBounds = true
         host.frame = NSRect(x: boxWidth - wide, y: 120 - tall, width: wide, height: tall)
-        host.autoresizingMask = [.minXMargin, .minYMargin] // 오른쪽 위에 붙은 채 크기는 그대로
+        host.autoresizingMask = [.minXMargin, .minYMargin] // Stays pinned to the top right, size unchanged
         holder.addSubview(host)
         p.contentView = holder
-        // 항상 떠 있고, 빈 곳을 잡아 끌면 옮겨진다. 옮긴 자리는 기억하고, 두 번 클릭하면 오른쪽 위로 돌아간다.
+        // Always on screen, and it moves when you grab an empty spot and drag. The moved position is remembered, and a double click returns it to the top right.
         panel = p
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: p, queue: .main) { [weak self] _ in
             self?.userMoved()
         }
-        // 상자들이 화면을 넘으면 휠 · 트랙패드로 넘긴다. 상자 안의 제 스크롤(긴 글, 보고 목록, 메모) 위에서는 그쪽이 먼저다.
+        // When the boxes overflow the screen, scroll them with the wheel · trackpad. Over a box's own scroll (long text, report list, memos), that one comes first.
         NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
             guard let self, e.window === self.panel,
                   self.wheel(at: e.locationInWindow, dy: e.scrollingDeltaY, precise: e.hasPreciseScrollingDeltas) else { return e }
             return nil
         }
-        // SwiftUI 창은 배경 끌기가 먹히지 않는다: 마우스를 직접 따라가 창을 옮긴다 (버튼 클릭은 그대로 통과)
+        // Background dragging doesn't work in a SwiftUI window: follow the mouse directly to move the window (button clicks pass through as is)
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] e in
             guard let self, let p = self.panel, e.window === p else { return e }
             switch e.type {
             case .leftMouseDown:
-                // 채팅 상자가 열려 있어도 옮길 수 있다. 입력칸 안에서 누른 것은 글 선택이라 끌기로 보지 않는다.
+                // It can be moved even with the chat box open. A press inside the input field is text selection, so it isn't treated as a drag.
                 let hit = p.contentView?.hitTest(p.contentView!.convert(e.locationInWindow, from: nil))
                 if self.state.writing, hit is NSText { self.dragStart = nil; return e }
                 if e.clickCount == 2 && !self.state.writing { self.resetPosition(); return nil }
@@ -2118,13 +2118,13 @@ final class Overlay {
                 return nil
             default:
                 self.dragStart = nil
-                // 끈 뒤에는 버튼이 눌리지 않게. 옮긴 자리에서 화면 바닥까지의 높이가 달라졌으니 다시 맞춘다
+                // So buttons aren't pressed after a drag. The height from the new position to the bottom of the screen has changed, so fit it again
                 if self.dragged { self.dragged = false; self.place(); return nil }
             }
             return e
         }
-        if controlPath != nil { state.mini = true; fadeIn() } // 대기 중에도 보이게 (작은 상자로)
-        // esc: 채팅을 닫고 모자 쓴 원으로 돌아간다. 다른 앱을 보고 있어도 (손쉬운 사용 권한으로 받는 전역 키)
+        if controlPath != nil { state.mini = true; fadeIn() } // So it's visible while idle too (as a small box)
+        // esc: close the chat and return to the circle wearing the gat. Even while looking at another app (a global key received through Accessibility permission)
         let esc: (NSEvent) -> Bool = { [weak self] e in
             guard e.keyCode == 53, let self, self.panel?.isVisible == true, !self.state.mini || self.state.writing else { return false }
             DispatchQueue.main.async { self.closeChat() }
@@ -2133,12 +2133,12 @@ final class Overlay {
         NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { e in _ = esc(e) }
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             if esc(e) { return nil }
-            // ⌘V 등: 키 창이 없는 앱이라 AppKit이 입력칸까지 보내지 않는다. 여기서 직접 처리한다.
+            // ⌘V etc.: the app has no key window, so AppKit doesn't deliver them to the input field. Handle them directly here.
             if let p = self?.panel as? KeyPanel, e.window === p, p.editShortcut(e) { return nil }
             return e
         }
         Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.pollControl() }
-        // 확인 필요 수 (aide 10.51): 커맨드 센터가 꺼져 있으면 0으로 두고 숫자를 안 보인다
+        // Needs-review count (aide 10.51): if the command center is off, leave it at 0 and don't show the number
         pollMyTurn()
         Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.pollMyTurn() }
     }
@@ -2154,8 +2154,8 @@ final class Overlay {
         }.resume()
     }
 
-    /// "확인 필요 N"을 누름: 열린 커맨드 센터 탭을 작업 보드로 옮긴다 (src/open-cc.ts boardLink). 에이드가 답하지 않으면 새 탭
-    func openBoard(kept: Bool = false) {   // kept: "보관 N개"로 들어오면 그 묶음 자리로
+    /// Pressing "Needs review N": move the open command center tab to the task board (src/open-cc.ts boardLink). If Aide doesn't respond, open a new tab
+    func openBoard(kept: Bool = false) {   // kept: when "보관 N개" (N kept) comes in, to that bundle's spot
         let q = kept ? "&kept=1" : ""
         var req = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/cc/open?view=work\(q)")!)
         req.httpMethod = "POST"
@@ -2179,10 +2179,10 @@ final class Overlay {
         }
     }
 
-    /// 항상 띄워 둔다: 숨기는 대신 그 자리에 남는다 (데모·점검 모드는 예전처럼 숨긴다)
+    /// Always kept on screen: instead of hiding, it stays where it is (demo and check modes hide it as before)
     private var alwaysOn: Bool { controlPath != nil }
 
-    // 사용자가 옮긴 자리: 화면 오른쪽 위 모서리에서 창 오른쪽 위 모서리까지의 거리
+    // Where the user moved it: the distance from the screen's top-right corner to the window's top-right corner
     private let anchorKey = "overlayAnchor"
     private var anchor: CGPoint? {
         get { (UserDefaults.standard.array(forKey: anchorKey) as? [Double]).flatMap { $0.count == 2 ? CGPoint(x: $0[0], y: $0[1]) : nil } }
@@ -2198,9 +2198,9 @@ final class Overlay {
         anchor = CGPoint(x: p.frame.maxX - v.maxX, y: p.frame.maxY - v.maxY)
     }
 
-    /// 연필: 쓰기 상자를 연다. 글을 쓰려면 창이 키보드를 받아야 한다 (앱을 앞으로 가져오지는 않는다)
+    /// Pencil: opens the writing box. To type, the window has to receive the keyboard (it does not bring the app to the front)
     func openWrite(quiet: Bool = true) {
-        // 쓰기 시작 = command를 누른 것처럼 에이드가 말을 멈춘다
+        // Starting to write = Aide stops talking, just like pressing command
         if quiet {
             var q = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/quiet")!)
             q.httpMethod = "POST"
@@ -2212,13 +2212,13 @@ final class Overlay {
         fadeIn(); place()
         panel?.makeKey()
         state.focusTick += 1
-        // 상자가 막 펼쳐지는 중이면 입력칸이 아직 없다: 펼쳐진 뒤 한 번 더 커서를 둔다
+        // If the box is just unfolding, there is no input field yet: place the cursor once more after it has unfolded
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.panel?.makeKey(); self?.state.focusTick += 1
         }
     }
 
-    /// 입력창을 눌러 쓰기 시작: 접히지 않고, 창 끌기 대신 글자 고르기
+    /// Clicked the input field to start writing: it does not collapse, and dragging selects text instead of moving the window
     func inputFocused() {
         state.writing = true
         hideWork?.cancel()
@@ -2226,9 +2226,9 @@ final class Overlay {
 
     func relayout() { place() }
 
-    /// 휠 한 번 (창 안의 자리와 움직인 양). 상자들을 넘겼으면 true, 아니면 받던 뷰에게 그대로 보낸다.
+    /// One wheel movement (the spot inside the window and the amount moved). true if it scrolled the boxes, otherwise pass it on as is to the view that was receiving it.
     func wheel(at point: NSPoint, dy: CGFloat, precise: Bool) -> Bool {
-        // 작은 원이나 녹화 줄만 보일 때는 넘길 상자가 없다 (지난 크기가 남아 있어도)
+        // When only the small circle or the recording line is showing, there is no box to scroll (even if the last size remains)
         guard state.spot.over, !state.compact, state.writing || !state.mini, let c = panel?.contentView else { return false }
         let hit = c.hitTest(c.convert(point, from: nil))
         if hit is NSScrollView || hit?.enclosingScrollView != nil { return false }
@@ -2236,18 +2236,18 @@ final class Overlay {
         return true
     }
 
-    // MARK: 접기
-    /// 새로 생긴 카드는 펼친 채 시작: 처음 보는 번호만 userOpen에 넣는다 (BoxScroll.swift newCards)
+    // MARK: Collapsing
+    /// Newly created cards start unfolded: only numbers seen for the first time go into userOpen (BoxScroll.swift newCards)
     private func openNew(_ ids: [String]) {
         let (fresh, seen) = newCards(ids, seen: UserDefaults.standard.stringArray(forKey: "aide.box.seen"))
         UserDefaults.standard.set(seen, forKey: "aide.box.seen")
         if !fresh.isEmpty { state.userOpen.formUnion(fresh) }
     }
 
-    /// 없어진 상자와 상태가 바뀐 상자의 접기 · 펼치기 표시는 지운다
+    /// Clear the collapse and expand marks of boxes that are gone and boxes whose state has changed
     private func syncFolds() {
         let ids = Set(state.roles.map(\.id))
-        if let k = state.keptFolds, !ids.isEmpty { // 다시 켠 뒤 처음: 끄기 전의 펼침·접힘 그대로
+        if let k = state.keptFolds, !ids.isEmpty { // First time after restarting: expanded and collapsed exactly as before it was turned off
             state.keptFolds = nil
             state.userOpen.formUnion(k.open.intersection(ids))
             for (id, st) in k.minimized where ids.contains(id) { state.minimized[id] = st }
@@ -2257,14 +2257,14 @@ final class Overlay {
         if kept != state.minimized { state.minimized = kept; relayout() }
     }
 
-    /// 활동 줄의 링크: 웹 주소는 기본 브라우저로, 파일은 Finder에서 보여 준다
+    /// Links in the activity line: web addresses open in the default browser, files are shown in Finder
     func openLink(_ link: String) {
         if link.hasPrefix("http"), let u = URL(string: link) { NSWorkspace.shared.open(u); return }
         let path = (link as NSString).expandingTildeInPath
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
     }
 
-    /// 메모 한 줄 고치기 (빈 글이면 지우기). 화면은 바로 바꾸고, 파일은 에이드 서버가 고친다.
+    /// Edit one memo line (delete it if the text is empty). The screen changes right away, and the Aide server edits the file.
     func saveNote(_ n: MemNote, text: String, itemId: String) {
         var req = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/memory")!)
         req.httpMethod = "POST"
@@ -2275,7 +2275,7 @@ final class Overlay {
         URLSession.shared.dataTask(with: req).resume()
         guard let i = state.activity.firstIndex(where: { $0.id == itemId }) else { return }
         if text.isEmpty {
-            // 지우면 뒤의 메모들은 한 자리씩 당겨진다
+            // When one is deleted, the memos after it each move up one place
             state.activity[i].notes.removeAll { $0.id == n.id }
             for j in state.activity[i].notes.indices where state.activity[i].notes[j].pack == n.pack && state.activity[i].notes[j].index > n.index {
                 state.activity[i].notes[j].index -= 1
@@ -2287,12 +2287,12 @@ final class Overlay {
         place()
     }
 
-    /// 끝난 도구 줄은 잠깐 보여 준 뒤 사라지게 한다
+    /// Show a finished tool line briefly, then let it disappear
     private func scheduleFlashes() {
         for a in state.activity where a.kind != "memory" && a.state == "done" && !state.flashGone.contains(a.id) && !flashTimers.contains(a.id) {
             flashTimers.insert(a.id)
             let id = a.id, at = state.turnAt
-            // 한꺼번에 끝나도 하나씩 차례로 4초씩 보이고 지나간다 (읽을 시간)
+            // Even if they finish all at once, they show one by one in turn for 4 seconds each and pass (time to read)
             let goneAt = max(Date(), nextFlashGone).addingTimeInterval(4)
             nextFlashGone = goneAt
             DispatchQueue.main.asyncAfter(deadline: .now() + goneAt.timeIntervalSinceNow) { [weak self] in
@@ -2308,11 +2308,11 @@ final class Overlay {
     private var nextFlashGone = Date.distantPast
     private var lastTalk: Double = 0
 
-    // ---------- 에이드가 본 화면 줄 ----------
+    // ---------- Line for the screen Aide saw ----------
     private var lastPointerAt: Double = 0
     private var shotCollapse: DispatchWorkItem?
     private var shotHover = false
-    private var shotPinned = false   // 사용자가 직접 펼쳤으면 스스로 접지 않는다
+    private var shotPinned = false   // If the user expanded it themselves, it does not collapse on its own
     func setShots(_ list: [String]) {
         let fresh = list.filter { !state.shots.contains($0) }
         for p in list where state.shotImages[p] == nil { if let img = NSImage(contentsOfFile: p) { state.shotImages[p] = img } }
@@ -2329,7 +2329,7 @@ final class Overlay {
         shotCollapse?.cancel()
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            if self.shotHover { self.scheduleShotCollapse(); return } // 보는 중이면 기다린다
+            if self.shotHover { self.scheduleShotCollapse(); return } // If being viewed, wait
             withAnimation(smooth) { self.state.shotOpen = false }
             self.relayout()
         }
@@ -2353,8 +2353,8 @@ final class Overlay {
     func holdShots(_ on: Bool) { shotHover = on }
     func showLarge(_ path: String) { LargeShot.show(path) }
 
-    /// 더 깊게: 커맨드 센터의 에이드 탭에서 이번 대화를 연다 (도구 입력·결과, 쓰인 기억 전체, 시간, 토큰)
-    /// 배속 버튼: 1.0 → 1.2 → … → 2.0 → 1.0. 다음 문장부터 그 속도로 말한다.
+    /// Deeper: open this conversation in the Aide tab of the command center (tool inputs and results, all memories used, time, tokens)
+    /// Speed button: 1.0 → 1.2 → … → 2.0 → 1.0. It speaks at that speed from the next sentence.
     func cycleSpeed() {
         let steps: [Double] = [1.0, 1.2, 1.4, 1.6, 1.8, 2.0]
         let next = steps.first(where: { $0 > state.speed + 0.01 }) ?? steps[0]
@@ -2367,7 +2367,7 @@ final class Overlay {
     }
 
     func openCommandCenter() {
-        // 에이드가 열린 커맨드 센터 탭을 "지금"으로 옮긴다 (src/open-cc.ts). 에이드가 답하지 않으면 새 탭으로 연다
+        // Aide moves the open command center tab to "now" (src/open-cc.ts). If Aide does not answer, open it in a new tab
         let at = Int(state.turnAt)
         var req = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/cc/open?turn=\(at)")!)
         req.httpMethod = "POST"
@@ -2379,11 +2379,11 @@ final class Overlay {
         }.resume()
     }
 
-    /// 채팅 닫기 (esc): 듣는 중이면 녹음을 버리고, 쓰던 글·지난 말을 치우고 모자 쓴 원으로 접는다.
-    /// 말하고 있으면 말을 멈춘다. 에이드가 하던 일은 그대로 두고, 대답이 오면 다시 펼쳐진다.
+    /// Close the chat (esc): if listening, discard the recording, clear away the half-written text and past words, and collapse into the circle wearing the hat.
+    /// If it is talking, stop the speech. Leave what Aide was doing as is, and when the answer comes, it expands again.
     func closeChat() {
         if fnDown { cancelled() }
-        // 말하고 있으면 말도 멈춘다 (하던 일은 그대로)
+        // If it is talking, stop the speech too (what it was doing stays as is)
         var q = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/quiet")!)
         q.httpMethod = "POST"
         URLSession.shared.dataTask(with: q).resume()
@@ -2406,18 +2406,18 @@ final class Overlay {
         panel?.resignKey()
     }
 
-    /// 쓴 글 보내기 = 에이드에게 그 말을 하는 것 (커맨드 센터 팝업 버튼과 같은 길)
+    /// Sending written text = saying those words to Aide (the same path as the command center popup button)
     func sendDraft() {
         let text = state.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        // 듣는 중에 보내기: 쓴 글이 없으면 말한 것을 보내고, 있으면 녹음을 버리고 글을 보낸다.
-        // (녹음을 켜 둔 채 글만 보내면 에이드 대답 소리까지 녹음돼 내 칸에 들어간다)
+        // Send while listening: if there is no written text, send what was said; if there is, discard the recording and send the text.
+        // (If only the text is sent with recording left on, even the sound of Aide's answer gets recorded and goes into my box)
         if fnDown {
-            // 보내기를 눌렀으니 보내는 것이다 (마이크 버튼으로 켠 녹음이어도 입력칸을 거치지 않는다)
+            // Send was pressed, so it gets sent (even if the recording was turned on with the mic button, it does not go through the input field)
             if text.isEmpty { talkByClick = false; released(); return }
             discardRecording()
         }
         guard !text.isEmpty else {
-            // 빈 입력은 에이드에게 보내지 않는다
+            // Do not send empty input to Aide
             state.notice = L.t("입력된 내용이 없어요.", "Nothing to send.")
             place()
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
@@ -2427,11 +2427,11 @@ final class Overlay {
             return
         }
         state.notice = nil
-        state.draft = "" // 입력창은 그대로 열어 둔다 (이어서 쓸 수 있게)
+        state.draft = "" // Leave the input field open as is (so you can keep writing)
         sendText(text)
     }
 
-    /// Claude Code 사용량 칸을 펴고 접는다. 펼 때마다 새로 읽는다 (30초 안에 읽은 것은 그대로)
+    /// Expand and collapse the Claude Code usage section. Read anew each time it is expanded (anything read within 30 seconds stays as is)
     func toggleUsage() {
         withAnimation(smooth) { state.usageOpen.toggle() }
         relayout()
@@ -2440,15 +2440,15 @@ final class Overlay {
         ClaudeUsage.fetch { rows in
             DispatchQueue.main.async { [self] in
                 state.usageLoading = false
-                // 못 읽었으면 옛 숫자를 지금 것처럼 두지 않는다
+                // If it could not be read, do not leave the old numbers as if they were current
                 withAnimation(smooth) { state.usage = rows; state.usageAt = rows == nil ? nil : Date() }
                 relayout()
             }
         }
     }
 
-    /// 에이드에게 한마디 보내기 (쓰기 · 목록에서 고르기 · 빠른 대답 버튼이 같은 길).
-    /// 에이드가 지원서 칸을 물은 뒤라면 그 칸의 답이라는 걸 붙여 보낸다.
+    /// Send a few words to Aide (typing, picking from a list, and quick reply buttons take the same path).
+    /// If this is after Aide asked about an application form field, send it with a note that it is the answer for that field.
     func sendText(_ said: String) {
         var text = said
         if let f = state.askField { text = L.t("\"\(f)\" 칸: \(said)", "\"\(f)\": \(said)"); state.askField = nil }
@@ -2462,7 +2462,7 @@ final class Overlay {
         setNow(mode: "thinking", heard: said, reply: "", tool: "")
     }
 
-    /// 입력줄 아래에 안내 한 줄을 잠깐 보인다 (예: 마이크에서 소리가 안 들어와요)
+    /// Briefly show a one-line notice below the input line (e.g. no sound is coming in from the microphone)
     func showNotice(_ text: String, seconds: Double = 2.5) {
         DispatchQueue.main.async { [self] in
             state.notice = text
@@ -2476,12 +2476,12 @@ final class Overlay {
         }
     }
 
-    /// 입력줄의 마이크 버튼: 누르면 듣고, 한 번 더 누르면 받아쓴 글을 입력칸에 넣는다 (보내지 않는다).
+    /// Mic button on the input line: press to listen, press once more to put the dictated text into the input field (it is not sent).
     func micButton() {
         if fnDown { released() } else { pressed(byClick: true) }
     }
 
-    /// 받아쓴 글을 입력칸에 넣는다 (쓰던 글이 있으면 그 뒤에 잇는다). 커서를 두어 바로 고치거나 보낼 수 있게 한다.
+    /// Put the dictated text into the input field (if there is half-written text, append it after). Place the cursor so it can be fixed or sent right away.
     private var lastDictated: Double = 0
     func putDraft(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2495,7 +2495,7 @@ final class Overlay {
         fadeIn(); place()
         panel?.makeKey()
         state.focusTick += 1
-        // 커서는 글 끝에 둔다. 입력칸이 새로 커서를 받으면 글이 통째로 선택돼서, 한 글자만 쳐도 받아쓴 글이 다 지워진다.
+        // Put the cursor at the end of the text. When the input field newly gets the cursor, the whole text gets selected, so typing even one character erases all the dictated text.
         for delay in [0.2, 0.45] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                 _ = self?.panel?.firstResponder?.tryToPerform(#selector(NSResponder.moveToEndOfDocument(_:)), with: nil)
@@ -2503,7 +2503,7 @@ final class Overlay {
         }
     }
 
-    /// 말하기 버튼: 오른쪽 command를 누른 것과 같다. 한 번 더 누르면 뗀 것과 같다.
+    /// Talk button: same as pressing right command. Pressing once more is the same as releasing it.
     func toggleTalk() {
         if fnDown { released() } else { pressed() }
     }
@@ -2515,8 +2515,8 @@ final class Overlay {
 
     private func fadeOut() {
         if alwaysOn {
-            // 숨기는 대신: 지난 내 말 상자는 치우고 에이드 상자만 남긴다
-            // 쓰다 만 글이 있으면 접지 않는다
+            // Instead of hiding: clear away the box with my past words and leave only the Aide box
+            // If there is half-written text, do not collapse
             if state.mode == "idle" && state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 state.heard = ""; state.mini = true; state.writing = false
                 panel?.resignKey()
@@ -2530,33 +2530,33 @@ final class Overlay {
         }, completionHandler: { p.orderOut(nil); p.alphaValue = 1 })
     }
 
-    // 지금 상태(애니메이션이 끝난 뒤)의 내용 크기
+    // Content size in the current state (after the animation has finished)
     private func contentSize() -> NSSize {
         let t0 = Date()
         defer { took("measure box", since: t0) }
         return NSHostingView(rootView: OverlayView(s: state)).fittingSize
     }
 
-    // 무대 화면(Stage.swift)의 오른쪽 위에 둔다.
-    // 내용이 커지면 창을 바로 키우고 (내용은 위에 붙어 있어 SwiftUI 애니메이션이 그대로 보인다),
-    // 작아지면 애니메이션이 끝난 뒤 줄인다 (먼저 줄이면 접히는 목록이 잘린다).
+    // Placed at the top right of the stage screen (Stage.swift).
+    // When the content grows, enlarge the window right away (the content is pinned to the top, so the SwiftUI animation shows as is),
+    // and when it shrinks, reduce it after the animation finishes (reducing it first cuts off the collapsing list).
     private var placedScreen = ""
     private func place(immediate: Bool = false) {
         guard let p = panel else { return }
         var size = contentSize()
         guard let screen = stageScreen() else { return }
         let v = screen.visibleFrame
-        // 어느 화면에 떴는지 이벤트로 알린다 (화면이 바뀔 때만). 리허설 점검기가 읽는다.
+        // Report by event which screen it appeared on (only when the screen changes). The rehearsal checker reads it.
         if screen.localizedName != placedScreen {
             placedScreen = screen.localizedName
             emit(["event": "placed", "screen": screen.localizedName])
         }
-        // 기본: 오른쪽 위. 옮겼으면 그 자리의 오른쪽 위 모서리를 기준으로 (내용이 커져도 모서리는 그대로)
+        // Default: top right. If moved, anchored on the top-right corner of that spot (the corner stays even when the content grows)
         let a = anchor ?? CGPoint(x: -16, y: -12)
-        // 위(입력 상자)는 늘 같은 자리: 내용이 화면 아래로 넘치면 창을 위로 밀지 않는다.
-        // 먼저 메모 상자를 접어 보고, 그래도 넘치면 창은 화면 바닥까지만 하고 에이드 아래 상자들이 스크롤한다.
+        // The top (input box) is always in the same place: if the content overflows below the screen, do not push the window up.
+        // First try collapsing the memo box, and if it still overflows, the window goes only to the bottom of the screen and the boxes below Aide scroll.
         let top = min(v.maxY + a.y, v.maxY)
-        // 에이드 아래의 상자들이 쓸 수 있는 높이 (녹화 줄이 위에 있으면 그만큼 뺀다). 넘치면 그 부분만 스크롤한다.
+        // Height available to the boxes below Aide (if the recording line is above, subtract that much). If they overflow, only that part scrolls.
         let room = top - v.minY - (state.rec.map { NSHostingView(rootView: RecBar(rec: $0)).fittingSize.height + boxGap } ?? 0)
         if state.room != room { state.room = room }
         if size.height > top - v.minY {
@@ -2564,7 +2564,7 @@ final class Overlay {
             if !open.isEmpty { open.forEach { state.expanded.insert($0.id) }; size = contentSize() }
             size.height = min(size.height, top - v.minY)
         }
-        // 오른쪽 위 모서리를 기준으로 주어진 크기의 창 자리
+        // Window position for the given size, anchored on the top-right corner
         func rect(_ w: CGFloat, _ h: CGFloat) -> NSRect {
             var x = v.maxX + a.x - w
             x = min(max(x, v.minX), v.maxX - w)
@@ -2580,13 +2580,13 @@ final class Overlay {
             p.invalidateShadow()
         }
         let cur = p.frame
-        // 자리가 바뀌면(옮김, 다른 화면) 크기와 상관없이 바로
+        // If the position changes (moved, another screen), right away regardless of size
         if immediate || !p.isVisible || frame.maxX != cur.maxX || frame.maxY != cur.maxY {
             if frame != cur { setTo(frame) }
         } else if frame.width > cur.width || frame.height > cur.height {
-            // 한쪽이라도 커지면: 두 크기 중 큰 쪽(가로·세로 각각)으로 바로 키우고, 애니메이션이 끝난 뒤 맞춘다.
-            // 작은 원(100×94) → 입력 상자(414×79)는 넓어지면서 낮아진다. 예전엔 이걸 "줄어듦"으로 보고 0.36초 기다려서,
-            // 그동안 작은 창이 새 상자의 오른쪽 끝 100pt만 보여 줬다: 흰 사각형이 번쩍 (2026-11-26, 사용자 화면 사진).
+            // If either side grows: enlarge right away to the larger of the two sizes (width and height separately), then fit it after the animation finishes.
+            // Small circle (100×94) → input box (414×79) gets wider while getting shorter. Before, this was seen as "shrinking" and waited 0.36 seconds,
+            // and meanwhile the small window showed only the rightmost 100pt of the new box: a white rectangle flashed (2026-11-26, user's screen photo).
             let grown = rect(max(frame.width, cur.width), max(frame.height, cur.height))
             if grown != cur { setTo(grown) }
             if grown != frame {
@@ -2599,19 +2599,19 @@ final class Overlay {
             shrinkWork = w
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.36, execute: w)
         }
-        // 애니메이션 중 바뀐 모양에 그림자를 다시 맞춘다
+        // Refit the shadow to the shape that changed during the animation
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak p] in p?.invalidateShadow() }
     }
 
-    /// 역할 상자의 멈추기: 그 역할만 멈춘다
-    /// 역할 상자의 버튼: 그 일의 탭을 전용 크롬에서 앞으로 (로그인하기, 탭 열기)
+    /// Stop on a role box: stops only that role
+    /// Button on a role box: bring that task's tab to the front in the dedicated Chrome (log in, open tab)
     func requestOpenRole(_ id: String) {
         var req = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/role/open?task=\(id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? id)")!)
         req.httpMethod = "POST"
         URLSession.shared.dataTask(with: req).resume()
     }
 
-    /// 바로가기 줄의 "이건 아니야": 바로가기를 멈추고 같은 말을 Aide(메인)가 다시 판단한다
+    /// "Not this" on the shortcut line: stop the shortcut, and Aide (main) judges the same words again
     func requestUndoShortcut() {
         var req = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/shortcut/undo")!)
         req.httpMethod = "POST"
@@ -2620,7 +2620,7 @@ final class Overlay {
         relayout()
     }
 
-    /// "이어서" 칩의 ✕: 다음 말은 지난 물음의 대답이 아니라 새 말
+    /// The ✕ on the "continuing" chip: the next words are not an answer to the previous question but new words
     func requestContinueOff() {
         var req = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/continue/off")!)
         req.httpMethod = "POST"
@@ -2629,7 +2629,7 @@ final class Overlay {
         relayout()
     }
 
-    /// 상자의 ✕: 그 일은 안 한다 (/api/role/open?task=close:…)
+    /// The ✕ on a box: that task will not be done (/api/role/open?task=close:…)
     func requestCloseRole(_ id: String) { requestOpenRole("close:\(id)") }
 
     func requestStopRole(_ id: String) {
@@ -2638,7 +2638,7 @@ final class Overlay {
         URLSession.shared.dataTask(with: req).resume()
     }
 
-    /// 다시 켜기 진행 상자의 빨간 중단 버튼 (저장 전까지)
+    /// Red abort button on the restart progress box (until it saves)
     func requestCancelRestart() {
         var req = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/restart/cancel")!)
         req.httpMethod = "POST"
@@ -2652,7 +2652,7 @@ final class Overlay {
         set(mode: "idle", reply: L.t("멈췄어요.", "Stopped."), tool: "", clear: .all)
     }
 
-    /// 녹화 줄의 끝내기 = 에이드에게 "stop recording"이라고 말하는 것 (팝업 버튼과 같은 길)
+    /// Finish on the recording line = saying "stop recording" to Aide (the same path as the popup button)
     func requestRecStop() {
         var req = URLRequest(url: URL(string: "http://127.0.0.1:8820/api/hear")!)
         req.httpMethod = "POST"
@@ -2661,17 +2661,17 @@ final class Overlay {
         URLSession.shared.dataTask(with: req).resume()
     }
 
-    /// 헬퍼가 직접 바꿀 때 지난 대화 흔적을 얼마나 지울지
+    /// How much of the past conversation traces to clear when the helper changes things directly
     enum Clear {
         case none
-        /// 새로 말하기 시작 (말하기 키): 기억 기록은 지우고, 목록은 이미 고른 것만 지운다.
-        /// 아직 고르는 중인 목록은 남겨야 "1번"이라고 말하는 동안 보인다.
+        /// Starting to speak anew (talk key): clear the memory records, and clear only lists that have already been picked from.
+        /// A list still being picked from has to stay so it is visible while saying "number 1".
         case utterance
-        /// 멈추기, 시작 안내: 목록과 기억 기록을 모두 지운다
+        /// Stop, startup notice: clears both the list and the memory records
         case all
     }
 
-    /// 헬퍼가 직접 바꾸는 상태 (ui.json이 아닌 길)
+    /// State the helper changes directly (a path other than ui.json)
     func set(mode: String, heard: String? = nil, reply: String? = nil, tool: String? = nil, clear: Clear = .none) {
         DispatchQueue.main.async { [self] in
             switch clear {
@@ -2687,7 +2687,7 @@ final class Overlay {
         }
     }
 
-    /// ui.json 한 덩어리를 반영한다 (데모도 같은 길을 쓴다).
+    /// Applies one chunk of ui.json (the demo uses the same path).
     func apply(_ obj: [String: Any]) {
         guard let mode = obj["mode"] as? String else { return }
         func text(_ v: Any?) -> String? {
@@ -2729,7 +2729,7 @@ final class Overlay {
                                                    key: n["key"] as? String, title: n["title"] as? String, readonly: (n["readonly"] as? Bool) ?? false)
                                 })
         }
-        // 서술형 칸의 🎤: talk가 새 시각이면 듣기를 켠다 (5초 넘게 지난 값은 헬퍼를 다시 켰을 때 남은 것이라 무시)
+        // 🎤 in a free-text field: turns listening on if talk is a new time (a value more than 5 seconds old was left over from restarting the helper, so it is ignored)
         if let tk = (obj["talk"] as? NSNumber)?.doubleValue, tk != lastTalk {
             let fresh = lastTalk != 0 || Date().timeIntervalSince1970 * 1000 - tk < 5000
             lastTalk = tk
@@ -2787,14 +2787,14 @@ final class Overlay {
         DispatchQueue.main.async { [self] in
             if state.ccEars != ears { state.ccEars = ears }
             if state.restart != restartItem {
-                // 단계가 바뀔 때마다 펼쳐 보인다 (작은 원으로 접혀 있어도): 시작됐다는 것, 어디까지 왔는지가 늘 보이게
+                // Unfolds every time the stage changes (even if folded into the small circle): so it is always visible that it started and how far it has got
                 let moved = state.restart?.now?.key != restartItem?.now?.key || (restartItem?.over ?? false) != (state.restart?.over ?? false)
                 withAnimation(smooth) { state.restart = restartItem }
                 if moved && restartItem != nil { state.mini = false; state.compact = false; fadeIn() }
                 relayout()
             }
             if state.resume != resumeItem {
-                // 켜진 직후는 작은 원이다: 이어 하기 시작하거나 못 이었으면 상자를 편다 (한 번만. 사용자가 닫으면 그대로 둔다)
+                // Right after launch it is a small circle: if it starts resuming or could not resume, unfold the box (only once. If the user closes it, leave it closed)
                 let starts = !(resumeItem?.going.isEmpty ?? true) && (state.resume?.going.isEmpty ?? true)
                 let lost = (resumeItem?.failed ?? false) && !(state.resume?.failed ?? false)
                 withAnimation(smooth) { state.resume = resumeItem }
@@ -2804,14 +2804,14 @@ final class Overlay {
             if state.inbox != inboxItem { withAnimation(smooth) { state.inbox = inboxItem }; relayout() }
             if state.offers != offerItems { withAnimation(smooth) { state.offers = offerItems }; relayout() }
             if state.sayBy != sayBy { state.sayBy = sayBy }
-            // 읽는 카드가 펼쳐지고 접힌다: 창 크기도 다시
+            // The card being read unfolds and folds: the window size is redone too
             let reading = obj["reading"] as? String
             if state.reading != reading { withAnimation(smooth) { state.reading = reading }; relayout() }
             let parked = (obj["parked"] as? NSNumber)?.intValue ?? 0
             if state.parked != parked { withAnimation(smooth) { state.parked = parked }; relayout() }
             openNew(roleItems.map(\.id))
             if state.roles != roleItems {
-                // 상자 높이가 바뀌는 변화(물음 · 답)는 창 크기도 다시 잡는다
+                // Changes that alter the box height (question · answer) also recalculate the window size
                 let asked = state.roles.map { "\($0.id)|\($0.state)|\($0.answer)|\($0.listening)|\($0.stale)|\($0.unheard)" } != roleItems.map { "\($0.id)|\($0.state)|\($0.answer)|\($0.listening)|\($0.stale)|\($0.unheard)" }
                 let marks = { (l: [RoleItem]) in l.map { BoxMark(id: $0.id, asking: $0.state == "ask", listening: $0.listening, hidden: false) } }
                 let target = scrollTarget(old: marks(state.roles), new: marks(roleItems))
@@ -2826,10 +2826,10 @@ final class Overlay {
             if state.sayAt != sayAt { state.sayAt = sayAt }
             let shot = obj["shot"] as? String
             if state.shot != shot { state.shot = shot }
-            // 화면들: 새 장이 오면 그 장을 3초 펼쳐 보여 주고 접는다
+            // Screens: when a new one arrives, unfold it for 3 seconds to show it, then fold
             let shotList = ((obj["shots"] as? [Any]) ?? []).compactMap { $0 as? String }
             if shotList != state.shots { setShots(shotList) }
-            // 화면 위 클릭: 검은 커서를 그 자리로 (새 시각일 때만)
+            // Click on the screen: move the black cursor to that spot (only when it is a new time)
             if let pt = obj["pointer"] as? [String: Any], let at = (pt["at"] as? NSNumber)?.doubleValue, at != lastPointerAt,
                let x = (pt["x"] as? NSNumber)?.doubleValue, let y = (pt["y"] as? NSNumber)?.doubleValue {
                 let fresh = lastPointerAt != 0 || Date().timeIntervalSince1970 * 1000 - at < 3000
@@ -2860,7 +2860,7 @@ final class Overlay {
             if state.list != list {
                 let opened = state.list == nil
                 state.list = list
-                if opened, list != nil { showBox("list") } // "1번"이라고 말하려면 목록이 보여야 한다
+                if opened, list != nil { showBox("list") } // The list has to be visible for the user to say "number 1"
             }
             let ask = (obj["ask"] as? [String: Any])?["field"] as? String
             if state.askField != ask { state.askField = ask }
@@ -2870,8 +2870,8 @@ final class Overlay {
             if state.asks != asks { state.asks = asks; relayout() }
             if state.receipt != receipt { state.receipt = receipt }
             if state.steps != steps { state.steps = steps }
-            if tAt != state.turnAt { state.turnAt = tAt; state.expanded = []; state.activityHidden = false; state.flashGone = []; state.replyOpen = false; state.heardOpen = false; } // 새 말이면 펼침·숨김 초기화 (역할 상자의 히스토리는 그대로)
-            // 고치는 중인 메모를 서버의 옛 내용으로 덮지 않도록, 같은 메모 목록이면 화면 쪽을 둔다
+            if tAt != state.turnAt { state.turnAt = tAt; state.expanded = []; state.activityHidden = false; state.flashGone = []; state.replyOpen = false; state.heardOpen = false; } // On a new utterance, reset unfolded/hidden state (the role box's history stays)
+            // So that a note being edited is not overwritten with the server's old content, keep the screen's side if it is the same list of notes
             if state.activity != acts {
                 let merged = acts.map { a -> ActivityItem in
                     guard let old = state.activity.first(where: { $0.id == a.id }), !old.notes.isEmpty, old.notes.count <= a.notes.count || a.notes.isEmpty else { return a }
@@ -2882,15 +2882,15 @@ final class Overlay {
             state.hold = hold
             let recChanged = (state.rec == nil) != (rec == nil)
             if state.rec != rec { state.rec = rec }
-            // 듣는 중(키를 누르고 있거나 말하기 모드)에는 서버의 상태로 덮지 않는다: 역할이 뒤에서 일하며 보내는 갱신이
-            // 듣는 화면을 "생각 중"으로 바꾸고 말하는 중인 글을 지난 말로 덮었다 (2026-12-03)
-            // 뗀 뒤에 늦게 읽힌 "듣는 중"도 버린다: 상자가 다시 듣는 모양이 되며 에이드 상자가 접혔다 펴졌다 (2026-12-07).
-            // 데모(controlPath 없음)는 마이크 없이 "듣는 중"을 보인다.
+            // While listening (key held down or talk mode), don't overwrite with the server's state: updates sent by a role working in the background
+            // changed the listening screen to "thinking" and covered the words being spoken with earlier words (2026-12-03)
+            // A "listening" read late, after release, is also dropped: the box went back to its listening shape and the Aide box folded and unfolded (2026-12-07).
+            // The demo (no controlPath) shows "listening" without a microphone.
             let lateListening = controlPath != nil && !fnDown && mode == "listening"
             if !(fnDown && mode != "listening") && !lateListening {
                 setNow(mode: mode, heard: heard, reply: reply, tool: tool, recChanged: recChanged)
             }
-            // 마이크 버튼으로 받아쓴 글: 새 시각이면 입력칸에 넣는다 (5초 넘게 지난 값은 헬퍼를 다시 켰을 때 남은 것이라 무시)
+            // Text dictated with the microphone button: if it is a new time, put it in the input field (a value more than 5 seconds old was left over from restarting the helper, so it is ignored)
             if let d = obj["dictated"] as? [String: Any], let at = (d["at"] as? NSNumber)?.doubleValue, at != lastDictated {
                 let fresh = lastDictated != 0 || Date().timeIntervalSince1970 * 1000 - at < 5000
                 lastDictated = at
@@ -2899,10 +2899,10 @@ final class Overlay {
         }
     }
 
-    /// 상자들이 넘쳐 스크롤하는 중이면 이 상자가 보이게 옮긴다. 마우스가 상자 위에 있으면 옮기지 않는다
-    /// (보거나 누르려는 중인 것이 밑에서 움직이면 안 된다).
+    /// If the boxes are overflowing and scrolling, moves so this box is visible. Does not move if the mouse is over a box
+    /// (what the user is about to look at or press must not move under them).
     private func showBox(_ id: String) {
-        // 상자가 생기고 자라는 애니메이션(0.3초)이 끝난 뒤에, 보일 만큼만 옮긴다
+        // After the animation of the box appearing and growing (0.3 seconds) ends, move only as much as needed to be visible
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self] in
             guard let self else { return }
             if let p = self.panel, p.isVisible, p.frame.contains(NSEvent.mouseLocation) { return }
@@ -2911,7 +2911,7 @@ final class Overlay {
     }
 
     private func setNow(mode: String, heard: String?, reply: String?, tool: String?, recChanged: Bool = false) {
-        // 말하는 중이 아니고 대답도 다 보여 준 뒤에 녹화가 바뀌면: 시작 → 작은 줄로 띄우기, 끝 → 곧 숨기기
+        // If recording changes when not speaking and after the whole answer has been shown: start → show as a small line, end → hide soon
         if mode == "idle", recChanged, state.compact || panel?.isVisible != true {
             hideWork?.cancel()
             state.mode = mode
@@ -2920,18 +2920,18 @@ final class Overlay {
             return
         }
         hideWork?.cancel()
-        // 사용자가 말을 시작했거나 새 말이 보내졌다: 넘겨 보기를 끝낸다 (에이드의 새 말은 SaidLog.add가 끝낸다)
+        // The user started speaking or a new utterance was sent: end paging back (Aide's new utterances are ended by SaidLog.add)
         if mode == "listening" || (heard.map { !$0.isEmpty && $0 != state.heard } ?? false) { state.saidLog.release() }
         state.mode = mode
         if mode == "listening" { if state.talkSince == nil { state.talkSince = Date() } }
         else if state.talkSince != nil { state.talkSince = nil }
-        // 보낸 말은 에이드가 일하는 동안 지우지 않는다 (서버가 잠깐 빈 값을 보내면 내 칸이 사라졌다 나타났다)
+        // Sent words are not erased while Aide is working (when the server briefly sent an empty value, my field disappeared and reappeared)
         if let heard, !(heard.isEmpty && ["thinking", "speaking", "working", "tool"].contains(mode) && !state.heard.isEmpty) { state.heard = heard }
         if let reply { state.reply = reply }
         if let tool { state.tool = tool }
         if mode == "idle" || mode == "listening" { if tool == nil { state.tool = "" } }
         if mode == "idle" {
-            // 저절로 사라지지 않는다 (2026-12-03, 이유: "지원할까요?" 뒤 몇 초 만에 꺼졌다). 닫기는 X나 esc로.
+            // Does not disappear on its own (2026-12-03, reason: it turned off a few seconds after "Shall I apply?"). Close with X or esc.
             if panel?.isVisible == true { place() }
         } else {
             state.compact = false
@@ -2966,11 +2966,11 @@ final class Overlay {
 }
 
 
-/// Aide 상자 안의 끝난 일 한 줄: "답 기다림 · 보고 N개". 보고는 카드 한 곳에만 보이고 거기에 "지금 듣기 · 넘기기"가 있다
-/// (2026-12-09, 상자 목록과 카드에 두 번 보이던 것).
+/// One line for a finished task inside the Aide box: "waiting for answer · N reports". Reports are shown in one place only, the card, which has "Listen now · Skip"
+/// (2026-12-09, it had been showing twice, in the box list and in the card).
 struct InboxBar: View {
     let inbox: InboxInfo?
-    var waiting: [String] = []   // 답을 기다리는 역할 이름
+    var waiting: [String] = []   // Names of the roles waiting for an answer
     var pack: String? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -2991,8 +2991,8 @@ struct InboxBar: View {
     }
 }
 
-/// "이어 하는 중 · 작업 이름" (src/resume.ts view.going). 하나면 그 한 줄(두 줄까지), 여럿이면 개수 아래에 한 줄에 하나씩.
-/// 다시 켜는 단계 상자 (D59). 끝난 단계는 체크, 지금 단계는 굵게 + 남은 초(알면) + 막대, 남은 단계는 흐리게.
+/// "Resuming · task name" (src/resume.ts view.going). If there is one, that single line (up to two lines); if several, one per line under the count.
+/// Restart stage box (D59). Finished stages are checked, the current stage is bold + seconds remaining (if known) + bar, remaining stages are faded.
 struct RestartBox: View {
     let info: RestartInfo
     private let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -3014,11 +3014,11 @@ struct RestartBox: View {
                     Spacer(minLength: 4)
                     if st.state == "now" { left }
                 }
-                if st.state == "now" && (st.key != "drain" || info.est != nil) { // 역할 마무리는 지난번에 잰 시간이 있을 때만 막대(없으면 "역할 N개 중 M개 끝"과 최대 초가 진행을 보인다)
+                if st.state == "now" && (st.key != "drain" || info.est != nil) { // Role wrap-up gets a bar only when there is a time measured last time (otherwise "M of N roles done" and the maximum seconds show progress)
                     RestartBar(info: info).padding(.leading, 21).padding(.top, 1)
                 }
             }
-            // 다시 켜는 동안의 말: 켜지기 전까지는 받아 두고, 꺼진 몇 초에는 들을 수 없다 (D73)
+            // Speech during a restart: it is received and held until shutdown, and cannot be heard during the few seconds it is off (D73)
             if !info.box && info.blocking {
                 Text(info.now?.key == "off" ? L.t("켜지는 중이에요. 잠시 뒤에 말해 주세요", "Starting. Please talk in a moment")
                                             : L.t("말은 받아 뒀다가 켜진 뒤에 처리해요", "What you say is kept for after the restart"))
@@ -3042,7 +3042,7 @@ struct RestartBox: View {
         .overlay(shape.strokeBorder(ink.opacity(0.18), lineWidth: 1).allowsHitTesting(false))
         .shadow(color: ink.opacity(0.18), radius: 12, y: 5)
     }
-    /// 남은 초: 끝 시각을 알 때만 (until, 또는 지난번에 잰 시간으로 본 est). 1초마다 다시 센다
+    /// Seconds remaining: only when the end time is known (until, or est based on the time measured last time). Recounted every second
     @ViewBuilder private var left: some View {
         if let end = info.until ?? info.est {
             TimelineView(.periodic(from: Date(), by: 1)) { ctx in
@@ -3054,7 +3054,7 @@ struct RestartBox: View {
     }
 }
 
-/// 막대: 끝 시각을 알면 그만큼 차고(95%에서 멈춰 기다린다), 모르면 짧은 먹이 좌우로 오간다
+/// Bar: if the end time is known it fills accordingly (stops at 95% and waits); if not, a short stroke of ink moves left and right
 struct RestartBar: View {
     let info: RestartInfo
     var body: some View {
@@ -3101,8 +3101,8 @@ struct ResumingLines: View {
     }
 }
 
-/// Aide 상자 안의 끊긴 일 줄. 2026-12-06, 이유: 무엇이 끊겼는지가 중요한데 일곱 글자에서 잘렸다.
-/// 그래서 "끊긴 일 N개" 아래에 한 줄에 하나씩 "역할 · 목표"를 전체 너비로 두고(두 줄까지), 버튼 둘은 그 아래 오른쪽에.
+/// Interrupted task lines inside the Aide box. 2026-12-06, reason: what was interrupted is what matters, yet it was cut off at seven characters.
+/// So under "N interrupted tasks", "role · goal" is placed one per line at full width (up to two lines), with the two buttons below on the right.
 struct ResumeBar: View {
     let resume: ResumeInfo
     @ObservedObject var s: OverlayState
@@ -3169,12 +3169,12 @@ struct ResumeBar: View {
     }
 }
 
-/// Aide 상자 안의 역할 버튼. 누르면 그 역할을 이어 부른다.
-/// 2026-12-06, 이유: 눈 아이콘 + "PM · 이름." 은 뜻이 전해지지 않음 → 아이콘 없이, 누가 무엇을 하는지 말로 ("Designer가 바꾼 곳 보여 주기").
+/// Role button inside the Aide box. Pressing it calls that role again to continue.
+/// 2026-12-06, reason: eye icon + "PM · name." didn't get the meaning across → no icon, say in words who does what ("Show what Designer changed").
 struct OfferButtons: View {
     let offers: [RoleOffer]
     var pack: String? = nil
-    /// 버튼 글
+    /// Button text
     static func text(_ o: RoleOffer) -> String {
         guard !o.role.isEmpty else { return o.label }
         let who = roleName(o.role)
@@ -3182,7 +3182,7 @@ struct OfferButtons: View {
         return L.t("\(ga) 이어서 하기: \(o.label)", "\(who) goes on: \(o.label)")
     }
     var body: some View {
-        // 한 줄에 다 들어가면 한 줄, 아니면 한 줄에 하나씩 (글이 잘려 "PM이 이어서…"가 되지 않게)
+        // One line if everything fits on one line, otherwise one per line (so the text isn't cut off into "PM continues…")
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) { buttons; Spacer(minLength: 0) }
             VStack(alignment: .leading, spacing: 5) { buttons }
@@ -3204,8 +3204,8 @@ struct OfferButtons: View {
     }
 }
 
-/// 작업 보드의 확인 필요 수 (2026-12-09, aide 10.51): 사람이 답하거나 확인할 일. 누르면 커맨드 센터 작업 보드가 열린다.
-/// 검정 바탕은 '나를 기다리는 것'의 색이다 (ink).
+/// Number needing review on the task board (2026-12-09, aide 10.51): things a person has to answer or check. Pressing it opens the command center task board.
+/// The black background is the color of 'what is waiting for me' (ink).
 struct MyTurnPill: View {
     let n: Int
     var small = false

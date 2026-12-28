@@ -1,5 +1,5 @@
 // Words that code answers without the model: only when the WHOLE utterance is a short reply.
-// A pattern that matched a phrase anywhere in the words once took a new request as "나중에" and the main never got it.
+// A pattern that matched a phrase anywhere in the words once took a new request as "나중에" (later) and the main never got it.
 // So: every pattern here matches the words from
 // start to end, and words that ask something (a question mark, a question word) are never taken. Anything else goes to
 // the main, which may still treat it as the answer.

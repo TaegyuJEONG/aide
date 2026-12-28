@@ -1,6 +1,6 @@
-// 눈에 보이는 변화인가 (2026-12-08, 이유: 시각 변경은 코드가 판단한다). That day two reports changed screens and offered no tour: the buttons came only when the role itself wrote
-// them (§답 / §대본). Now code reads which files the role changed (its own Edit/Write calls, and the shell commands that
-// write or commit files) and, when one of them is a screen file, asks "둘러보기 / 말로 설명" itself (src/asks.ts viewAsk).
+// Is it a change you can see (2026-12-08, reason: code decides what counts as a visual change). That day two reports changed screens and offered no tour: the buttons came only when the role itself wrote
+// them (§답 / §대본, the answer / script markers). Now code reads which files the role changed (its own Edit/Write calls, and the shell commands that
+// write or commit files) and, when one of them is a screen file, asks "둘러보기 / 말로 설명" (take a tour / explain in words) itself (src/asks.ts viewAsk).
 // Limit, told to the user: only the file is looked at. What shows differently with no screen file changed (words kept in
 // a .json, a server's .py, a .ts that sends the box its text) is missed.
 
@@ -8,7 +8,7 @@ const SCREEN_EXT = "html|htm|css|scss|less|jsx|tsx|js|vue|svelte|swift|svg";
 const SCREEN = new RegExp(`\\.(${SCREEN_EXT})$`, "i");
 /** not a screen anyone looks at: tests, tools, benches, throwaway files */
 const NOT_SCREEN = /(^|\/)(scripts|tests?|__tests__|node_modules|\.build|archeval|bench\w*|scratchpad)\/|^\/(private\/)?tmp\/|(^|\/)(test[-_.][^/]*|[^/]*\.(test|spec|config)\.\w+|Package\.swift)$/i;
-/** The screens that are registered (2026-12-09, 둘러보기 1단계): Command Center's own screens, the drafts in docs/aide-look,
+/** The screens that are registered (2026-12-09, 둘러보기 (tour) stage 1): Command Center's own screens, the drafts in docs/aide-look,
  *  the box app, the tour examples. Nothing else counts, whatever its extension: a role's work folder (~/.aide/work, where
  *  a measuring job wrote trim.js, trim1.js, trim2.js and its numbers report was offered a tour) and scratch folders are not
  *  screens. A path relative to an unknown folder is read as if from a repo root. A screen file only tells code that a

@@ -255,7 +255,7 @@ class Joined(Chat):
 
 
 def _own_words(text):
-    """The user's words at the end of a message to Aide: what follows its "[지금 · …]" line, or "" with no such line."""
+    """The user's words at the end of a message to Aide: what follows its "[Now · …]" line, or "" with no such line."""
     at = max(text.rfind("\n[지금 · "), text.rfind("\n[Now · "), 0 if text.startswith(("[지금 · ", "[Now · ")) else -1)
     end = text.find("]\n", at) if at >= 0 else -1
     return text[end + 2:].strip() if end >= 0 else ""

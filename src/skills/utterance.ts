@@ -1,9 +1,9 @@
-// 단축어는 말 전체가 그 명령일 때만 (D55, 2026-12-08): 긴 상담 말에 "음악 …", "로파이", "켜서"가 언급만 됐는데
-// 음악 단축어가 받아 말이 메인에게 가지 않았다. 길이나 글자 수로 재지 않고 말의 꼴로 가른다: 앞의 군말과 끝의 문장 부호를
-// 떼면 남는 것이 통째로 명령이어야 한다 (패턴은 ^…$). 맞지 않으면 메인이 받는다.
+// A shortcut applies only when the whole utterance is that command (D55, 2026-12-08): in a long consultation utterance, "music …", "lo-fi", and "turn on" were only mentioned,
+// yet the music shortcut took it and the utterance never reached the main agent. This is decided by the form of the utterance, not by its length or character count: after removing
+// leading filler words and trailing punctuation, what remains must be the command in its entirety (patterns are ^…$). If it doesn't match, the main agent takes it.
 
-// 명령 앞에 붙는 군말·부름. 뒤에 띄어쓰기나 쉼표가 있어야 뗀다. "이제 부터"의 "이제"는 녹화 명령의 일부라 둔다.
+// Filler words and calls that come before a command. They are removed only when followed by a space or comma. The "이제" (now) in "이제 부터" (from now on) is part of the recording command, so it is kept.
 const LEAD = /^(?:(?:음+|어+|아+|자|그럼|그러면|이제(?!\s*부터)|야|에이드(?:야)?|우리|좀|응|네|그래|좋아|오케이)[\s,.!~…]+)+/;
 
-/** 말에서 앞의 군말과 끝의 문장 부호를 뗀 것 */
+/** The utterance with leading filler words and trailing punctuation removed */
 export const core = (text: string) => text.trim().replace(/[\s.,!?~…。？！]+$/, "").replace(LEAD, "");

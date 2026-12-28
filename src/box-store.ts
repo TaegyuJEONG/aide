@@ -2,11 +2,11 @@
 //
 // The inbox of reports was kept on disk (src/inbox.ts). The role boxes (coworker.ts roles) and the questions they wait on
 // (cc/main.ts asks) were only in memory: after a restart a box whose question was heard was gone, and one whose report was
-// still waiting came back as a bare "보고 대기" without its question and buttons. Now both are kept here too:
+// still waiting came back as a bare "report waiting" without its question and buttons. Now both are kept here too:
 //  - role boxes: every change (coworker pushRoles) and at exit. At the next start, within RESTORE_MS of the last write, the
-//    boxes come back in the same order, but not the ones at work (resume.ts picks those up and shows "이어 하는 중") nor the
+//    boxes come back in the same order, but not the ones at work (resume.ts picks those up and shows "continuing") nor the
 //    ones that ended for the restart (also picked up), nor prefills (their own processes write their state).
-//  - open questions: a Map that writes itself; loaded back the same way, so the box's buttons and a spoken "네" still reach them.
+//  - open questions: a Map that writes itself; loaded back the same way, so the box's buttons and a spoken "yes" still reach them.
 // Only Aide itself keeps them (coworker turns it on): tests and benches that make a session never touch the live files.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";

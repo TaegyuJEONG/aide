@@ -1,14 +1,14 @@
-"""일 카드 단계 줄의 commit · push · 켜짐 값과 겹침 (시안 docs/aide-look/card-steps.html). 보드 한 장의 일 카드에 `ship`을 붙인다.
+"""The commit · push · running values and overlaps on the step line of a task card (mockup docs/aide-look/card-steps.html). Attaches `ship` to the task cards of one board.
 
-기록에서 사실로 알 수 있는 것만 채우고, 모르면 None이다. 합치기 대기줄·자동 시험·자동 리뷰는 아직 없어 여기서 만들지 않는다.
-  고친 파일  AIDE_HOME/work/board/scan.json (역할 대화의 Edit/Write 시각, workboard.mjs의 캐시) + 보드의 안 담긴 파일
-  merged    안 담긴 줄이 없고, 고친 파일마다 고친 뒤의 커밋이 있다
-  pushed    그 커밋이 올리는 곳(upstream)에 있다
-  on        다시 켜야 하는 파일이면, 고친 뒤에 다시 켰다 (에이드는 running.json, 커맨드 센터는 이 서버가 뜬 시각)
-  overlap   안 담긴 줄이 있는 파일을 다른 일도 갖고 있다
-  waiting   끝났고 합쳐졌는데 아직 안 켠 일
-  tests     그 commit을 담아 돈 올리기 전 사본 검사의 마지막 결과 (AIDE_HOME/work/board/checks.jsonl, aide src/cc/autopush.mjs).
-            {status: ok|fail|running|skip, ran, line, sec}. 검사한 적이 없으면 None
+Only what can be known as fact from the records is filled in; if unknown, it is None. There is no merge queue, automated test or automated review yet, so none are made here.
+  edited files  AIDE_HOME/work/board/scan.json (Edit/Write times from the role conversations, the cache of workboard.mjs) + uncommitted files on the board
+  merged        there are no uncommitted lines, and every edited file has a commit made after the edit
+  pushed        that commit is at the push destination (upstream)
+  on            for files that require a restart, it was restarted after the edit (Aide: running.json; command center: the time this server started)
+  overlap       another task also holds a file that has uncommitted lines
+  waiting       tasks that are finished and merged but not yet running
+  tests         the last result of the pre-push copy check run with that commit included (AIDE_HOME/work/board/checks.jsonl, aide src/cc/autopush.mjs).
+                {status: ok|fail|running|skip, ran, line, sec}. None if it was never checked
 """
 import json
 import os
@@ -20,11 +20,11 @@ from pathlib import Path
 from cc import aide
 
 CC_REPO = Path(__file__).resolve().parent.parent
-STARTED = time.time()  # 커맨드 센터 서버가 뜬 때 (workboard가 서버와 함께 읽는다)
+STARTED = time.time()  # When the command center server started (workboard reads it together with the server)
 
 
 def _git(repo, *args):
-    """성공하면 stdout, 아니면 None."""
+    """stdout on success, otherwise None."""
     try:
         r = subprocess.run(["git", "-C", str(repo), "-c", "core.quotepath=false", *args], capture_output=True, text=True, timeout=15)
     except (subprocess.TimeoutExpired, OSError):
@@ -54,7 +54,7 @@ def _tasks(home):
 
 
 def _check_runs(home):
-    """사본 검사 기록, 오래된 것부터. 같은 검사의 '도는 중' 줄 뒤에 결과 줄이 온다."""
+    """Copy check records, oldest first. A result line follows the 'running' line of the same check."""
     runs = []
     try:
         for line in (home / "work" / "board" / "checks.jsonl").read_text("utf-8").splitlines():
@@ -79,7 +79,7 @@ def _dead(pid):
 
 
 def _tests(runs, commits):
-    """일의 commit [(저장소 폴더, 해시)]마다 마지막 검사를 모아 하나로. 실패 > 도는 중 > 기록 없음 > 못 돌림 > 통과."""
+    """Gathers the last check for each of a task's commits [(repository folder, hash)] into one. Failed > running > no record > could not run > passed."""
     last = [next((r for r in reversed(runs) if r["repo"] == repo and h in r["commits"]), None) for repo, h in commits]
     seen = []
     for r in last:
@@ -88,21 +88,21 @@ def _tests(runs, commits):
             continue
         status = r.get("status")
         if status == "running" and _dead(r.get("pid")):
-            status = "skip"  # 검사하던 프로세스가 결과를 못 남기고 끝남
+            status = "skip"  # The process doing the check ended without leaving a result
         rank = {"fail": 0, "running": 1, "skip": 3, "ok": 4}.get(status, 3)
         seen.append((rank, {"status": status, "ran": r.get("ran") or [], "line": r.get("line") or "", "sec": round((r.get("ms") or 0) / 1000)}))
     return min(seen, key=lambda x: x[0])[1] if seen else None
 
 
 def _needs_restart(name, rel):
-    """다시 켜야 반영되는 파일 (화면 파일은 요청마다 읽는다)."""
+    """Files that only take effect after a restart (screen files are read on every request)."""
     if name == "cc":
         return rel.startswith("cc/") and rel.endswith(".py") and not Path(rel).name.startswith("test_")
     return rel.startswith(("src/", "helper/Sources/")) and not rel.startswith("src/tour/")
 
 
 def _aide_started(home):
-    """에이드가 지금 켜진 시각. 기록이 없거나 꺼져 있으면 None."""
+    """The time the currently running Aide was started. None if there is no record or it is off."""
     try:
         e = json.loads(Path(os.environ.get("AIDE_RUNNING_FILE") or home / "work" / "running.json").read_text())["aide"]
         try:
@@ -117,7 +117,7 @@ def _aide_started(home):
 class _Repo:
     def __init__(self, path, since):
         self.tracked = set((_git(path, "ls-files") or "").splitlines())
-        self.commits = {}  # rel → [(시각, 해시)] 최신순
+        self.commits = {}  # rel → [(time, hash)] newest first
         log = _git(path, "log", f"--since=@{int(since)}", "--format=%x01%H %ct", "--name-only") or ""
         for block in log.split("\x01")[1:]:
             head, *files = block.split("\n")
@@ -130,7 +130,7 @@ class _Repo:
 
 
 def _plain(summary):
-    """끝 보고의 소리 부분 (쉬운 말로 쓰게 되어 있다)."""
+    """The spoken part of the finish report (it is meant to be written in plain words)."""
     head = str(summary or "").split("§")[0]
     lines = [l.strip().lstrip("-").strip().replace("**", "").replace("`", "") for l in head.splitlines()]
     text = " ".join(l for l in lines if l and not l.startswith("걸린 시간"))
@@ -151,7 +151,7 @@ def annotate(board, home=None, aide_dir=None, cc_dir=None, cc_started=None):
     except (OSError, ValueError):
         scan = {}
 
-    edits, dirty = {}, {}  # 카드 → {(repo, rel): 고친 시각}, 카드 → {(repo, rel)}
+    edits, dirty = {}, {}  # card → {(repo, rel): time edited}, card → {(repo, rel)}
     for c in cards:
         session = tasks.get(c["id"], {}).get("session_file") or ""
         found = {}
@@ -182,7 +182,7 @@ def annotate(board, home=None, aide_dir=None, cc_dir=None, cc_started=None):
         else:
             for (repo, rel), at in mine.items():
                 after = [h for ct, h in repos[repo].commits.get(rel, []) if ct >= int(at)]
-                found.append((repo, after[-1] if after else None))  # 고친 뒤 첫 커밋
+                found.append((repo, after[-1] if after else None))  # First commit after the edit
             if found and all(h for _, h in found):
                 merged = True
         pushed = on = False
@@ -204,7 +204,7 @@ def annotate(board, home=None, aide_dir=None, cc_dir=None, cc_started=None):
                     unknown = True
                 elif started < at:
                     wait.add(name)
-            # "na" = 다시 켤 것이 없는 저장소 (서비스 등)
+            # "na" = a repository with nothing to restart (services etc.)
             on = "na" if not ours else False if wait else None if unknown else True
         c["ship"] = {"merged": merged, "pushed": pushed, "on": on, "wait": sorted(wait), "overlap": overlap,
                      "summary": _plain(tasks.get(cid, {}).get("summary") or c.get("summary")),

@@ -2,8 +2,8 @@
 // drawing is the box app's (one card open, the rest one line each) and Command Center keeps what leaves the box.
 //  - answered, replaced or passed: the card goes at once (the task record and the history keep it)
 //  - a heard question with no answer for PARK_AFTER_MS, or one of an earlier session: out of the box into the archive, which
-//    Command Center's "확인 필요" shows (cc/workboard.mjs "park" note). The question stays open: its button there answers it.
-//  - once a day, after the user's first words: questions older than CLEAN_AFTER_MS are asked about together, "닫을까요?"
+//    Command Center's "Needs your check" shows (cc/workboard.mjs "park" note). The question stays open: its button there answers it.
+//  - once a day, after the user's first words: questions older than CLEAN_AFTER_MS are asked about together, "Shall I close them?"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 // @ts-ignore: plain .mjs shared with the hooks
@@ -11,7 +11,7 @@ import { aideHome, decidedIds } from "./cc/workboard.mjs";
 
 /** how long a question waits in the box (set by the PM, 2026-12-09; not a measured number) */
 export const PARK_AFTER_MS = 30 * 60_000;
-/** how old a parked question is before the morning's "닫을까요?" takes it */
+/** how old a parked question is before the morning's "Shall I close them?" takes it */
 export const CLEAN_AFTER_MS = 24 * 3600_000;
 
 export type Card = {

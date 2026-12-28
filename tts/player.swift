@@ -1,11 +1,11 @@
-// 에이드 목소리의 하나뿐인 재생기 (2026-12-09, 이유: 한참 뒤 다시 말할 때 목소리가 겹친다).
-// 예전에는 문장마다 afplay를 따로 띄우고, 다음 문장은 앞 afplay를 띄운 때부터 그 문장 길이만큼 지나면 틀었다. 앞 afplay가 소리를
-// 늦게 시작하면(오래 쉰 뒤 처음 띄운 재생기) 그 끝과 다음 문장이 동시에 났다. 이 재생기는 플레이어 노드 하나에 문장을 줄 세워
-// 붙여 트니, 두 문장이 동시에 소리 날 길이 없다. src/voice.ts가 띄우고 표준 입력으로 한 줄씩 받는다.
-//   {"op":"play","id":7,"path":"/…/say-1.wav"}  → 줄 끝에 붙여 튼다
-//   {"op":"stop"}                               → 틀던 것과 줄 선 것을 모두 멈춘다
-// 표준 출력으로 한 줄씩 알린다: {"ready":true} · {"start":7,"at":<epoch ms>} · {"end":7} · {"error":7,"why":"…"}
-// 시험: scripts/test-voice-one.mts
+// The one and only player for Aide's voice (2026-12-09, reason: voices overlap when speaking again after a long while).
+// Previously a separate afplay was launched for each sentence, and the next sentence was played once that sentence's length had passed since the previous afplay was launched. If the previous afplay started its sound
+// late (the first player launched after a long rest), its end and the next sentence sounded at the same time. This player queues sentences onto a single player node
+// and plays them back to back, so there is no way for two sentences to sound at once. src/voice.ts launches it, and it receives one line at a time on standard input.
+//   {"op":"play","id":7,"path":"/…/say-1.wav"}  → appends to the end of the queue and plays
+//   {"op":"stop"}                               → stops both what is playing and what is queued
+// It reports one line at a time on standard output: {"ready":true} · {"start":7,"at":<epoch ms>} · {"end":7} · {"error":7,"why":"…"}
+// Test: scripts/test-voice-one.mts
 import AVFoundation
 import Foundation
 
@@ -13,8 +13,8 @@ let engine = AVAudioEngine()
 let node = AVAudioPlayerNode()
 engine.attach(node)
 var format: AVAudioFormat? = nil
-var queued: [Int] = []   // 줄 선 문장 (맨 앞이 지금 소리 나는 문장)
-var epoch = 0            // stop마다 올린다: 멈춘 뒤 늦게 오는 끝 알림은 버린다
+var queued: [Int] = []   // Queued sentences (the first one is the sentence sounding now)
+var epoch = 0            // Incremented on every stop: end notifications that arrive late after stopping are discarded
 let q = DispatchQueue(label: "aide.player")
 
 func tell(_ o: [String: Any]) {
@@ -28,7 +28,7 @@ func play(_ id: Int, _ path: String) {
   guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)) else { tell(["error": id, "why": "open"]); return }
   let f = file.processingFormat
   if format == nil || (queued.isEmpty && !(format!.isEqual(f))) {
-    // 소리 모양이 바뀌면 조용할 때만 다시 잇는다
+    // If the audio format changes, reconnect only when it is quiet
     if engine.isRunning { node.stop(); engine.stop() }
     engine.connect(node, to: engine.mainMixerNode, format: f)
     format = f
@@ -59,7 +59,7 @@ func stopAll() {
   node.stop()
 }
 
-// 출력 장치가 바뀌면(이어폰 연결 등) 엔진이 멈춘다: 줄 선 것은 끝난 것으로 알리고 다음 문장에서 다시 켠다
+// If the output device changes (connecting earphones, etc.), the engine stops: report the queued items as finished and start it again on the next sentence
 NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { _ in
   q.async {
     let lost = queued

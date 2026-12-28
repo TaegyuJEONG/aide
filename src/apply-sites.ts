@@ -1,20 +1,20 @@
-// 사이트별로 배운 지원서 여는 법 (~/.aide/apply-sites.json).
-// 낮은 층(코드)이 못 찾아서 Opus + 컴퓨터 유즈로 올라가 해결하면, 그 방법을 여기 적는다. 다음엔 코드가 이걸 먼저 써서 사다리를 오르지 않는다.
-// 적힌 방법을 썼는데 실패하면 fails가 늘고, 두 번 실패한 방법은 쓰지 않는다 (다시 올라가서 고친 방법으로 바뀐다).
+// How to open the application, learned per site (~/.aide/apply-sites.json).
+// When the lower layer (code) can't find it and it goes up to Opus + computer use and gets solved, the method is written here. Next time code uses this first and doesn't climb the ladder.
+// If a written method is used and fails, fails goes up, and a method that has failed twice is not used (it climbs again and gets replaced with a fixed method).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { AIDE_HOME } from "./aide-memory.js";
 import { dirname, join } from "node:path";
 
 export type SiteWay = {
-  /** iframe: 이 호스트의 iframe 안에 폼이 있다 · click: 이 글자의 버튼을 누르면 폼이 열린다 · url: 이 주소에 폼이 있다 */
+  /** iframe: the form is inside an iframe of this host · click: clicking the button with this text opens the form · url: the form is at this address */
   kind: "iframe" | "click" | "url";
   value: string;
-  how: string; // 사람이 읽는 한 문장 (왜·어떻게)
-  by: string; // 배운 모델
+  how: string; // One sentence a person can read (why and how)
+  by: string; // Model that learned it
   at: string;
   hits: number;
   fails: number;
-  from?: string; // kind=url: 이 공고 주소에서만 맞는다
+  from?: string; // kind=url: valid only for this job posting address
 };
 
 const FILE = () => join(AIDE_HOME(), "apply-sites.json");
@@ -39,7 +39,7 @@ export const hostOf = (u: string) => {
   }
 };
 
-/** 이 공고 사이트에 쓸 수 있는 방법 (두 번 넘게 실패한 방법은 없는 셈) */
+/** A method usable for this job posting site (a method that has failed two or more times counts as nonexistent) */
 export function wayFor(url: string): SiteWay | null {
   const w = load()[hostOf(url)];
   if (!w || w.fails >= 2) return null;

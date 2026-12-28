@@ -1,7 +1,7 @@
 // One journal line when a role ends (design: even a small action goes in the journal). Before, only the work
 // session's closing wrote a line, and only JobSearch's own steps (judge, fill, sent) wrote theirs; a Coder's or Designer's
 // finished work left nothing, and an open session left no record at all.
-//   pack · role · title (what it was asked) · did (the front of its end report, before "§") · result (끝남/실패)
+//   pack · role · title (what it was asked) · did (the front of its end report, before "§") · result (끝남/실패, done/failed)
 //   session = the work session's own file while it is open (read_session reads a file under ~/.claude/projects);
 //             when the session closes, the line is relinked to the kept folder (aide-memory.relinkSession)
 //   record  = the role's own conversation file (gone when the session is tidied; the kept folder has a copy then)
@@ -29,7 +29,7 @@ export function endLine(t: { id: string; pack?: string; role: string; goal: stri
   const main = sessions.sessionPath(work);
   return { pack: t.pack, role: t.role, title, did, result, kind: "role-end", source: "aide:cc", task: t.id, work,
     text: `${ok ? "" : L("[실패] ", "[failed] ")}${title}${did ? L(` · 한 일: ${did}`, ` · Did: ${did}`) : ""}`,
-    // the user's requests this work did (request-journal.ts). A report that ends asking ("…맡길까요?") only proposed: the
+    // the user's requests this work did (request-journal.ts). A report that ends asking ("…shall I hand it over?") only proposed: the
     // request stays listed until a work started from the yes ends (D85)
     ...(ok && t.requests?.length && !endsAsking(head) ? { requests: t.requests } : {}),
     ...(main ? { session: main } : {}), ...(t.session_file && existsSync(t.session_file) ? { record: t.session_file } : {}) };

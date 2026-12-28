@@ -1,4 +1,4 @@
-// 데스크톱 전체 조작: Aide --desktop 에 맡긴다 (손쉬운 사용 권한이 Aide에 있음).
+// Full desktop control: handed to Aide --desktop (Aide holds the Accessibility permission).
 import { L } from "./lang.mjs";
 import { execFile, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -44,6 +44,6 @@ export function desktopAsync(cmd: Record<string, unknown>, timeoutMs = 8000): Pr
   });
 }
 
-/** 마지막으로 찍은 스크린샷의 위치 정보: 스크린샷 픽셀 → 전역 화면 좌표 */
+/** Position info of the last screenshot taken: screenshot pixels → global screen coordinates */
 export type Geom = { originX: number; originY: number; scale: number; width: number; height: number };
 export const toGlobal = (g: Geom, sx: number, sy: number) => ({ x: g.originX + sx / g.scale, y: g.originY + sy / g.scale });

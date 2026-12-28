@@ -1,4 +1,4 @@
-// Salary in the cc architecture. 2026-12-07, the user changed the rule (docs/spec D32): 연봉은 묻지 않고 근거를 남긴 뒤 넣는다. Before, Aide proposed a number and waited for a yes (D31's gate).
+// Salary in the cc architecture. 2026-12-07, the user changed the rule (docs/spec D32): don't ask about salary; record the grounds, then enter it. Before, Aide proposed a number and waited for a yes (D31's gate).
 //   1. the Writer calls the `salary` hand → Aide researches (v2/eyes.researchSalary: posted pay → this company on
 //      Glassdoor and Levels.fyi → similar roles → an estimate)
 //   2. the grounds are written and checked FIRST (command-center/aide/fill/grounds.py `salary`: sources, range, what the
@@ -41,7 +41,7 @@ export function withdraw(url: string) {
   writeFileSync(FILE(), JSON.stringify(all, null, 1));
 }
 
-/** Every amount the user said: "50000", "50,000", "50 000", "50k", "5만 5천", "5.5만", "6만". Small numbers ("2번째") are not amounts. */
+/** Every amount the user said: "50000", "50,000", "50 000", "50k", "5만 5천" (55,000), "5.5만" (55,000), "6만" (60,000). Small numbers ("2번째", 2nd) are not amounts. */
 export function numbersIn(said: string): string[] {
   const out: string[] = [];
   for (const m of String(said ?? "").matchAll(AMOUNT)) {
@@ -80,11 +80,11 @@ export function underFloor(r: { value: string; unit?: string; eur_per_year?: num
   return eur < floor ? floor : null;
 }
 
-/** "세전 연 50,000 EUR": the number as the Writer's report says it. */
+/** "세전 연 50,000 EUR" (50,000 EUR a year before tax): the number as the Writer's report says it. */
 export function amount(value: string, unit?: string): string {
   const u = String(unit ?? "");
-  const per = /month|mois|monat|월/i.test(u) ? "월 " : /year|annum|annual|yearly|연/i.test(u) ? "연 " : /day|일/i.test(u) ? "일 " : /hour|시간/i.test(u) ? "시간당 " : "";
-  const tax = /gross|brut|세전/i.test(u) ? "세전 " : /\bnet\b|세후/i.test(u) ? "세후 " : "";
+  const per = /month|mois|monat|월/i.test(u) ? "월 " : /year|annum|annual|yearly|연/i.test(u) ? "연 " : /day|일/i.test(u) ? "일 " : /hour|시간/i.test(u) ? "hourly " : "";
+  const tax = /gross|brut|세전/i.test(u) ? "세전 " : /\bnet\b|세후/i.test(u) ? "net " : "";
   const cur = (u.match(/\b(EUR|USD|GBP|PLN|CHF|KRW|CZK|SEK|NOK|DKK|HUF|RON|CAD|AUD|SGD|JPY)\b|[€$£]/i) ?? [])[0] ?? "";
   const n = /^\d{4,}$/.test(value) ? Number(value).toLocaleString("en-US") : value;
   if (isEn()) { // "63,000 EUR a year before tax"

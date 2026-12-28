@@ -8,7 +8,7 @@ import { runJxaViaHelper } from "./stage.js";
 
 export const CC_URL = process.env.VS_CC_URL ?? "http://127.0.0.1:8800/";
 export const ccLink = (turn: number) => `${CC_URL}#aide-turn=${turn > 0 ? Math.round(turn) : Date.now()}`;
-/** Command Center's work board (2026-12-09): the box's "확인 필요 N" opens it in the tab already open, like the ↗ */
+/** Command Center's work board (2026-12-09): the box's "Needs review N" opens it in the tab already open, like the ↗ */
 export const boardLink = (kept = false) => `${CC_URL}#svc=cc/work${kept ? "&kept=1" : ""}`;
 
 /** arg: {link}. "ok" when an open Command Center tab was moved to it, else "none". Chrome is not started by looking. */

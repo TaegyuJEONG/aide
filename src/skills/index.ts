@@ -1,4 +1,4 @@
-// 스킬 묶음: SKILL.md(skills/) + 실행 코드(src/skills/)를 이어 붙이고, 한 대화 동안의 상태를 들고 있는다.
+// Skill bundle: joins SKILL.md (skills/) + execution code (src/skills/), and holds the state for one conversation.
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as memory from "../aide-memory.js";
@@ -43,12 +43,12 @@ export function createSkills(io: SkillIO, dir?: string) {
   const cards = { name: "new-card", description: "Adds a card to one of the user's tabs", priority: 5, intents: [], ...newCardSkill };
   const skills = [...loadSkills(CODE, dir), cards].sort((a, b) => a.priority - b.priority);
   let state = newState();
-  // 뒤에서 하는 일은 한 줄로 세워 순서를 지킨다 (예: 할 일을 만든 뒤에야 같은 할 일에 덧붙일 수 있다)
+  // Background work is lined up in a single queue to keep its order (e.g. you can only add to a to-do after it has been created)
   let queue: Promise<unknown> = Promise.resolve();
   const later = (job: () => Promise<unknown>) => {
-    queue = queue.then(job).catch((e) => io.log(`  (뒤에서 하던 일 실패: ${e?.message ?? e})`));
+    queue = queue.then(job).catch((e) => io.log(`  (Background job failed: ${e?.message ?? e})`));
   };
-  // 이번 말에서 에이드가 쓴 도구들 (상자 아래 아이콘 줄). 새 말이 오면 비운다.
+  // Tools Aide used for this utterance (the icon row under the box). Cleared when a new utterance arrives.
   let steps: Step[] = [];
   const act = async <T>(name: string, text: string, work: () => Promise<T>, doneText?: string, pace?: string): Promise<T> => {
     const i = steps.length;
@@ -57,7 +57,7 @@ export function createSkills(io: SkillIO, dir?: string) {
     const t0 = Date.now();
     try {
       const r = await work();
-      // 연출 속도(pace.json): 너무 빨리 끝나면 미리 해 둔 것처럼 보인다. 최소 시간만큼은 도는 중으로 둔다.
+      // Staging pace (pace.json): if it finishes too fast, it looks as if it was done in advance. It is kept as running for at least the minimum time.
       const left = memory.pace(pace) - (Date.now() - t0);
       if (left > 0) await new Promise((res) => setTimeout(res, left));
       steps[i] = { ...steps[i], text: doneText ?? text, state: "done" };
@@ -78,14 +78,14 @@ export function createSkills(io: SkillIO, dir?: string) {
     reset() {
       state = newState();
     },
-    /** 뒤에서 하던 일이 다 끝날 때까지 기다린다 (점검기용) */
+    /** Waits until all background work is finished (for the checker) */
     settle: () => queue,
-    /** 맞는 스킬 "이름:intent" (실행하지 않음). 없으면 null. */
+    /** The matching skill as "name:intent" (does not run it). null if none. */
     match(text: string): string | null {
       const m = match(skills, state, text);
       return m ? `${m.skill.name}:${m.intent}` : null;
     },
-    /** 이름으로 바로 실행한다 (v2 앞단이 고른 스킬). 그 이름의 스킬이 없으면 null. */
+    /** Runs directly by name (a skill picked by the v2 front stage). null if there is no skill with that name. */
     async run(name: string, text: string): Promise<string | null> {
       const sk = skills.find((x) => x.name === name);
       if (!sk) return null;
@@ -94,7 +94,7 @@ export function createSkills(io: SkillIO, dir?: string) {
       await sk.run(ctx(), intent, text);
       return `${sk.name}:${intent}`;
     },
-    /** 맞는 스킬이 있으면 실행하고 "이름:intent"를, 없으면 null(→ 원래 흐름)을 돌려준다. */
+    /** If a skill matches, runs it and returns "name:intent"; otherwise returns null (→ original flow). */
     async handle(text: string): Promise<string | null> {
       const m = match(skills, state, text);
       if (!m) return null;

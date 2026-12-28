@@ -36,18 +36,18 @@ from cc.projects import PROJECTS
 from cc.tasks import STATUSES, TaskStore
 
 ROOT = Path(__file__).resolve().parent.parent
-# CC_DATA: 다른 데이터 폴더로 띄우기 (예: 데모용 가짜 데이터). CC_NO_REFRESH=1: 실제 서비스(GitHub, Vercel, Search Console…)를 읽지 않고 그 폴더의 snapshot만 쓴다.
+# CC_DATA: start with a different data folder (e.g. fake data for a demo). CC_NO_REFRESH=1: don't read the real services (GitHub, Vercel, Search Console…) and use only that folder's snapshot.
 DATA = Path(os.environ["CC_DATA"]).expanduser() if os.environ.get("CC_DATA") else ROOT / "data"
 NO_REFRESH = os.environ.get("CC_NO_REFRESH") == "1"
 APP_HTML = ROOT / "cc" / "app.html"
 WELCOME_HTML = ROOT / "cc" / "welcome.html"  # first run only (cc/firstrun.py)
-# 문서 (2026-12-07): the top bar's 문서 opens /docs, a text page that reads the aide repo's spec chapters
+# Docs (2026-12-07): the top bar's "Docs" opens /docs, a text page that reads the aide repo's spec chapters
 # (docs/spec/*.md) as they are, so the docs are written once, in the spec, and checked by its scripts/spec.mts.
 DOCS_HTML = ROOT / "cc" / "docs.html"
 DOCS_DIR = aide.AIDE_DIR / "docs" / "spec"
 DOC_NAME = re.compile(r"^(\d\d-[a-z0-9-]+|README)\.md$")
-# 그림 (2026-12-09): a chapter may show an SVG from docs/spec/figures with a markdown image line. Served as an image under a
-# sandbox CSP, so nothing in it runs even when opened on its own ("크게 보기").
+# Figures (2026-12-09): a chapter may show an SVG from docs/spec/figures with a markdown image line. Served as an image under a
+# sandbox CSP, so nothing in it runs even when opened on its own ("View larger").
 FIG_NAME = re.compile(r"^[a-z0-9-]+\.svg$")
 FIG_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox", "X-Content-Type-Options": "nosniff"}
 
@@ -117,7 +117,7 @@ def warm_english(port):
 
 
 def docs_list():
-    """Every chapter in the spec folder: file, number, title (its first '# ' line) and its 공개 line."""
+    """Every chapter in the spec folder: file, number, title (its first '# ' line) and its 공개 (public) line."""
     out = []
     for p in sorted(DOCS_DIR.glob("*.md")):
         if not DOC_NAME.match(p.name):
@@ -217,7 +217,7 @@ def _refresh_loop():
 
 def _activity(limit=80):
     """One timeline of commits and conversations, newest first."""
-    if NO_REFRESH:  # 데모 데이터로 띄웠을 땐 실제 대화·커밋 기록을 보여 주지 않는다
+    if NO_REFRESH:  # When started with demo data, the real conversation and commit records are not shown
         return []
     snap = _snapshot["data"] or {}
     items = []
@@ -242,8 +242,8 @@ AIDE_POSTS = {
     "/api/aide/stop": "/api/stop",
     "/api/aide/restart": "/api/restart",
     "/api/aide/reveal": "/api/reveal",
-    "/api/aide/hear": "/api/hear",  # 팝업 버튼 = 에이드에게 그 말을 하는 것
-    "/api/aide/say": "/api/say",    # 지식 지도가 걸음을 틀 때 그 말을 에이드 목소리로 (모델 없이)
+    "/api/aide/hear": "/api/hear",  # A popup button = saying those words to Aide
+    "/api/aide/say": "/api/say",    # When the knowledge map plays a step, say those words in Aide's voice (without a model)
 }
 
 
@@ -337,11 +337,11 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/firstrun":
             home = aide.aide_home()[0]
             return self._send(200, firstrun.beat(home) if "beat=1" in url.query.split("&") else firstrun.view(home))
-        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/project-tab.js", "/first-bar.js", "/welcome-ring.js", "/agenttree.js", "/agenttree.css"):  # 에이드 › 기억의 저장·쓰임 (cc/memuse.js)
+        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/project-tab.js", "/first-bar.js", "/welcome-ring.js", "/agenttree.js", "/agenttree.css"):  # Storage and use under Aide › Memory (cc/memuse.js)
             return self._send(200, (ROOT / "cc" / url.path[1:]).read_bytes(), "text/css" if url.path.endswith(".css") else "text/javascript")
         if url.path in ("/docs", "/docs/"):
             return self._send(200, page(DOCS_HTML), "text/html")
-        if url.path == "/api/stale":  # 옛 버전으로 켜진 것 (cc/running.py): 화면 위의 "다시 켜기" 띠
+        if url.path == "/api/stale":  # Things running an old version (cc/running.py): the "Restart" banner at the top of the screen
             names = running.stale()
             return self._send(200, {"stale": names, "changes": running.changes(names)})
         if url.path == "/api/docs":
@@ -368,11 +368,11 @@ class Handler(BaseHTTPRequestHandler):
                 "statuses": STATUSES,
                 "sessions_by_day": sessions.per_day(14),
             })
-        if url.path == "/api/work-board":  # 작업 보드 (커맨드 센터 첫 화면, aide D56): aide src/cc/workboard.mjs가 만든 것
+        if url.path == "/api/work-board":  # Work board (Command Center's first screen, aide D56): what aide src/cc/workboard.mjs made
             return self._send(200, workboard.board())
-        if url.path == "/api/work-board/extra":  # 빠진 것 줄(Docs·Commit·Push)과 Later 줄: 보드 화면이 같이 읽는다
+        if url.path == "/api/work-board/extra":  # The missing-items line (Docs·Commit·Push) and the Later line: the board screen reads them together
             return self._send(200, {"gaps": workboard.gaps(), "later": later.list(), "backlog": backlog.list()})
-        if url.path == "/api/work-board/turn":  # 에이드 상자의 '확인 필요 N' (aide 10.51)
+        if url.path == "/api/work-board/turn":  # The Aide box's 'Needs checking N' (aide 10.51)
             return self._send(200, workboard.turn())
         if url.path == "/api/live":
             return self._live_events()
@@ -466,7 +466,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
         if name == "memview":
-            # 기억 지도의 옆 패널: 정해진 자리만 읽는다 (cc/memview.py). 이 맥의 이 페이지에게만 답한다.
+            # The memory map's side panel: reads only set places (cc/memview.py). Answers only this page on this Mac.
             if not self._own_page():
                 return self._send(403, {"error": "this server only answers its own page on 127.0.0.1"})
             q = parse_qs(urlparse(self.path).query)
@@ -478,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self._send(404, {"error": "could not read"})
         if name in ("memmap", "memmap-access", "memmap-text"):
-            # 기억 지도: how Aide's memory wraps Claude Code's, who reads which part, and the recent reads (cc/memmap.py)
+            # Memory map: how Aide's memory wraps Claude Code's, who reads which part, and the recent reads (cc/memmap.py)
             q = parse_qs(urlparse(self.path).query)
             arg = lambda k: (q.get(k) or [""])[0]
             try:
@@ -587,12 +587,12 @@ class Handler(BaseHTTPRequestHandler):
                 except KeyError as e:
                     return self._send(400, {"error": str(e).strip("'")})
             m = re.match(r"^/api/packs/([a-z0-9-]+)/setup$", url.path)
-            if m:  # the pack card's "내 자료": a path the user picked (cc/packs.py set_answer; same-origin only)
+            if m:  # the pack card's "My materials": a path the user picked (cc/packs.py set_answer; same-origin only)
                 origin = self.headers.get("Origin") or ""
                 if origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1"):
                     return self._send(403, {"error": "forbidden"})
                 return self._send(200, aide_packs.set_answer(m.group(1), str(body.get("id") or ""), body.get("value")))
-            if url.path == "/api/restart-cc":  # "다시 켜기" 띠의 커맨드 센터 몫: 이 페이지에서만, launchd 작업일 때만
+            if url.path == "/api/restart-cc":  # Command Center's part of the "Restart" banner: only from this page, and only when it is a launchd job
                 origin = self.headers.get("Origin") or ""
                 if not self.headers.get("Content-Type", "").startswith("application/json") or \
                         (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
@@ -753,7 +753,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(403, {"error": "forbidden"})
                 if url.path == "/api/aide/connectors":
                     return self._send(200, aide.connectors(refresh=True))
-                if url.path == "/api/aide/tour-report":  # 화면이 바뀐 일 보고 (aide 12.26a)
+                if url.path == "/api/aide/tour-report":  # Report that the screen changed (aide 12.26a)
                     return self._send(200, aide.set_tour_report(body))
                 return self._send(200, aide.set_work_mode(body))
             if url.path == "/api/demo/board":  # first-run example: two example cards on the board (cc/demo.py)
@@ -762,7 +762,7 @@ class Handler(BaseHTTPRequestHandler):
                         (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
                     return self._send(403, {"error": "forbidden"})
                 return self._send(200, demo.board(aide.aide_home()[0], body))
-            if url.path == "/api/work-board/later":  # Later 칸: 더하기, Now(하나), 다 돌리기, 도는 일을 Later로
+            if url.path == "/api/work-board/later":  # The Later column: add, Now (one), run all, move running work to Later
                 origin = self.headers.get("Origin") or ""
                 if not self.headers.get("Content-Type", "").startswith("application/json") or \
                         (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
@@ -770,7 +770,7 @@ class Handler(BaseHTTPRequestHandler):
                 op = body.get("op")
                 if op == "add":
                     return self._send(200, {"ok": True, "item": later.add(body.get("title"), body.get("role"), body.get("est"), body.get("source"), body.get("project"))})
-                if op == "defer":  # 아직 시작 안 한 일을 멈추고 Later로: 멈추는 게 되면 Later에 넣는다
+                if op == "defer":  # Stop work that hasn't started yet and move it to Later: if stopping works, put it in Later
                     r = workboard.act({"task": body.get("task"), "what": "drop"})
                     if not r.get("ok"):
                         return self._send(200, r)
@@ -781,7 +781,7 @@ class Handler(BaseHTTPRequestHandler):
                     later.remove([body.get("id")])
                     return self._send(200, {"ok": True})
                 raise ValueError(L("op가 필요해요 (add|defer|now|remove)", "op is required (add|defer|now|remove)"))
-            if url.path == "/api/work-board/backlog":  # 백로그 칸: 더하기, 완료 표시, 지우기 (에이드는 부르지 않는다)
+            if url.path == "/api/work-board/backlog":  # The backlog column: add, mark done, delete (Aide is not called)
                 origin = self.headers.get("Origin") or ""
                 if not self.headers.get("Content-Type", "").startswith("application/json") or \
                         (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
@@ -795,14 +795,14 @@ class Handler(BaseHTTPRequestHandler):
                     backlog.remove(body.get("id"))
                     return self._send(200, {"ok": True})
                 raise ValueError(L("op가 필요해요 (add|done|remove)", "op is required (add|done|remove)"))
-            if url.path == "/api/work-board/push":  # 올리기: 사람이 이 화면에서 두 번 눌렀을 때만. 에이드·역할은 부르지 않는다
+            if url.path == "/api/work-board/push":  # Push: only when a person pressed twice on this screen. Aide and the roles are not called
                 origin = self.headers.get("Origin") or ""
                 host = self.headers.get("Host") or ""
                 if not self.headers.get("Content-Type", "").startswith("application/json") or not origin or \
                         urlparse(origin).netloc != host or self.headers.get("X-CC-Press") != "push":
                     return self._send(403, {"error": "forbidden"})
                 return self._send(200, workboard.push(body))
-            if url.path == "/api/work-board/act":  # 작업 보드의 버튼 (aide 10.43, 10.47): 이 페이지에서만
+            if url.path == "/api/work-board/act":  # The work board's buttons (aide 10.43, 10.47): only from this page
                 origin = self.headers.get("Origin") or ""
                 if not self.headers.get("Content-Type", "").startswith("application/json") or \
                         (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
@@ -845,7 +845,7 @@ def main():
     if os.environ.get("VS_SAMPLE") != "1" and firstrun.active(aide.aide_home()[0]):
         aide.connectors()  # asked now: the first run shows Data sources a minute or two later
     server = Server(("127.0.0.1", args.port), Handler)
-    if args.port == 8800 or os.environ.get("AIDE_RUNNING_FILE"):  # 시험용 서버는 켜진 서버의 기록을 덮지 않는다
+    if args.port == 8800 or os.environ.get("AIDE_RUNNING_FILE"):  # A test server does not overwrite the running server's record
         running.record()
         threading.Thread(target=agenttree.warm, daemon=True).start()  # the chats are big: read before the tab is opened
     print(f"Command Center on http://127.0.0.1:{args.port}", flush=True)

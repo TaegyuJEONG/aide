@@ -1,11 +1,11 @@
-"""'쓰임' 표의 칸을 눌렀을 때 보이는 것: 그 칸이 실제로 들고 가거나 남기는 내용 몇 줄과, 저장 보기의 그 자리.
+"""What shows when you press a cell in the 'Use' table: a few lines of what that cell actually carries or leaves behind, and its place in the storage view.
 
-칸마다 어느 저장에서 꺼내는지 보여 주고, 눌러서 그 글로 바로 갈 수 있게 한다. 읽기만 한다 (아무것도 쓰지 않음).
-무엇을 싣는지는 에이드 코드를 따른다: 에이드 = aide src/v2/context.ts meCard, 역할 = roleMeCard(취향 없음), 프로젝트 목록 =
-packCatalog, 역할의 규칙 = packCard, 일지 = journalDays(7일), 확인한 답 = src/cc/writing-material.ts confirmedAnswers(그 함수를 그대로 부름).
-지원자 프로필·이력서·지원서 기록은 값이 아니라 항목 이름이나 개수만.
+For each cell it shows which store the content comes from, and lets you press to go straight to that text. Read-only (writes nothing).
+What gets loaded follows Aide's code: Aide = aide src/v2/context.ts meCard, role = roleMeCard (no tastes), project list =
+packCatalog, a role's rules = packCard, journal = journalDays (7 days), confirmed answers = src/cc/writing-material.ts confirmedAnswers (calls that function as is).
+For the applicant profile, résumé and application records, only item names or counts, never the values.
 
-view(mem, moment) -> {"groups": [{"head", "lines", "more", "go"}]}.  go = 저장 보기의 자리 {kind, steps: [{a, b, title, tab, role}], find: [그 줄의 글]}
+view(mem, moment) -> {"groups": [{"head", "lines", "more", "go"}]}.  go = the place in the storage view {kind, steps: [{a, b, title, tab, role}], find: [that line's text]}
 """
 import json
 import shutil
@@ -17,7 +17,7 @@ from cc import aide
 from cc.lang import L
 
 ap = aide.ap
-SHOW = 3  # 한 묶음에 보이는 줄
+SHOW = 3  # Lines shown in one group
 
 
 def _cut(s, n=90) -> str:
@@ -74,7 +74,7 @@ def _label(pid, p) -> str:
     return p.get("name_ko") or p.get("name") or pid
 
 
-# ---------------------------------------------------------------- 기억마다
+# ---------------------------------------------------------------- Per memory
 
 def _me(home, moment):
     me = _json(ap.me_file(home), {})
@@ -82,7 +82,7 @@ def _me(home, moment):
     if moment == "quick":
         vol = me.get("musicVolume")
         return [_group([L(f"음악 소리 크기: {vol if vol is not None else 50}", f"Music volume: {vol if vol is not None else 50}")], _go("me"), find=False)]
-    if moment == "end":  # 남는 것: 가장 최근에 남긴 줄
+    if moment == "end":  # What remains: the most recently left line
         newest = [m.get("text", "") for m in sorted(kept, key=lambda m: str(m.get("at") or ""), reverse=True)]
         return [_group(newest, _go("me"), L("최근에 남긴 것", "Saved most recently") if newest else "")]
     return [_group([*(me.get("notes") or []), *[m.get("text", "") for m in kept]], _go("me"))]
@@ -91,7 +91,7 @@ def _me(home, moment):
 def _taste(home, moment):
     tastes = _json(ap.me_file(home), {}).get("tastes") or []
     lines = [t.get("name", "") + (f" · \"{t['aliases'][0]}\"" if t.get("aliases") else "") for t in tastes]
-    return [_group(lines, _go("music"))]  # 음악 목록은 단축어(스킬 탭)에 있다
+    return [_group(lines, _go("music"))]  # The music list is in the shortcuts (Skills tab)
 
 
 def _when(r):
@@ -105,7 +105,7 @@ def _journal(home, moment):
     rows = _jsonl(ap.journal(home))
     newest = rows[::-1]
     total = len(rows)
-    if moment == "quick":  # 지원 단축어가 보고 남기는 줄
+    if moment == "quick":  # The line the apply shortcut reports and leaves
         newest = [r for r in newest if str(r.get("source", "")).startswith(("aide:judge", "aide:apply", "jobapply")) or "지원" in str(r.get("text", ""))]
         head, total = L("지원에 관한 최근 줄", "Newest lines about applying"), len(newest)
     elif moment == "talk":
@@ -197,7 +197,7 @@ _PROFILE = {"identity": "이름·연락처", "work_authorization": "일할 수 �
 def _profile(home, moment):
     d = _json(ap.profile(home), {})
     names = [ko for k, ko in _PROFILE.items() if d.get(k)]
-    return [_group([", ".join(names)] if names else [], _item(home, "profile", "지원자 프로필"), "담긴 항목 (내용은 저장에서)", find=False)]
+    return [_group([", ".join(names)] if names else [], _item(home, "profile", "지원자 프로필"), "Items included (see contents where they're kept)", find=False)]
 
 
 def _spec(home, item):
@@ -210,19 +210,19 @@ def _files_of(home, item, title, head, show):
     spec = _spec(home, item)
     path = memview.resolve(spec, ap.JOBSEARCH, home) if spec else None
     names = sorted(f.name for f in path.iterdir() if f.is_file() and not f.name.startswith(".")) if path and path.is_dir() else []
-    return [_group(names if show else [], _item(home, item, title), f"{head} {len(names)}개", None if show else 0, find=False)]
+    return [_group(names if show else [], _item(home, item, title), f"{head}: {len(names)}", None if show else 0, find=False)]
 
 
 def _resume(home, moment):
-    return _files_of(home, "resume_source", "이력서 원본", "이력서 폴더의 파일", False)
+    return _files_of(home, "resume_source", "이력서 원본", "Files in the resume folder", False)
 
 
 def _maps(home, moment):
-    return _files_of(home, "site_maps", "사이트 요령", "배워 둔 파일", True)
+    return _files_of(home, "site_maps", "사이트 요령", "Learned files", True)
 
 
 def _applications(home, moment):
-    return _files_of(home, "applications", "지원서 기록", "지원서 기록", False)
+    return _files_of(home, "applications", "지원서 기록", "Application records", False)
 
 
 def _appeal(home, moment):
@@ -230,7 +230,7 @@ def _appeal(home, moment):
         text = ap.appeal(home).read_text(errors="replace")
     except OSError:
         text = ""
-    return [_group([l.lstrip("#").strip() for l in text.splitlines() if l.startswith("#")], _item(home, "appeal", "어필 색인"), "담긴 제목")]
+    return [_group([l.lstrip("#").strip() for l in text.splitlines() if l.startswith("#")], _item(home, "appeal", "어필 색인"), "Headings it holds")]
 
 
 def _confirmed(home):
@@ -249,11 +249,11 @@ def _qa(home, moment):
     go = _item(home, "qa", "쓴 답")
     if moment == "end":
         rows = _jsonl(ap.qa(home))
-        return [_group([r.get("q", "") for r in rows[::-1]], go, f"남아 있는 답 {len(rows)}개, 최근 질문", find=False)]
+        return [_group([r.get("q", "") for r in rows[::-1]], go, f"Saved answers: {len(rows)}, recent questions", find=False)]
     got = _confirmed(home)
     if got is None:
-        return [_group([], go, "목록을 읽지 못했어요", 0)]
-    return [_group(got, go, f"지금 건네는 답 {len(got)}개의 질문", find=False)]
+        return [_group([], go, "Couldn't read the list", 0)]
+    return [_group(got, go, f"Questions for the answers passed along now: {len(got)}", find=False)]
 
 
 def _records(home, moment):
@@ -265,8 +265,8 @@ def _records(home, moment):
         cols = [c[0] for c in t["columns"]]
         lines = [" · ".join(x for x in (r[cols.index("org")], r[cols.index("title")]) if x) for r in t["rows"][:SHOW]]
     except Exception:  # the service could not be read
-        return [_group([], go, "목록을 읽지 못했어요", 0)]
-    return [_group(lines, go, f"지원 {t['total']}건, 최근 것", t["total"], find=False)]
+        return [_group([], go, "Couldn't read the list", 0)]
+    return [_group(lines, go, f"Applications: {t['total']}, most recent", t["total"], find=False)]
 
 
 _PLACES = {"me": _me, "me/taste": _taste, "journal": _journal, "past": _past, "session": _session, "rules": _rules, "project": _catalog,

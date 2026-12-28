@@ -1,4 +1,4 @@
-// QA starts by itself, outside the main (D104: handing work to QA is an automated step held in code). Before, a coder's "QA 확인 남음" made code ask the main, in a turn of its own, to hand the
+// QA starts by itself, outside the main (D104: handing work to QA is an automated step held in code). Before, a coder's "QA 확인 남음" (QA check still to do) made code ask the main, in a turn of its own, to hand the
 // work to QA (D94): the main still decided, and said it. Now code starts the QA role as a Claude Code process of its own
 // (`claude -p --agent <pack>:qa`, the same role file the main's QA gets; measured 2026-12-15, claude 2.1: --agent takes the
 // role's tools, model and instructions), the way the Career Coach's judging runs outside the main (cc/judge.ts). No main
@@ -33,8 +33,8 @@ export function saveRuns(h, runs) {
   renameSync(`${f}.tmp`, f);
 }
 
-/** The pass criteria the user OK'd for a coder's work, as the main wrote them in its instruction: the "[통과 기준] …" lines.
- *  No such line: the question the user answered ("처리한 물음"), else "" (the QA then says it has no criteria). */
+/** The pass criteria the user OK'd for a coder's work, as the main wrote them in its instruction: the "[통과 기준] …" (pass criteria) lines.
+ *  No such line: the question the user answered ("처리한 물음", the question handled), else "" (the QA then says it has no criteria). */
 export function criteriaOf(h, coder) {
   const all = lines(join(h, "tasks.jsonl"));
   const file = all.filter((t) => t.id === coder && t.session_file && existsSync(t.session_file)).pop()?.session_file;
@@ -44,7 +44,7 @@ export function criteriaOf(h, coder) {
   for (const t of own) for (const m of t.matchAll(/^\s*(?:§\s*)?처리한 물음\s*[::]\s*(.+)$/gm)) {
     for (const id of m[1].match(/\ba[0-9a-f]{16}\b/g) ?? []) {
       const r = [...all].reverse().find((x) => x.id === id && x.reply?.answer)?.reply;
-      if (r) return `[통과 기준] (사용자가 "${r.answer}"로 답한 물음) ${r.question}`;
+      if (r) return `[통과 기준] (question the user answered with "${r.answer}") ${r.question}`;
     }
   }
   return "";
@@ -66,16 +66,16 @@ export function qaAgentFor(plugRoot, repo) {
 /** What the QA is told: the criteria as they are, the repository (and the branch folder), the commits, the coder's task id,
  *  and its own id for the verdict. Never the builder's talk or its explanations (D89). */
 export function qaPrompt(job) {
-  const where = job.tree ? `${job.repo} (가지 폴더 ${job.tree}에서 돌려 봐: main에는 아직 없는 commit이야)` : job.repo;
+  const where = job.tree ? `${job.repo} (run it in the branch folder ${job.tree}: these commits are not on main yet)` : job.repo;
   return [
     "[모드: 보통]",
-    job.criteria || "[통과 기준] (코드가 찾지 못함: 사용자가 OK한 기준이 지시에 없어. 판정하지 말고 끝 보고에 그렇다고 적어)",
-    `저장소: ${where}`,
-    `확인할 commit: ${job.shas.map((s, i) => `${s.slice(0, 7)} ${String(job.subjects?.[i] ?? "").slice(0, 70)}`.trim()).join("; ")}`,
-    `코더의 일 id: ${job.coder}`,
-    `네 agent id: ${job.id} (판정 명령의 --by에 이것을 그대로 적어)`,
-    ...(job.late ? ["이 commit은 지금 돌고 있는 에이드가 켜진 뒤에 저장됐어: 코드를 다시 켜야 보이는 기준이면 실패로 적지 말고 '다시 켜야 확인할 수 있음'이라고 끝 보고에 적어."] : []),
-    "이 QA는 에이드 코드가 메인 대화 밖에서 따로 시작했어. 끝 보고는 평소대로 써: 코드가 네 상자와 보고를 사용자에게 보여 줘.",
+    job.criteria || "[통과 기준] (not found by the code: the instructions contain no criteria the user OK'd. Do not judge; say so in the end report)",
+    `Repository: ${where}`,
+    `Commits to check: ${job.shas.map((s, i) => `${s.slice(0, 7)} ${String(job.subjects?.[i] ?? "").slice(0, 70)}`.trim()).join("; ")}`,
+    `Coder's task id: ${job.coder}`,
+    `Your agent id: ${job.id} (write this exactly as is in --by of the verdict command)`,
+    ...(job.late ? ["This commit was saved after the currently running Aide started: if a criterion only shows after the code is restarted, do not record it as a fail; write '다시 켜야 확인할 수 있음' (can only be checked after a restart) in the end report."] : []),
+    "Aide's code started this QA on its own, outside the main conversation. Write the end report as usual: the code shows your box and report to the user.",
   ].join("\n");
 }
 
@@ -127,7 +127,7 @@ export class QaRunner {
       runs.push(job); queued.push(job);
     }
     if (queued.length) saveRuns(h, runs);
-    for (const j of queued) this.d.log?.(`  (QA 자동 시작 대기: ${coderRole}의 commit ${j.shas.map((s) => s.slice(0, 7)).join(", ")} · ${j.repo})`);
+    for (const j of queued) this.d.log?.(`  (QA auto-start queued: ${coderRole}'s commit ${j.shas.map((s) => s.slice(0, 7)).join(", ")} · ${j.repo})`);
     this.pump();
     return { queued, skipped };
   }
@@ -151,7 +151,7 @@ export class QaRunner {
       r.tries = (r.tries ?? 0) + 1; delete r.pid;
       if (r.tries >= QA_TRIES) { r.status = "failed"; r.why = L(`에이드가 다시 켜질 때마다 끊겨 ${r.tries}번 멈춤`, `stopped ${r.tries} times, each time Aide restarted`); ended.push(r); continue; }
       r.status = "queued"; r.restarted = true;
-      this.d.log?.(`  (QA 다시 시작: 에이드가 다시 켜질 때 일하던 QA · ${r.repo} ${r.shas.map((s) => s.slice(0, 7)).join(", ")})`);
+      this.d.log?.(`  (QA restarting: QA that was working when Aide restarted · ${r.repo} ${r.shas.map((s) => s.slice(0, 7)).join(", ")})`);
     }
     saveRuns(h, runs);
     for (const r of ended) this.d.onEnd?.(r, { ok: false, report: "", why: r.why });
@@ -178,7 +178,7 @@ export class QaRunner {
     }
     const r = this.update(job.id, { pid: kid.pid, ...(kid.cwd ? { cwd: kid.cwd } : {}), ...(kid.agent ? { agent: kid.agent } : {}) }) ?? r0;
     this.kids.set(job.id, kid);
-    try { this.d.onStart?.(r); } catch (x) { this.d.log?.(`  (QA 시작 표시 오류: ${x?.message ?? x})`); }
+    try { this.d.onStart?.(r); } catch (x) { this.d.log?.(`  (QA start display error: ${x?.message ?? x})`); }
     let report = "", last = "", errored = "", ended = false;
     const timer = setTimeout(() => { errored = L(`${Math.round(QA_MAX_MS / 60000)}분 안에 끝나지 않아 멈춤`, `stopped: not done within ${Math.round(QA_MAX_MS / 60000)} min`); try { kid.kill?.(); } catch {} }, QA_MAX_MS);
     timer.unref?.();
@@ -205,7 +205,7 @@ export class QaRunner {
       const ok = !errored && !err && !!text.trim() && !code;
       const why = ok ? undefined : String(errored || err || (code ? L(`끝 코드 ${code}`, `exit code ${code}`) : L("끝 보고 없음", "no end report"))).slice(0, 300);
       const done = this.update(job.id, { status: ok ? "done" : "failed", ...(why ? { why } : {}), ms: (this.d.now?.() ?? Date.now()) - (r.startedAt ?? 0) }) ?? r;
-      try { this.d.onEnd?.(done, { ok, report: text, why }); } catch (x) { this.d.log?.(`  (QA 끝 처리 오류: ${x?.message ?? x})`); }
+      try { this.d.onEnd?.(done, { ok, report: text, why }); } catch (x) { this.d.log?.(`  (QA end handling error: ${x?.message ?? x})`); }
       this.pump();
     };
     kid.on?.("close", (code, signal) => { void reading.then(() => {
@@ -225,7 +225,7 @@ export class QaRunner {
  *  o: plugRoot, home, bin, mcpUrl(job), addDirs, spawn (tests). */
 export function startQaProcess(job, o) {
   const found = qaAgentFor(o.plugRoot, job.repo);
-  if (!found) throw new Error(`QA 역할 파일을 찾지 못함 (${o.plugRoot}, ${job.repo})`);
+  if (!found) throw new Error(`QA role file not found (${o.plugRoot}, ${job.repo})`);
   const cwd = job.tree && existsSync(job.tree) ? job.tree : job.repo;
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE_|CLAUDECODE)/.test(k)));
   // VS_MAIN_SHELL_MS=0: the hook that moves the main's long shell commands to the background (background.mjs) leaves the QA's

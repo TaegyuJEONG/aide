@@ -99,7 +99,7 @@ import * as ownCards from "./project-cards.js";
 
 const MAIN_MODEL = process.env.VS_MAIN_MODEL ?? "sonnet";
 // When the main's model is busy (529 overloaded), Claude Code answers with this one instead (--fallback-model). 2026-12-07 the
-// user: Sonnet was overloaded all morning while Opus answered fine, "Opus로 넘어가게". VS_MAIN_FALLBACK="" turns it off.
+// user: Sonnet was overloaded all morning while Opus answered fine, "make it switch over to Opus". VS_MAIN_FALLBACK="" turns it off.
 const MAIN_FALLBACK = process.env.VS_MAIN_FALLBACK ?? "opus";
 // Let in without asking. Everything else (the connectors, Claude Code's other tools) goes through permit().
 const BUILTIN = ["Agent", "SendMessage", "TaskStop", "Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch", "ToolSearch"];
@@ -137,18 +137,18 @@ const INPUT_STUCK_MS = Number(process.env.VS_INPUT_STUCK_MS ?? 8000);
 /** Command Center, where the Knowledge Map lives */
 const CC_URL = () => (process.env.VS_COMMAND_CENTER ?? "http://127.0.0.1:8800").replace(/\/$/, "");
 /** Words that mean "next" on the Knowledge Map (only used while a board with a held step is on screen) */
-/** The main's Knowledge Map buttons: "Walk me through" (2026-12-06), and the older "지식 지도에 기록" / "더 깊이" (old sessions). */
+/** The main's Knowledge Map buttons: "Walk me through" (2026-12-06), and the older "지식 지도에 기록" ("record in the Knowledge Map") / "더 깊이" ("deeper") (old sessions). */
 const KNOWMAP_OFFER = /walk\s*me\s*through|지식\s*지도|더\s*깊이|깊이/i;
 const KNOWMAP_NEXT = /^(다음|다음\s*거|다음\s*걸음|다음\s*스텝|다음\s*단계|다음으로|계속|계속해|이어서|넘어가|넘어가자|응|어|네|그래|좋아|오케이|ok|okay|next)\s*(요|줘|해\s*줘|해요)?[\s.!?~]*$/i;
 /** plain: no code shortcut (the user said the shortcut was wrong); note: told to the main with these words */
-/** answer: a press on a role box's answer button (the words are "[답] role: label") */
+/** answer: a press on a role box's answer button (the words are "[답] role: label", [답] meaning "answer") */
 export type HearOpts = { plain?: boolean; note?: string; answer?: { task: string; label: string } };
 /** A role box's question that has not been answered (src/asks.ts). Kept past its work session: a closed one still shows. */
 type OpenAsk = Ask & { show?: Show; task: string; who: string; session: string; log?: taskLog.Task };
 /** The user's words or press that go to an open question, over one turn of the main. */
 type Link = { task: string; answer: string; answers: boolean; no: boolean; started: { id: string; name: string }[]; said?: string; failed?: boolean };
 
-/** Open a page in the user's Chrome (a press of "열어서 보기": the user asked for it, so Chrome may come to the front). */
+/** Open a page in the user's Chrome (a press of "open and view": the user asked for it, so Chrome may come to the front). */
 function openInChrome(url: string) {
   const target = url.startsWith("file://") ? decodeURIComponent(url.slice(7)) : url;
   try { spawn("open", ["-a", "Google Chrome", target], { stdio: "ignore", detached: true }).unref(); } catch {}
@@ -191,13 +191,13 @@ export type CcDeps = {
   /** Tests: reading a posting's tab for recoverSent (instead of the user's Chrome). false: no recovery timer. */
   evalTab?: (url: string, expr: string) => Promise<string>;
   recoverSent?: false;
-  /** Tests: the code checks of "지원하자" (cc/apply.ts), with a posting that is not a real one. */
+  /** Tests: the code checks of "let's apply" (cc/apply.ts), with a posting that is not a real one. */
   applyNow?: typeof applyNow;
-  /** Tests: "열어서 보기" without raising anything. */
+  /** Tests: "open and view" without raising anything. */
   show?: (h: hand.Hand) => Promise<{ ok: boolean; send?: string; why?: string }>;
   /** Tests: another check of a role's tour scripts (src/tour/check.ts, a headless Chrome of its own) */
   checkTour?: (scripts: string[]) => Promise<TourCheck>;
-  /** Tests: another way to open a page in the user's Chrome ("열어서 보기" of a report whose tour failed its check) */
+  /** Tests: another way to open a page in the user's Chrome ("open and view" of a report whose tour failed its check) */
   openPage?: (url: string) => void;
   /** Tests: another start of a QA run (instead of `claude -p --agent <pack>:qa`, cc/qa-run.mjs). false: QA runs neither start
    *  nor boot (most tests). Absent: the real process, and runs cut by a restart start again a few seconds after Aide starts. */
@@ -206,13 +206,13 @@ export type CcDeps = {
 type Task = { /** the task this one was started from (inbox.ts followOf) */ follows?: string; /** the thinker (THINK): its report is the answer to the user's question */ think?: boolean; /** its button was pressed */ pressed?: boolean; /** screen files it changed in this run (src/visual.ts) */ screens?: Set<string>; /** the user asked it to show its work: what it brings back to see is shown without asking */ viewAsked?: boolean; /** sent back once to fix or write its tour script (src/tour/check.ts) */ tourBack?: number; id: string; who: string; info?: RoleInfo; model?: string; chip: ReturnType<typeof act>; running: boolean; orphan?: boolean; startedAt: number; tools: number; gather: boolean; log?: taskLog.Task;
   /** the Application Writer's hand (one per application, src/v2/ab.ts openHand) */
   hand?: string;
-  /** the user (stop button, "멈춰") or the main (TaskStop) stopped it: its end is not a cut, so it is not picked up again */
+  /** the user (stop button, "stop") or the main (TaskStop) stopped it: its end is not a cut, so it is not picked up again */
   userStop?: boolean;
-  /** the user closed its box ("안 할래"): nothing of it is told or asked any more */
+  /** the user closed its box ("I won't do it"): nothing of it is told or asked any more */
   dismissed?: boolean;
   /** the main's call it was started or continued by (cc/routing.ts) */
   call?: string;
-  /** hand commands that put something into its tab (fill, pick, check, upload …), over all its runs: "열어서 보기" only when > 0
+  /** hand commands that put something into its tab (fill, pick, check, upload …), over all its runs: "open and view" only when > 0
    *  (2026-12-07: a Writer asked for a mail draft only got the button over an empty tab) */
   filled?: number;
   /** its tool calls not yet answered, by tool_use id (src/restart.ts: a restart never cuts a role in the middle of a change) */
@@ -227,7 +227,7 @@ type HandState = hand.Hand & { task?: string; claimed?: boolean; watch?: { stop:
 type Waiter = { uuid: string; done: (e: any) => void; words?: string; at?: number };
 /** A role that ended and whose report the main has not retold yet. answer: the user is waiting for it (asked the thinker,
  *  or pressed its button). */
-type Ended = { follows?: string; who: string; title?: string; text: string; answer: boolean; at: number; task?: string; /** ended for a restart: not read aloud */ drained?: boolean; /** its box was closed: not read aloud */ dismissed?: boolean; /** something to see (src/show.ts) */ show?: Show; consented?: boolean; /** the setting "말로만": read without its "둘러볼까요?" */ plain?: boolean;
+type Ended = { follows?: string; who: string; title?: string; text: string; answer: boolean; at: number; task?: string; /** ended for a restart: not read aloud */ drained?: boolean; /** its box was closed: not read aloud */ dismissed?: boolean; /** something to see (src/show.ts) */ show?: Show; consented?: boolean; /** the setting "words only": read without its "shall we look around?" */ plain?: boolean;
   /** its tour script is being checked (src/tour/check.ts): the report waits for it. true when settled: sent back to the role, never read */ check?: Promise<boolean> };
 /** How long an ended answer may go untold before other reports stop waiting for it (a retelling that never came). */
 const ANSWER_WAIT_MS = 120_000;
@@ -250,17 +250,17 @@ type Work = {
   interrupting?: boolean;
   /** answers to control requests (interrupt), by request id */
   ctl?: Map<string, (r: any) => void>;
-  /** "다시 시도 중" chips while Claude Code retries a failed API call, by who is waiting ("main" or the role's Agent call id) */
+  /** "retrying" chips while Claude Code retries a failed API call, by who is waiting ("main" or the role's Agent call id) */
   retry?: Map<string, ReturnType<typeof act>>;
-  /** "대화 정리 중" chip while the main's conversation is being compacted */
+  /** "tidying up the conversation" chip while the main's conversation is being compacted */
   compact?: ReturnType<typeof act>;
   /** Claude Code compacted this conversation at least once (kept across restarts) */
   compacted?: boolean;
-  /** "새로 열까요?" was asked: never again in this session (D38, D40; kept across restarts) */
+  /** "shall I open a new one?" was asked: never again in this session (D38, D40; kept across restarts) */
   freshAsked?: boolean;
-  /** the main marked the result at hand as finished ("§일끝 title | did | left"): its journal line. New words or a new role clear it */
+  /** the main marked the result at hand as finished ("§일끝 title | did | left", §일끝 meaning "work done"): its journal line. New words or a new role clear it */
   done?: Entry;
-  /** a yes to "새로 열까요?" reached the main as a turn: the session closes when that turn ends, with this journal line */
+  /** a yes to "shall I open a new one?" reached the main as a turn: the session closes when that turn ends, with this journal line */
   closeAfter?: Entry;
   /** the model the main fell back to in this turn (--fallback-model), for the model log line at its result */
   fellBack?: string;
@@ -273,7 +273,7 @@ type Work = {
   bg: Map<string, boolean>;
   /** which role called a hand tool (seen in the stream as the call is made): the tool server is not told who calls */
   callers: { tool: string; task: string; at: number }[];
-  /** the hand named in the main's instruction ("손: <name>"), by the Agent call's id, until its task starts */
+  /** the hand named in the main's instruction ("손: <name>", 손 meaning "hand"), by the Agent call's id, until its task starts */
   handByCall: Map<string, string>;
   /** the model the main picked for an Agent call (its model: "opus" / "haiku"), by the call's id */
   modelByCall: Map<string, string>;
@@ -285,7 +285,7 @@ type Work = {
   ended: Ended[];
   /** set when new_work closed this session (its screenshots end there); the process lives on until its roles end */
   closedAt?: number; finished?: boolean;
-  /** the work mode the main was told (Command Center → 에이드 → 설정); a change is told on the next turn */
+  /** the work mode the main was told (Command Center → Aide → Settings); a change is told on the next turn */
   mode: WorkMode;
   /** shell commands put in the background (task_started that is not a role), until their task_notification: a resumed session
    *  does not get them back, so a restart asks first (src/restart.ts) */
@@ -316,7 +316,7 @@ export function label(name: string, a: any, ab: string): string {
       const names = [...new Set(verbs.map(one))];
       return names.slice(0, 3).join(", ") + (verbs.length > 1 ? ` (${verbs.length})` : "");
     }
-    // what the command is for, in Aide's own words ("언어·연차·직무로 1차 거르기"); the code itself opens under the row
+    // what the command is for, in Aide's own words ("first-pass filter by language, years of experience and job role"); the code itself opens under the row
     const why = String(a?.description ?? "").replace(/\s+/g, " ").trim();
     return why ? cut(why, 80) : `${L("명령", "Command")}: ${cut(cmd)}`;
   }
@@ -381,20 +381,20 @@ export class Cc {
     this.qa = new QaRunner({ home: () => mem.AIDE_HOME(), log: (l: string) => this.d.log?.(l),
       start: (job: any) => this.qaLaunch(job), onStart: (job: any) => this.qaStarted(job),
       onTool: (job: any, name: string, input: any) => this.qaTool(job, name, input), onEnd: (job: any, r: any) => this.qaEnded(job, r) });
-    if (d.qaStart !== false && d.recoverSent !== false) setTimeout(() => { try { this.qa.boot(); } catch (e: any) { this.d.log?.(`  (QA 다시 시작 실패: ${e?.message ?? e})`); } }, 8_000).unref?.();
+    if (d.qaStart !== false && d.recoverSent !== false) setTimeout(() => { try { this.qa.boot(); } catch (e: any) { this.d.log?.(`  (QA restart failed: ${e?.message ?? e})`); } }, 8_000).unref?.();
     ownWork.setHost(ownCards.host({ say: (t) => this.d.say(t), report: this.d.report && ((t, who, o) => this.d.report!(t, who, o)), log: this.d.log }));
     if (d.recoverSent !== false) setTimeout(() => { try { ownCards.boot(); } catch (e: any) { this.d.log?.(`  (own projects: ${e?.message ?? e})`); } }, 8_000).unref?.();
     // the main's `question` tool on a role box's question (src/floor.ts act): a yes or an answer goes to the role by the
     // main's own SendMessage (the box closes when the role takes it up); no, skip: the box closes without the role
     floor.own("role", (a, q) => {
       if (!this.asks.has(q.id)) return false;
-      if (this.asks.get(q.id)!.choice && (a === "yes" || a === "tell")) { this.pressAsk(q.id, a === "yes"); return a === "yes" ? "코드가 둘러보기를 시작해." : "코드가 그 일의 보고를 말로 읽어."; }
-      if (a === "no" || a === "skip") { const toApply = coach.asksToApply(this.asks.get(q.id)!); this.closeAsk(q.id, "skipped", a === "no" ? L("아니요", "No") : L("넘김", "Skipped")); if (toApply && a === "no") this.closeCoach(coach.urlOf(q.id), "no", q.id); return "그 역할의 물음을 닫았어. 그 일은 이어서 하지 마."; }
-      if (a === "later") { this.askState(q.id, "open"); return "물음은 그 역할 상자에 남겨 뒀어."; }
-      return `그 역할에게 SendMessage(to: "${q.id}")로 사용자의 답을 그대로 전해.`;
+      if (this.asks.get(q.id)!.choice && (a === "yes" || a === "tell")) { this.pressAsk(q.id, a === "yes"); return a === "yes" ? "Code is starting the look-around." : "Code is reading that task's report aloud."; }
+      if (a === "no" || a === "skip") { const toApply = coach.asksToApply(this.asks.get(q.id)!); this.closeAsk(q.id, "skipped", a === "no" ? L("아니요", "No") : L("넘김", "Skipped")); if (toApply && a === "no") this.closeCoach(coach.urlOf(q.id), "no", q.id); return "Closed that role's question. Don't continue that task."; }
+      if (a === "later") { this.askState(q.id, "open"); return "Left the question in that role's box."; }
+      return `Pass the user's answer to that role as is with SendMessage(to: "${q.id}").`;
     });
-    // "새로 열까요?" (offerFresh): a bare yes/no comes straight from floor.reply, other words through the main's `question`
-    // "기억해 둘까요?" (memask.mjs pump): the yes saves the question's own line, whoever called remember
+    // "shall I open a new one?" (offerFresh): a bare yes/no comes straight from floor.reply, other words through the main's `question`
+    // "shall I remember this?" (memask.mjs pump): the yes saves the question's own line, whoever called remember
     floor.own("memory", (a, q, how) => memask.answer(floor, a, q, how, {
       save: (drawer: string, text: string) => void this.keepAsked(drawer, text),
       dropped: () => { if (how !== "main") queueMicrotask(() => this.d.say(L("네, 기억하지 않을게요.", "Okay, I won't keep it."))); },
@@ -402,8 +402,8 @@ export class Cc {
     floor.own("fresh", (a, q) => {
       const w = this.work;
       if (!w || q.data?.session !== w.id) return false;
-      if (a !== "yes" && a !== "now") return "이 대화를 그대로 이어 가. 새로 열지는 다시 묻지 않아.";
-      if (w.waiters.length || w.active) { w.closeAfter = q.data.summary; return "이 차례가 끝나면 이 대화를 닫아. 다음 말부터 새 대화야. 한 문장으로만 답해."; }
+      if (a !== "yes" && a !== "now") return "Carry on with this conversation as it is. Don't ask again whether to start a new one.";
+      if (w.waiters.length || w.active) { w.closeAfter = q.data.summary; return "Close this conversation when this turn ends. From the next utterance on it's a new conversation. Answer in one sentence only."; }
       if (!this.freeToClose(w)) return false;
       this.closeWork(w, q.data.summary);
       return L("새 대화 열기", "Start a new conversation");
@@ -418,7 +418,7 @@ export class Cc {
       && !this.answerPending() && ![...this.asks.values()].some((q) => q.session === w.id && !(q.choice && !q.choice.then)); // how to see a result needs no role
   }
 
-  /** Once a conversation has been compacted it has grown long (D40): when the result at hand is finished (the main's "§일끝")
+  /** Once a conversation has been compacted it has grown long (D40): when the result at hand is finished (the main's "§일끝", work done)
    *  and nobody is talking (`quiet`, coworker.ts), code asks once whether to start a new one. Once per session (D38).
    *  A "§일끝" that still names something left is work going on: nothing is asked, and a later one with nothing left may (D52). */
   offerFresh(quiet: boolean): boolean {
@@ -431,7 +431,7 @@ export class Cc {
     const had = w.tasks.size > 0 || (() => { try { return taskLog.latest().some((t) => t.session === w.id); } catch { return false; } })();
     const text = L(`대화가 길어져서 한 번 정리했어요.${had ? " 새로 열면 여기서 일한 역할은 이어 부르지 않고 새로 맡겨요." : ""} 새로 열까요?`,
       `This conversation got long and was tidied up once.${had ? " In a new one, roles that worked here are started afresh." : ""} Start a new one?`);
-    floor.asked({ id: `fresh:${w.id}`, kind: "fresh", text, who: "Aide (너)", data: { session: w.id, summary: w.done } });
+    floor.asked({ id: `fresh:${w.id}`, kind: "fresh", text, who: "Aide (you)", data: { session: w.id, summary: w.done } });
     this.d.say(text);
     return true;
   }
@@ -448,10 +448,10 @@ export class Cc {
   }
 
   // ── the Career Coach's boxes of a posting (cc/coach-boxes.ts) ───────────────────────────────────────────────────
-  /** Coaches closed because their posting was decided: stopping one is not the user saying "안 할래" */
+  /** Coaches closed because their posting was decided: stopping one is not the user saying "I won't do it" */
   private decided = new Set<string>();
 
-  /** The user decided on this posting ("지원하자" or "아니요", by words or button): every Career Coach box about it goes
+  /** The user decided on this posting ("let's apply" or "no", by words or button): every Career Coach box about it goes
    *  now, with its open question, its report not heard yet and, if still at work, its work. Other postings' stay.
    *  task: that box too, whatever its address. -> the Coaches the main started, now closed. */
   private closeCoach(url: string, how: "apply" | "no", task = ""): string[] {
@@ -467,7 +467,7 @@ export class Cc {
     return closed;
   }
 
-  /** The open question of a Coach that asks whether to apply, with its posting: a yes to it is "지원하자" for that posting. */
+  /** The open question of a Coach that asks whether to apply, with its posting: a yes to it is "let's apply" for that posting. */
   private coachApply(task: string): Judged | undefined {
     const q = this.asks.get(task), url = coach.urlOf(task);
     if (!q || !url || !coach.asksToApply(q)) return undefined;
@@ -533,7 +533,7 @@ export class Cc {
     if (others.length) { this.closeAsk(l.task, "handed", l.answer, others); if (toApply && others.includes("Application Writer")) this.closeCoach(url, "apply", l.task); return; }
     if (l.no) { this.closeAsk(l.task, "skipped", l.answer); if (toApply) this.closeCoach(url, "no", l.task); return; }
     if (/[?？]|까요/.test(String(l.said ?? "").split("§")[0])) return this.askState(l.task, "open"); // the main asked back
-    // a yes to "…할까요?" and no role started (D85): decided work handed to no one goes to Command Center's Later column,
+    // a yes to "…할까요?" ("Shall we …?") and no role started (D85): decided work handed to no one goes to Command Center's Later column,
     // where it is seen and its "Now" hands it on. Not written as handed to Aide: no one took it.
     const q = this.asks.get(l.task)!;
     if (asksToDo(q.question)) {
@@ -551,8 +551,8 @@ export class Cc {
     const q = this.asks.get(l.task)!;
     const w = this.work;
     const same = !!w && w.tasks.has(q.task);
-    const apply = q.choice?.pending && l.answer === q.yes ? "\n이 변경은 아직 적용 전이야 (상자 앱). 먼저 restart 도구(kind aide, build yes)로 적용하고, 켜진 뒤 그 역할에게 둘러보기를 맡겨." : "";
-    return `${apply ? `${apply.trim()}\n` : ""}[열린 질문] ${q.who} (일 id: ${q.task})\n맥락: ${q.context || "(없음)"}\n질문: ${q.question}\n${pressed ? `사용자가 그 역할 상자에서 "${l.answer}" 버튼을 눌렀어.` : "방금 네가 소리 내어 읽은 질문이야. 사용자의 이번 말이 짧은 대답이면 이 질문에 대한 대답이야 (아니면 무시해)."} ${same ? `그 역할이 이어서 할 일이면 SendMessage(to: "${q.task}")로 답을 그대로 전해.` : `지난 세션의 역할이라 SendMessage가 닿지 않아: 이어서 할 일이면 같은 역할을 새로 맡기고, 지시에 맥락과 질문${q.log?.session_file ? `, 그 역할의 기록 파일(${q.log.session_file})` : ""}을 적어.`}`;
+    const apply = q.choice?.pending && l.answer === q.yes ? "\nThis change hasn't been applied yet (box app). First apply it with the restart tool (kind aide, build yes), and once it's up, have that role do the look-around." : "";
+    return `${apply ? `${apply.trim()}\n` : ""}[open question] ${q.who} (task id: ${q.task})\nContext: ${q.context || "(none)"}\nQuestion: ${q.question}\n${pressed ? `The user pressed the "${l.answer}" button in that role's box.` : "This is the question you just read aloud. If what the user says now is a short reply, it's the answer to this question (otherwise ignore this)."} ${same ? `If it's something that role should continue with, pass the answer on as is with SendMessage(to: "${q.task}").` : `It's a role from a past session, so SendMessage can't reach it: if there is something to continue, hand it to the same role anew, and in the instructions include the context and question${q.log?.session_file ? `, and that role's record file (${q.log.session_file})` : ""}.`}`;
   }
 
   /** A press on a role box's answer button. "no" closes the box without asking a model. */
@@ -560,20 +560,20 @@ export class Cc {
     const q = this.asks.get(task);
     if (!q || (yes && !q.yes)) return false;
     const label = yes ? q.yes : q.no;
-    // "둘러보기 / 말로 설명" (src/asks.ts viewAsk): "말로 설명" is an answer, not a no. Code reads it or shows it
+    // "look around / explain in words" (src/asks.ts viewAsk): "explain in words" is an answer, not a no. Code reads it or shows it
     // (src/show.ts present), by the one judgement every way of choosing goes through (viewMode)
     if (q.choice && this.d.tour) {
       const mode = viewMode(reportKind(q.show), { by: "button", label });
       this.d.tour({ task, text: q.choice.tell, show: { ...q.show, mode: mode === "show" ? "show" : "tell" } });
       return true;
     }
-    // "둘러보기" with a script ready: code plays it, no model (src/show.ts)
+    // "look around" with a script ready: code plays it, no model (src/show.ts)
     if (!q.choice && yes && q.show && reportKind(q.show) === "ready" && isViewLabel(q.yes) && this.d.tour) { this.d.tour({ task, text: q.context || q.question, show: q.show }); return true; }
     const writer = this.taskById(task);
     floor.answered(task); // a button answers its own box, whatever was heard last
     if (!yes) sendYes.revoke();
     if (!yes && !q.either) { // "A or B": the second button is an answer too
-      this.aside.push(`[열린 질문] 사용자가 ${q.who}의 물음("${q.question}")에 "${label}" 버튼을 눌렀어: 그 일은 이어서 하지 마. 이 일은 대답하거나 말하지 않아도 돼.`);
+      this.aside.push(`[open question] The user pressed the "${label}" button on ${q.who}'s question ("${q.question}"): don't continue that task. There's no need to answer or say anything about this.`);
       this.aside = this.aside.slice(-4);
       const toApply = coach.asksToApply(q);
       this.closeAsk(task, "skipped", label);
@@ -586,10 +586,10 @@ export class Cc {
     return true;
   }
 
-  /** A button on Command Center's work board (2026-12-09, aide 10장): "board:yes|no|resume|drop:<task id>". The same ways as
+  /** A button on Command Center's work board (2026-12-09, aide section 10): "board:yes|no|resume|drop:<task id>". The same ways as
    *  the box's buttons: an open question the main holds is pressed as its own box would be. A question from before this start
    *  (none held): yes goes to the main with the question and the role's record to continue, no is written down without a
-   *  model. resume = "이어서 하기" of cut work (resumeCut), drop = stop it if at work and do not ask again. */
+   *  model. resume = "continue where it left off" of cut work (resumeCut), drop = stop it if at work and do not ask again. */
   boardPress(id: string): boolean {
     const m = /^board:(yes|no|resume|drop):(.+)$/.exec(id);
     if (!m) return false;
@@ -607,7 +607,7 @@ export class Cc {
       if (!goes) return true;
       const same = !!log.session && log.session === this.work?.id;
       const file = existsSync(log.session_file) ? log.session_file : "";
-      const note = `[작업 보드의 답] 사용자가 작업 보드에서 ${log.role}의 물음에 "${label}" 버튼을 눌렀어 (일 id: ${task}, 목표: ${log.goal}).\n맥락: ${q.context || "(없음)"}\n질문: ${q.question}\n${same ? `그 역할이 이어서 할 일이면 SendMessage(to: "${task}")로 답을 그대로 전해.` : `지난 세션의 역할이라 SendMessage가 닿지 않아: 같은 역할을 새로 맡기고(run_in_background), 지시에 맥락과 질문과 답${file ? `, 그 역할의 기록 파일(${file}, 먼저 Read로 읽기)` : ""}을 적어.`} 되돌릴 수 없는 일(보내기·제출·push·배포·지우기)은 그 앞까지만 하게 해. 맡긴 뒤 한 문장으로 말해.`;
+      const note = `[answer from the work board] The user pressed the "${label}" button on ${log.role}'s question on the work board (task id: ${task}, goal: ${log.goal}).\nContext: ${q.context || "(none)"}\nQuestion: ${q.question}\n${same ? `If it's something that role should continue with, pass the answer on as is with SendMessage(to: "${task}").` : `It's a role from a past session, so SendMessage can't reach it: hand it to the same role anew (run_in_background), and in the instructions include the context, question and answer${file ? `, and that role's record file (${file}, to be read with Read first)` : ""}.`} For anything irreversible (sending, submitting, push, deploying, deleting), have it go only up to the step before. After handing it off, say so in one sentence.`;
       void this.turn(L(`[버튼] 작업 보드: ${log.role}에게 "${label}"`, `[button] Work board: "${label}" to ${log.role}`), { note });
       return true;
     }
@@ -628,23 +628,23 @@ export class Cc {
   /** the box of each QA run at work, by its id */
   private qaBoxes = new Map<string, { chip: ReturnType<typeof act>; tools: number; startedAt: number; log: taskLog.Task }>();
 
-  /** A coder (any role that is not QA) ended with "QA 확인 남음" in its report: code starts QA by itself, as a Claude Code process
+  /** A coder (any role that is not QA) ended with "QA 확인 남음" (QA check remaining) in its report: code starts QA by itself, as a Claude Code process
    *  of its own (2026-12-15, D104: no main turn, nothing said). Not for small fixes (marked no-QA by smallCommits), not for
    *  commits QA already passed, is checking or waits to check, not after the second QA fail (the user decides, prompts.ts QA).
    *  One QA per repository at a time: the next waits (QaRunner). */
   private startQa(_w: Work, t: Task, report: string) {
     const task = t.id, role = String(t.info?.role ?? t.who);
-    try { const n = smallCommits(mem.AIDE_HOME(), task).length; if (n) this.d.log?.(`  (작은 수정: commit ${n}개는 QA 없이 올릴 수 있게 적음)`); } catch {}
+    try { const n = smallCommits(mem.AIDE_HOME(), task).length; if (n) this.d.log?.(`  (small fix: noted that ${n} commit(s) can be pushed without QA)`); } catch {}
     let r: { go: any[]; why?: string };
-    try { r = qaHandoff(report, { home: mem.AIDE_HOME(), task, role, since: Date.now() - process.uptime() * 1000 }); } catch (err: any) { this.d.log?.(`  (QA 맡기기 점검 실패: ${err?.message ?? err})`); return; }
-    if (r.why === "failed-twice") { this.d.log?.(`  (QA 자동 시작 안 함: ${role}의 일은 QA 실패가 두 번이라 사용자가 정해)`); return; }
-    if (!r.go.length) { if (r.why) this.d.log?.(`  (QA 자동 시작 안 함: ${r.why})`); return; }
+    try { r = qaHandoff(report, { home: mem.AIDE_HOME(), task, role, since: Date.now() - process.uptime() * 1000 }); } catch (err: any) { this.d.log?.(`  (QA handoff check failed: ${err?.message ?? err})`); return; }
+    if (r.why === "failed-twice") { this.d.log?.(`  (QA not auto-started: ${role}'s task has failed QA twice, so the user decides)`); return; }
+    if (!r.go.length) { if (r.why) this.d.log?.(`  (QA not auto-started: ${r.why})`); return; }
     if (this.d.qaStart === false) return;
     try {
       const { queued, skipped } = this.qa.add({ coder: task, coderRole: role, go: r.go });
-      if (skipped.length) this.d.log?.(`  (QA 자동 시작 안 함: commit ${skipped.map((s: string) => s.slice(0, 7)).join(", ")}는 이미 QA에 있음)`);
-      if (queued.length) this.d.log?.(`  (QA 자동 시작: ${role}의 commit ${queued.reduce((n: number, j: any) => n + j.shas.length, 0)}개, 메인 밖에서)`);
-    } catch (err: any) { this.d.log?.(`  (QA 자동 시작 실패: ${err?.message ?? err})`); }
+      if (skipped.length) this.d.log?.(`  (QA not auto-started: commit ${skipped.map((s: string) => s.slice(0, 7)).join(", ")} already in QA)`);
+      if (queued.length) this.d.log?.(`  (QA auto-started: ${queued.reduce((n: number, j: any) => n + j.shas.length, 0)} commit(s) from ${role}, outside the main)`);
+    } catch (err: any) { this.d.log?.(`  (QA auto-start failed: ${err?.message ?? err})`); }
   }
 
   /** the project (pack) whose QA checks this repository */
@@ -711,7 +711,7 @@ export class Cc {
     emit({ type: "role_end", task: job.id, status: r.ok ? "completed" : "failed", asks: !!q, ...(q ? { ask: q.question, context: q.context, body: q.choice ? q.choice.tell : askBody(report, q.question), yes: q.yes, no: q.no } : {}) } as any);
     // its question waits in its box; the main cannot SendMessage this run (not its subagent): a yes starts QA anew (askNote)
     if (q) this.asks.set(job.id, { ...q, task: job.id, who: "QA", session: String(job.session ?? job.id), log: { ...log, status: "done", summary: sum.slice(0, 4000), ms: Date.now() - startedAt } });
-    if (r.ok) try { roleJournal.noteEnd(log as any, String(job.session ?? job.id), clean(head), true, startedAt); } catch (err: any) { this.d.log?.(`  (일지에 QA 끝 줄 못 씀: ${err?.message ?? err})`); }
+    if (r.ok) try { roleJournal.noteEnd(log as any, String(job.session ?? job.id), clean(head), true, startedAt); } catch (err: any) { this.d.log?.(`  (could not write the QA end line to the journal: ${err?.message ?? err})`); }
     // the report, as the main's retelling of a role's report would go: the inbox decides when it is said (src/inbox.ts)
     const who = `${log.pack ?? "Aide"} QA`;
     if (r.ok && clean(head)) {
@@ -726,39 +726,39 @@ export class Cc {
   /** what the main is told after a QA run, or "" when nothing is left for it (the report itself is already in the inbox) */
   private qaNote(job: any, r: { ok: boolean; report: string; why?: string }): string {
     const commits = job.shas.map((s: string) => s.slice(0, 7)).join(", ");
-    const by = `${job.coderRole ?? "코더"}(일 id: ${job.coder})`;
-    if (!r.ok) return `[QA 자동 실패] 코드가 메인 밖에서 시작한 QA(일 id: ${job.id})가 ${by}의 commit ${commits}(${job.repo}${job.tree ? `, 가지 폴더 ${job.tree}` : ""})를 확인하지 못하고 끝났어: ${String(r.why ?? "까닭 모름").slice(0, 200)}. 사용자에게 한 문장으로만 알려: QA가 돌지 못해서 그 commit은 아직 확인을 기다린다고. QA를 다시 맡기지는 마 (사용자가 정해).`;
+    const by = `${job.coderRole ?? "Coder"} (task id: ${job.coder})`;
+    if (!r.ok) return `[QA auto-run failed] The QA that the code started outside the main (task id: ${job.id}) ended without checking commit ${commits} by ${by} (${job.repo}${job.tree ? `, branch folder ${job.tree}` : ""}): ${String(r.why ?? "reason unknown").slice(0, 200)}. Tell the user in just one sentence that QA could not run, so that commit is still waiting to be checked. Do not assign QA again (the user decides).`;
     let v: { verdict?: string; fails: number } = { fails: 0 };
     try { v = verdictOf(mem.AIDE_HOME(), job.id, job.coder); } catch {}
-    const told = `QA의 끝 보고는 코드가 이미 사용자에게 전했어(대기함과 QA 상자): 다시 말하지 마.`;
+    const told = `The code has already delivered QA's final report to the user (inbox and QA box): do not say it again.`;
     if (v.verdict === "pass") {
       if (!job.tree) return "";
-      return `[QA 결과] 코드가 메인 밖에서 돌린 QA(일 id: ${job.id})가 ${by}의 commit ${commits}을 통과시켰어. ${told} 사용자의 규칙대로 묻지 말고 그 가지를 로컬 main에 넣어 (push는 하지 마): node "${new URL("./branches.mjs", import.meta.url).pathname}" merge "${job.tree}". 넣기가 멈췄으면 그 까닭만 한 문장으로 말하고, 잘 넣었으면 아무 말도 하지 말고 대답은 ${PASSED}만 적어.`;
+      return `[QA result] The QA that the code ran outside the main (task id: ${job.id}) passed commit ${commits} by ${by}. ${told} Following the user's rule, merge that branch into the local main without asking (do not push): node "${new URL("./branches.mjs", import.meta.url).pathname}" merge "${job.tree}". If the merge stopped, say only the reason in one sentence; if it merged cleanly, say nothing and write only ${PASSED} as your answer.`;
     }
     if (v.verdict === "fail" && v.fails < 2) {
       const same = !!this.work?.tasks.has(job.coder);
-      return `[QA 결과] 코드가 메인 밖에서 돌린 QA(일 id: ${job.id})가 ${by}의 commit ${commits}을 실패로 적었어 (첫 실패). ${told} 사용자에게 묻지 말고 그 코더에게 한 번 돌려보내: ${same ? `SendMessage(to: "${job.coder}")로` : `지난 세션의 역할이라 SendMessage가 닿지 않으니 같은 프로젝트의 Coder를 새로 맡겨(run_in_background), 지시에 그 코더의 기록 파일을 적고`} QA의 끝 보고 그대로를 전해: """${String(r.report).slice(0, 3000)}""" 고쳐 commit하면 코드가 다시 QA를 시작해. 아무 말도 하지 말고 대답은 ${PASSED}만 적어.`;
+      return `[QA result] The QA that the code ran outside the main (task id: ${job.id}) marked commit ${commits} by ${by} as failed (first failure). ${told} Without asking the user, send it back to that coder once: ${same ? `using SendMessage(to: "${job.coder}")` : `it is a role from a past session, so SendMessage cannot reach it; assign a new Coder on the same project (run_in_background), put that coder's record file in the instructions, and`} pass on QA's final report exactly as it is: """${String(r.report).slice(0, 3000)}""" Once it is fixed and committed, the code starts QA again. Say nothing and write only ${PASSED} as your answer.`;
     }
-    return ""; // a second fail ("확인 필요"), "다시 켜야 확인할 수 있음", or no verdict: the user decides from the report
+    return ""; // a second fail ("확인 필요", needs checking), "다시 켜야 확인할 수 있음" (can only be checked after a restart), or no verdict: the user decides from the report
   }
 
-  /** pages a report's "열어서 보기" opens, by task id: its tour failed the check twice (src/tour/check.ts) */
+  /** pages a report's "open and look" opens, by task id: its tour failed the check twice (src/tour/check.ts) */
   private pages = new Map<string, string>();
 
   /** The role's tour script failed code's check, or a registered screen changed with no script: the role is sent back once,
    *  through the main (only it can SendMessage), with what failed. Its report is not read meanwhile (Ended.check). */
   private sendBack(w: Work, t: Task, script: string | undefined, r: TourCheck) {
     const what = script
-      ? `둘러보기 대본(${script})을 코드가 보이지 않는 크롬에서 점검했더니 실패했어: ${r.why ?? ""}${r.failed.length ? `${r.why ? " · " : ""}못 찾은 스텝 ${r.failed.join(" / ")}` : ""}.`
-      : "등록된 화면 파일을 고쳤는데 끝 보고에 둘러보기 대본(§대본 줄)이 없어.";
-    const fix = `대본을 고치거나 새로 써서 node ${AIDE_ROOT}/src/tour/tour.mjs <대본> --check --open --cdp <보이지 않는 크롬 포트>로 통과시킨 뒤, 같은 끝 보고를 §대본 줄과 함께 다시 내. 바깥 사이트가 확인 화면(클라우드플레어 등)으로 막혀 대본을 맞출 수 없으면 대본 없이 그대로 끝 보고를 다시 내.`;
-    this.d.log?.(`  (둘러보기 점검 실패: ${t.who}에게 한 번 돌려보냄 · ${r.why ?? r.failed.join(" / ")})`);
+      ? `The code checked the tour script (${script}) in an invisible Chrome and it failed: ${r.why ?? ""}${r.failed.length ? `${r.why ? " · " : ""}steps not found ${r.failed.join(" / ")}` : ""}.`
+      : "You changed a registered screen file, but your final report has no tour script (§대본 line).";
+    const fix = `Fix the script or write a new one, get it to pass with node ${AIDE_ROOT}/src/tour/tour.mjs <script> --check --open --cdp <invisible Chrome port>, then send the same final report again with the §대본 line. If an outside site is blocked by a verification screen (Cloudflare etc.) so the script can't be matched to it, just send the final report again without a script.`;
+    this.d.log?.(`  (tour check failed: sent back once to ${t.who} · ${r.why ?? r.failed.join(" / ")})`);
     void this.turn(L("[자동] 둘러보기 대본 점검 실패: 역할에게 돌려보냄", "[auto] tour script failed its check: sent back"), {
-      note: `[둘러보기 점검] ${t.info?.role ?? t.who}(일 id: ${t.id})의 끝 보고는 아직 사용자에게 전하지 마. ${what} SendMessage(to: "${t.id}")로 이렇게 전해: "${what} ${fix}" 사용자에게는 아무 말도 하지 말고 대답은 ${PASSED}만 적어.`,
+      note: `[Browsing check] Do not pass the final report of ${t.info?.role ?? t.who} (task id: ${t.id}) on to the user yet. ${what} Tell it this with SendMessage(to: "${t.id}"): "${what} ${fix}" Say nothing to the user, and write only ${PASSED} as your answer.`,
     });
   }
 
-  /** It is being shown or told (src/show.ts): the box's "둘러보기" question is answered. Other questions stay open. */
+  /** It is being shown or told (src/show.ts): the box's "look around" question is answered. Other questions stay open. */
   viewed(task: string) {
     const told = toldWork.delete(task);
     const q = this.asks.get(task);
@@ -772,15 +772,15 @@ export class Cc {
   }
 
 
-  /** The stop button of Aide's box, and "이건 아니야": what Aide does in front stops (the judging, the main's own turn); roles
-   *  at work in the background go on. They stop only by their own box's stop button, the spoken "멈춰" (stop()), or the main's
+  /** The stop button of Aide's box, and "that's not it": what Aide does in front stops (the judging, the main's own turn); roles
+   *  at work in the background go on. They stop only by their own box's stop button, the spoken "stop" (stop()), or the main's
    *  TaskStop. Once the user pressed the box's stop to quiet a Career Coach that kept talking, and the Designer at
    *  work in the background was stopped with it (stop() sent stop_task to every role). */
   /** The login changed (src/login.ts): end the main's process; the next words open the same session again (--resume). */
   async reopen() {
     const w = this.work;
     if (!w) return;
-    if (Cc.running(w).length) { this.d.log?.("  (일하는 역할이 있어 메인을 다시 띄우지 않음)"); return; }
+    if (Cc.running(w).length) { this.d.log?.("  (not restarting the main because a role is working)"); return; }
     const gone = new Promise<void>((r) => w.p.once("exit", () => r()));
     this.work = null;
     w.end();
@@ -796,7 +796,7 @@ export class Cc {
     return judging || turn;
   }
 
-  /** A spoken stop that names the roles ("stop the coders", "다 멈춰") or a yes to "Also stop the N background coders?"
+  /** A spoken stop that names the roles ("stop the coders", "stop everything") or a yes to "Also stop the N background coders?"
    *  (src/stop-words.ts, D100): every running role stops now, without asking the model. A bare "stop" is stopFront. */
   stop(): boolean {
     const judging = stopJudge();
@@ -871,7 +871,7 @@ export class Cc {
     floor.answered(id);
   }
 
-  /** The user closed a role's box (its ✕, or "그거 안 할래"): not wanted. Its open question closes unanswered (never a yes),
+  /** The user closed a role's box (its ✕, or "I won't do that"): not wanted. Its open question closes unanswered (never a yes),
    *  a report not yet told is not told, and a role still at work is stopped (not picked up again). The record stays; the
    *  tab a Writer filled stays with the user. */
   dismiss(id: string, title = ""): { asked: boolean; stopped: boolean } {
@@ -882,16 +882,16 @@ export class Cc {
     if (q) this.closeAsk(id, "skipped", L("닫음", "Closed"));
     floor.answered(id);
     const stopped = this.stopTask(id);
-    if (this.decided.delete(id)) { /* closeCoach: the posting was decided, not "안 할래" */ }
+    if (this.decided.delete(id)) { /* closeCoach: the posting was decided, not "I won't do it" */ }
     else if (q || stopped) {
-      this.aside.push(`[닫음] 사용자가 ${q?.who ?? t?.info?.role ?? "역할"}의 상자를 닫았어 (일 id: ${id}${title ? `, '${title}'` : ""}): 안 하겠다는 뜻이야. 승인이 아니야. 이어서 하지 말고, 이 일은 말하지 않아도 돼.`);
+      this.aside.push(`[closed] The user closed ${q?.who ?? t?.info?.role ?? "role"}'s box (task id: ${id}${title ? `, '${title}'` : ""}): it means they don't want it done. It is not an approval. Don't continue it, and there's no need to mention this task.`);
       this.aside = this.aside.slice(-4);
     }
     return { asked: !!q, stopped };
   }
 
   /** New words while the main is still at a turn (a press, typed words, or a role's report it is telling): the main's own
-   *  turn stops; roles in the background go on (that is "멈춰"/stop()). Like the Claude desktop app (read in its app.asar
+   *  turn stops; roles in the background go on (that is "stop"/stop()). Like the Claude desktop app (read in its app.asar
    *  2026-12-06: query.interrupt({cancelQueued}), and when that is not answered within 1.5 s it ends the session process and
    *  the words go to a new one): an interrupt with cancel_queued; no answer in 1.5 s → the process ends and the next words
    *  open it again with --resume. A turn whose result never came (once the main went quiet after a role's
@@ -907,7 +907,7 @@ export class Cc {
       const ack = new Promise<any>((r) => w.ctl!.set(id, r));
       // spare_background_tasks (2026-12-06): without it Claude Code's interrupt also kills the roles at work in the background.
       // Seen once: a short follow-up cut the main's turn, and the Coder at work ended (debug: agent_completion exitPath=cancelled,
-      // task_notification status=stopped). A role stops only by its stop button or "멈춰" (stop/stopTask → stop_task).
+      // task_notification status=stopped). A role stops only by its stop button or "stop" (stop/stopTask → stop_task).
       this.write(w, { type: "control_request", request_id: id, request: { subtype: "interrupt", cancel_queued: true, spare_background_tasks: true } });
       const r = await Promise.race([ack, sleep(INTERRUPT_MS).then(() => null)]);
       if (r) {
@@ -915,7 +915,7 @@ export class Cc {
         const cancelled = new Set<string>(Array.isArray(r.response?.cancelled) ? r.response.cancelled : []);
         for (const x of w.waiters.filter((x) => cancelled.has(x.uuid))) { w.waiters.splice(w.waiters.indexOf(x), 1); x.done({ type: "result", interrupted: true }); }
         for (let i = 0; i < INTERRUPT_MS / 100 && w.waiters.length; i++) await sleep(100); // the stopped turn's result
-        if (w.waiters.length) this.d.log?.(`  (메인 차례의 결과가 오지 않아 놓아 줌: ${w.waiters.length}개)`);
+        if (w.waiters.length) this.d.log?.(`  (released main turns whose result never came: ${w.waiters.length})`);
         for (const x of w.waiters.splice(0)) x.done({ type: "result", interrupted: true });
         w.active = false;
         return;
@@ -925,13 +925,13 @@ export class Cc {
       // but not while roles work in it: ending the process ends them too. The waiting turns are let go and the new words
       // queue in the same process (a user's words must not stop a role).
       if (Cc.running(w).length) {
-        this.d.log?.(`  (메인이 ${INTERRUPT_MS}ms 안에 멈추지 않았지만 일하는 역할이 있어 다시 띄우지 않음)`);
+        this.d.log?.(`  (main did not stop within ${INTERRUPT_MS}ms, but not restarting it because a role is working)`);
         for (const x of w.waiters.splice(0)) x.done({ type: "result", interrupted: true });
         w.active = false;
         return;
       }
       const chip = act(L("메인이 멈춰서 다시 띄우는 중", "Main is stuck: restarting it"), { icon: "sf:arrow.clockwise" });
-      this.d.log?.(`  (메인이 ${INTERRUPT_MS}ms 안에 멈추지 않아 다시 띄움)`);
+      this.d.log?.(`  (main did not stop within ${INTERRUPT_MS}ms, restarting it)`);
       const gone = new Promise<void>((r) => w.p.once("exit", () => r()));
       if (this.work === w) this.work = null;
       w.end();
@@ -942,12 +942,12 @@ export class Cc {
     } finally { w.interrupting = false; }
   }
 
-  /** Claude Code 지침(CLAUDE.md·AGENTS.md)의 문단 지문을 견주고, 바뀐 것만 Opus에 물어 제안을 쌓는다 (15장). 켤 때와 세션을 열 때.
-   *  기다리지 않고 말하지 않는다: 제안은 커맨드 센터 기억 지도에만 보인다. 시험의 메인(recoverSent: false)과 VS_INSTR_SYNC=0은 안 한다. */
+  /** Compares the paragraph fingerprints of the Claude Code instructions (CLAUDE.md·AGENTS.md), asks Opus about only what changed, and collects proposals (section 15). At startup and when a session opens.
+   *  It does not wait and says nothing: proposals show only on Command Center's memory map. The test main (recoverSent: false) and VS_INSTR_SYNC=0 do not do this. */
   private instrSync() {
     if (this.d.recoverSent === false || process.env.VS_INSTR_SYNC === "0") return;
-    void instr.sync().then((r) => { if (r.files) this.d.log?.(`  (Claude Code 지침: 바뀐 파일 ${r.files}, 새 제안 ${r.made}${r.error ? `, 못 물음: ${r.error}` : ""})`); })
-      .catch((e) => this.d.log?.(`  (Claude Code 지침 견주기 실패: ${e?.message ?? e})`));
+    void instr.sync().then((r) => { if (r.files) this.d.log?.(`  (Claude Code instructions: changed files ${r.files}, new suggestions ${r.made}${r.error ? `, couldn't ask: ${r.error}` : ""})`); })
+      .catch((e) => this.d.log?.(`  (failed to compare Claude Code instructions: ${e?.message ?? e})`));
   }
 
   /** Wait until nothing is running (tests). */
@@ -958,7 +958,7 @@ export class Cc {
   private static SCRATCH = () => join(mem.AIDE_HOME(), "work", "cc");
   /** Where the main session opens (2026-12-04). Claude Code reads its auto memory (~/.claude/projects/<cwd>/memory) only by the
    *  folder it opens in, whatever --setting-sources says (tested 2026-12-02): opened in the scratch folder, Aide knew nothing the
-   *  user had told Claude Code ("권한이 없어요" while Aide.app holds Accessibility). config/settings.json profiles.<mode>.mainCwd
+   *  user had told Claude Code ("I don't have permission" while Aide.app holds Accessibility). config/settings.json profiles.<mode>.mainCwd
    *  (or VS_MAIN_CWD) names the repo whose Claude Code memory Aide shares; without it, the scratch folder as before. */
   static mainCwd(): string {
     const want = String(process.env.VS_MAIN_CWD ?? (settings() as any).mainCwd ?? "").replace(/^~(?=\/)/, process.env.HOME ?? "~");
@@ -982,10 +982,10 @@ export class Cc {
     const mode = workMode();
     mkdirSync(Cc.SCRATCH(), { recursive: true }); mkdirSync(join(mem.AIDE_HOME(), "logs", "cc"), { recursive: true });
     const plug = buildPlugins(this.ab, join(homedir(), ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"), "memory"));
-    this.instrSync(); // Claude Code instructions changed since? proposals only, shown in Command Center (15장)
+    this.instrSync(); // Claude Code instructions changed since? proposals only, shown in Command Center (section 15)
     const args = ["-p", "--model", MAIN_MODEL, ...(MAIN_FALLBACK && MAIN_FALLBACK !== MAIN_MODEL ? ["--fallback-model", MAIN_FALLBACK] : []), "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--forward-subagent-text",
       // No --tools list and no --strict-mcp-config: either one keeps the user's claude.ai connectors out (measured 2026-11-26,
-      // claude 2.1.322: "Gmail을 읽을 도구가 없어서요"). snapshot off: a resumed work gets the prompt as it is now.
+      // claude 2.1.322: "Because I have no tool to read Gmail"). snapshot off: a resumed work gets the prompt as it is now.
       "--system-prompt", [MAIN, MODE(mode), SPEC(), ownWork.mainBlock()].filter(Boolean).join("\n\n"), "--system-prompt-snapshot", "off", "--setting-sources", "",
       "--mcp-config", JSON.stringify({ mcpServers: { aide: { type: "http", url: `${AIDE_MCP_URL}/${encodeURIComponent(key)}`, alwaysLoad: true } } }),
       "--permission-mode", "default", "--permission-prompt-tool", `mcp__aide__${PERMIT}`, "--plugin-dir", plug.root, ...(resume ? ["--resume", id] : ["--session-id", id]),
@@ -999,7 +999,7 @@ export class Cc {
     // responsible for that Bash. Under node a role's `screencapture` popped "Node would like to record this computer screen and
     // audio"; under Aide it uses Aide's grants (see claudeViaAide). VS_MAIN_DIRECT=1 or no Aide.app: started directly as before.
     // ~/.aide/work/main-direct (2026-12-06): through Aide.app the main's stdin is a named pipe, and a message larger than the pipe
-    // (a turn with a screenshot) written while Claude Code already waits on it is never read: every turn hung at "생각 중".
+    // (a turn with a screenshot) written while Claude Code already waits on it is never read: every turn hung at "thinking".
     // Reproduced with a 600 KB message 8 s after the start; a small one is read. Until the pipe is fixed, the file switches back.
     const via = process.env.VS_MAIN_DIRECT === "1" || existsSync(join(mem.AIDE_HOME(), "work", "main-direct")) ? null : claudeViaAide(cwd, args, childEnv, id);
     const p = via?.p ?? spawn(CLAUDE_BIN, args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: childEnv });
@@ -1035,11 +1035,11 @@ export class Cc {
     return w;
   }
 
-  /** "기억 들고 옴" (D44, cc/loaded.ts): what code put in, plus what Claude Code attached, once its record is there. */
+  /** "Brought memories along" (D44, cc/loaded.ts): what code put in, plus what Claude Code attached, once its record is there. */
   private showLoaded(w: Work, own: ReturnType<typeof loaded.cardParts>, file: string | (() => string), to: { role?: string; task?: string } = {}) {
     try {
       loaded.showWhenAttached(own, typeof file === "string" ? () => file : file, (parts) => flow.during(Cc.flowDir(w), () => loaded.show(parts, to)));
-    } catch (e: any) { this.d.log?.(`  (cc 들고 온 기억 표시 실패: ${e?.message ?? e})`); } // showing must never stop a turn
+    } catch (e: any) { this.d.log?.(`  (cc failed to show the loaded memories: ${e?.message ?? e})`); } // showing must never stop a turn
   }
 
   /** where this work's flow record goes (cc/flow.ts): the folder its conversation is copied to when it closes */
@@ -1053,7 +1053,7 @@ export class Cc {
   /**
    * Claude Code retrying a failed API call (system/api_retry: 529 overloaded, 429 rate limit, network). It waits and tries again,
    * up to max_retries, and says nothing else meanwhile: once the main got ten 529s in a row and the box said
-   * "생각 중" for 5 minutes, which looked stuck. Now a chip says so and counts; the next event from the same caller closes it.
+   * "thinking" for 5 minutes, which looked stuck. Now a chip says so and counts; the next event from the same caller closes it.
    * Returns true when the event was the retry itself (nothing else to do with it).
    */
   private static modelLabel = (m: any) => { const x = String(m ?? ""); return /opus/i.test(x) ? "Opus" : /sonnet/i.test(x) ? "Sonnet" : /haiku/i.test(x) ? "Haiku" : x; };
@@ -1222,15 +1222,15 @@ export class Cc {
       routing.note({ kind: "end", session: w.id, call: t.call, task: t.id, who: t.who, model: t.model, status: e.status, ms: Date.now() - t.startedAt, usage: e.usage });
       flow.add({ type: "role_usage", task: t.id, role: t.info?.role ?? t.who, model: t.model, status: e.status, ms: Date.now() - t.startedAt, usage: e.usage });
       const sec = Math.round((Date.now() - t.startedAt) / 1000);
-      // the role's end report (prompts.ts REPORT): before "§" is spoken, the "§자세히" part stays on screen only
+      // the role's end report (prompts.ts REPORT): before "§" is spoken, the "§자세히" (details) part stays on screen only
       const report = String(w.lastText.get(e.tool_use_id) || e.summary || "");
       const [head, ...rest] = report.split("§");
       // marked for a restart's drain but finished its own work before the drain reached it: done, its report read like any other
       if (t.drained && !t.userStop && !cutByRestart({ drained: true, hit: t.drainHit, report, status: e.status })) {
         t.drained = false;
-        this.d.log?.(`  (다시 켜기 정리 중에 스스로 끝낸 ${t.who}: 끊긴 일이 아니라 끝난 일로 보고)`);
+        this.d.log?.(`  (${t.who} finished on its own during restart cleanup: reported as finished work, not interrupted work)`);
       }
-      // "§맥락" / "§답" (the question's own lines, src/asks.ts) are not part of the details
+      // "§맥락" (context) / "§답" (answer) (the question's own lines, src/asks.ts) are not part of the details
       const more = clean(`§${rest.join("§")}`.split("\n").filter((l) => !isAskLine(l)).join("\n")).split("\n")
         .map((l) => l.trim().replace(/^§\s*/, "").replace(/^자세히[:\s]*/, "")).filter(Boolean);
       // how long it took, the role's own guess, and that role's record (durations.mjs, 2026-12-09): in the box's details and
@@ -1256,7 +1256,7 @@ export class Cc {
       const sum = [clean(head), ...more].filter(Boolean).join("\n") || String(e.status ?? "");
       { // ended by Claude Code's usage limit, not by itself or the user: asked about at Aide's next start (src/resume.ts)
         // stopped, but not by the user or the main (an interrupt once ended the Coder at work): a cut too, picked
-        // up at Aide's next start. The user's stop button / "멈춰" / the main's TaskStop set userStop and are not.
+        // up at Aide's next start. The user's stop button / "stop" / the main's TaskStop set userStop and are not.
         // ended for a restart (src/restart.ts drain): its words are what it did and what is left, and it is picked up at the next start
         const cut = t.drained && !t.userStop ? "restart" as const : e.status === "completed" ? undefined : taskLog.LIMIT_RX.test(sum) ? "limit" as const
           : /^(stopped|killed|cancell?ed|aborted)$/i.test(String(e.status ?? "")) && !t.userStop ? "crash" as const : undefined;
@@ -1265,20 +1265,20 @@ export class Cc {
       // continued role ends again and writes its own) nor for a role that only gathers.
       if (t.log && !t.gather && !(t.drained && !t.userStop)) try {
         roleJournal.noteEnd(t.log, w.id, clean(head), e.status === "completed" && !t.dismissed, t.startedAt);
-      } catch (err: any) { this.d.log?.(`  (일지에 역할 끝 줄 못 씀: ${err?.message ?? err})`); }
+      } catch (err: any) { this.d.log?.(`  (couldn't write the role's end line to the journal: ${err?.message ?? err})`); }
       if (whole && !t.gather && !t.think) this.startQa(w, t, report);
-      // Something to see (둘러보기 1단계, 2026-12-09, src/show.ts reportKind): only a script code has checked. The role wrote it
-      // before its report; code checks it now in a Chrome of its own (src/tour/check.ts). Passed: "둘러보기 준비됨". Failed,
+      // Something to see (Tour step 1, 2026-12-09, src/show.ts reportKind): only a script code has checked. The role wrote it
+      // before its report; code checks it now in a Chrome of its own (src/tour/check.ts). Passed: "tour ready". Failed,
       // or a registered screen changed with no script (src/visual.ts): the role is sent back once and its report is not
-      // read meanwhile. Failed again: the report is told and only the page is opened ("열어서 보기").
+      // read meanwhile. Failed again: the report is told and only the page is opened ("open and view").
       const told = t.gather ? undefined : w.ended.at(-1);
-      // the user asked to see it (its box's 둘러보기, a yes to its "둘러볼까요?", or "다시 보여 줘" since it was handed this run)
+      // the user asked to see it (its box's tour, a yes to its "Shall I give you a tour?", or "show me again" since it was handed this run)
       const again = this.againAt > 0 && this.againAt >= t.startedAt - 120_000;
       const consented = (!!t.viewAsked || again) && !t.userStop;
       t.viewAsked = false;
       const role0 = whole ? parseAsk(report) : null;
       const viewQ = (x: Ask | null) => !!x && (isViewLabel(x.yes) || /둘러\s?볼|둘러보기로|보여\s?드릴|\btour\b|show it to you/i.test(x.question));
-      // the setting "화면이 바뀐 일 보고" (src/settings.ts tourReport): ask (default) · show · tell
+      // the setting "Reporting work that changed a screen" (src/settings.ts tourReport): ask (default) · show · tell
       const how = tourReport();
       let found = whole ? parseShow(report) : undefined;
       const screens = [...(t.screens ?? [])];
@@ -1293,14 +1293,14 @@ export class Cc {
       const settle = (show: Show | undefined) => {
         let q = role0;
         const kind = reportKind(show);
-        // a "둘러볼까요?" of the role's own is not a question when there is no checked script: nothing asks for one after the press
+        // a "Shall I give you a tour?" of the role's own is not a question when there is no checked script: nothing asks for one after the press
         if (kind !== "ready" && viewQ(q)) q = null;
         if (kind === "ready" && show && !consented) {
           const mode = viewMode("ready", { by: "setting", setting: how });
-          if (mode === "show") { show = { ...show, auto: true }; if (viewQ(q)) q = null; } // 바로 둘러보기
+          if (mode === "show") { show = { ...show, auto: true }; if (viewQ(q)) q = null; } // tour right away
           else { show = { ...show, choice: true }; q = viewAsk(report, q, false, true); }
         }
-        if (how === "tell" && (found || screens.length) && told) told.plain = true; // 말로만: read without its "둘러볼까요?"
+        if (how === "tell" && (found || screens.length) && told) told.plain = true; // words only: read without its "Shall I give you a tour?"
         if (show && told) { told.show = show; told.consented = consented && kind === "ready"; }
         emit({ type: "role_end", task: t.id, status: e.status, asks: !!q, ...(q ? { ask: q.question, context: q.context, body: q.choice ? q.choice.tell : askBody(report, q.question), yes: q.yes, no: q.no } : {}) } as any);
         if (kind === "failed" && show?.url) { this.pages.set(t.id, show.url); emit({ type: "role_open", task: t.id, open: L("열어서 보기", "Open to review") } as any); }
@@ -1324,7 +1324,7 @@ export class Cc {
         });
         if (told) told.check = job;
       }
-      // its tab rests however it ended. The send is watched always; "열어서 보기" shows only when the hand really put
+      // its tab rests however it ended. The send is watched always; "open and view" shows only when the hand really put
       // something in it and the Writer is not waiting for an answer (an empty tab behind the button was seen once).
       if (Cc.isWriter(t.info) && t.hand) {
         const h = this.hands.get(t.hand);
@@ -1339,7 +1339,7 @@ export class Cc {
             emit({ type: "role_open", task: t.id, open: L("열어서 보기", "Open to review") } as any);
             void moved.then(() => { void essayBar.watchHand(h.target, h.url, h.title).catch(() => {}); // the bar over its written answers (rewrite, less AI, sources)
               void this.groundMissing(h, t.who); }); // written answers the Writer left without checked grounds get them now (2026-12-07)
-          } else { emit({ type: "role_open", task: t.id, open: "" } as any); this.d.log?.(`  (cc 열어서 보기 없음 ${h.name}: ${asks ? "답을 기다림" : "탭에 채운 것 없음"})`); }
+          } else { emit({ type: "role_open", task: t.id, open: "" } as any); this.d.log?.(`  (cc no "Open to review" for ${h.name}: ${asks ? "waiting for an answer" : "nothing filled in on the tab"})`); }
           if (e.status === "completed" && !t.drained && !t.dismissed) void moved.then(() => this.userStep(h, t));
         }
       }
@@ -1366,7 +1366,7 @@ export class Cc {
         if (role?.log && role.screens && role.screens.size !== (role.log.screens?.length ?? 0)) { role.log.screens = [...role.screens]; try { taskLog.record(role.log); } catch {} }
         if (role) (role.inflight ??= new Map()).set(String(c.id), { name: n, input: c.input, since: Date.now() });
         if (role && /^(ats_map|salary|essay_basis|read_posting)$/.test(n)) w.callers.push({ tool: n, task: role.id, at: Date.now() });
-        // a step marked (steps.mjs): the box says where the role is, "4/8단계 · …"
+        // a step marked (steps.mjs): the box says where the role is, "step 4/8 · …"
         const lb = (n === "Bash" && stepLabel(c.input?.command, mem.AIDE_HOME())) || label(c.name, c.input, this.ab), hand = n === "Bash" && isHand(String(c.input?.command ?? ""), this.ab);
         if (role && hand && FILLS.test(String(c.input?.command ?? ""))) role.filled = (role.filled ?? 0) + 1;
         emit({ type: "tool", tool: n, args: c.input, text: `${role ? `${role.info?.role ?? role.who}: ` : ""}${lb}`, role: role?.info?.role, task: role?.id, label: lb,
@@ -1425,20 +1425,20 @@ export class Cc {
       // the model that answered: the fallback when MAIN_MODEL was busy this turn (model_fallback, see retryEvent)
       const usedModel = w.fellBack ?? MAIN_MODEL; w.fellBack = undefined;
       emit({ type: "model", text: `${usedModel} (cc ${noted ? L("알림", "notice") : L("메인", "main")})`, ms: e.duration_ms, firstMs: e.ttft_ms, tokens: { input: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0 } } as any);
-      // the main's own buttons: "§버튼 …" lines at the end of its answer (prompts.ts MAIN) go to Aide's box, not into speech
+      // the main's own buttons: "§버튼 …" (button) lines at the end of its answer (prompts.ts MAIN) go to Aide's box, not into speech
       const [said, ...tail] = String(e.result ?? "").split("§");
       const btns = e.is_error || noted ? [] : [...new Set(tail.map((l) => /^\s*버튼\s+(.{1,16}?)\s*$/.exec(l)?.[1]).filter((x): x is string => !!x))].slice(0, 3);
       if (btns.length) {
         this.clearMainOffers();
         btns.forEach((b, i) => { const id = `main:${Date.now()}:${i}`; this.mainOffers.set(id, b); emit({ type: "offer", task: id, label: b, role: "Aide" } as any); });
       }
-      // "§일끝 title | did | left" (prompts.ts MAIN): the result at hand is finished. Read by offerFresh, never spoken
+      // "§일끝 title | did | left" (work finished) (prompts.ts MAIN): the result at hand is finished. Read by offerFresh, never spoken
       const finished = e.is_error ? undefined : tail.map((l) => /^\s*일끝[:\s]+([^\n]+)/.exec(l)?.[1]?.trim()).filter(Boolean).pop();
       if (finished) { const [title, did, ...left] = finished.split("|"); w.done = entry(title, did, left.join("|")); }
       const drop = (s: string) => clean(s.split(HANDED).join("").split(PASSED).join(""));
       let words = e.is_error ? "" : drop(said);
       // A role's end report that Claude Code slipped into the user's own turn (it hands a finished role's notice to the main
-      // between tool calls, seen in the session file 2026-12-06): the main puts it under "§보고" (prompts.ts MAIN), so the
+      // between tool calls, seen in the session file 2026-12-06): the main puts it under "§보고" (report) (prompts.ts MAIN), so the
       // answer is said and the report waits like any other (design: answer first, then let the user choose).
       let late = e.is_error || noted ? "" : drop(tail.filter((l) => /^\s*보고(?=[:\s]|$)/.test(l)).map((l) => l.replace(/^\s*보고[:\s]*/, "")).join("\n"));
       // …and when it does not (2026-12-07: the pack report was told as the answer to a question about the box's buttons),
@@ -1447,27 +1447,27 @@ export class Cc {
       if (words && !noted && !late) {
         const others = w.ended.filter((x) => !x.answer);
         const s = splitSlip(said.split(HANDED).join("").split(PASSED).join(""), others); // before clean(): it drops blank lines
-        if (s.report && (s.own || calls.length)) { words = drop(s.own); late = drop(s.report); this.d.log?.("  (대답에 섞인 끝난 일 보고를 떼어 대기열로)"); }
+        if (s.report && (s.own || calls.length)) { words = drop(s.own); late = drop(s.report); this.d.log?.("  (split the finished-work report mixed into the answer off to the queue)"); }
       }
       // one report per call: whose it is, by its own words
       const report = (text: string) => {
         const x = w.ended.length ? w.ended.splice(pickEnded(text, w.ended), 1)[0] : undefined;
         // a role that ended for a restart: what it left is in its record and is picked up after the restart, not read aloud now
         if (x?.drained) {
-          this.d.log?.(`  (다시 켜기로 정리한 ${x.who}의 보고는 읽지 않음)`);
-          // the main saw the report and would think it was said (2026-12-09: 방금 그 보고는 이미 말했는데): it was not
-          this.aside.push(`[안 읽음] ${x.who}의 보고는 다시 켜기로 정리된 것이라 사용자에게 읽지 않았어 (일 id: ${x.task ?? "?"}). 사용자는 아직 못 들었어: 이미 말한 것으로 여기지 마.`);
+          this.d.log?.(`  (not reading the report from ${x.who}, wrapped up for the restart)`);
+          // the main saw the report and would think it was said (2026-12-09: "but I already said that report just now"): it was not
+          this.aside.push(`[not read] The report from ${x.who} was wrapped up for the restart, so it was not read to the user (task id: ${x.task ?? "?"}). The user has not heard it yet: don't treat it as already said.`);
           this.aside = this.aside.slice(-4);
           return;
         }
-        if (x?.dismissed) { this.d.log?.(`  (상자를 닫은 ${x.who}의 보고는 읽지 않음)`); return; }
+        if (x?.dismissed) { this.d.log?.(`  (not reading the report from ${x.who}, whose box was closed)`); return; }
         // its tour script is being checked: the report waits; sent back to the role, it is never read (its next report is)
         if (x?.check) {
           const job = x.check; x.check = undefined;
           void job.then((back) => {
             if (!back) { report2(x, text); return; }
-            this.d.log?.(`  (둘러보기 대본을 고치러 돌려보낸 ${x.who}의 보고는 읽지 않음)`);
-            this.aside.push(`[안 읽음] ${x.who}의 보고는 둘러보기 대본 점검 실패로 역할에게 돌려보내서 사용자에게 읽지 않았어 (일 id: ${x.task ?? "?"}).`);
+            this.d.log?.(`  (not reading the report from ${x.who}, sent back to fix the tour script)`);
+            this.aside.push(`[not read] The report from ${x.who} failed the tour script check and was sent back to the role, so it was not read to the user (task id: ${x.task ?? "?"}).`);
             this.aside = this.aside.slice(-4);
           });
           return;
@@ -1486,7 +1486,7 @@ export class Cc {
       else if (!noted && w.handed.length) this.d.say(L(`${[...new Set(w.handed)].join(", ")}에게 맡겼어요.`, `Handed to ${[...new Set(w.handed)].join(", ")}.`));
       else if (!noted && late && calls.length) this.d.say(L("이어서 맡겼어요.", "Handed on."));
       if (late) report(late);
-      if (noted && !words) { // nothing new to tell ("(전달됨)"). Something to see still waits for the user's yes.
+      if (noted && !words) { // nothing new to tell ("(전달됨)", delivered). Something to see still waits for the user's yes.
         const x = w.ended[0];
         if ((x?.show || x?.check) && !x.drained && !x.dismissed) report(x.text); else w.ended.shift();
       }
@@ -1495,7 +1495,7 @@ export class Cc {
       if (!noted) w.handed = [];
       // the main's answer ends on a question or an offer: that is the question the user hears now (src/floor.ts). A role's when the
       // main relays the question of a role it waited for (gather), else the main's own. Its own: an offer without "?" waits
-      // for an answer too ("원하시면 코더에게 맡길게요."), judged by a small model while it is said (src/ask-end.ts, 2026-12-09)
+      // for an answer too ("If you like, I'll hand it to the Coder."), judged by a small model while it is said (src/ask-end.ts, 2026-12-09)
       if (!noted && words.trim()) {
         const g = endsOnMark(words) ? [...w.tasks.values()].filter((t) => t.gather && this.asks.has(t.id) && t.startedAt >= (w.waiters[0]?.at ?? Infinity)) : [];
         if (g.length === 1) this.listen(g[0].id);
@@ -1542,7 +1542,7 @@ export class Cc {
   /** A JXA script run as Aide.app (2026-12-04): Accessibility and Chrome control are granted to Aide, not to the session's own
    *  Bash, so osascript from Bash fails with -1728 where this works. A missing grant opens its Settings page and says so. */
   static async macScript(script: string, arg: string, confirm = false): Promise<string> {
-    if (!script.trim()) return "오류: script가 비었어요.";
+    if (!script.trim()) return "Error: script is empty.";
     const pane = (p: string) => { try { spawn("open", [`x-apple.systempreferences:com.apple.preference.security?${p}`], { stdio: "ignore", detached: true }).unref(); } catch {} };
     // An app Aide has never scripted raises macOS's "allow Aide to control …?" dialog. Asked first, without the dialog: reading
     // needs none (look), and doing needs the user told before the dialog comes (2026-12-04: a role scripted TextEdit to count
@@ -1553,21 +1553,21 @@ export class Cc {
         // Application("com.apple.Notes") names the app by its id
         const c = await desktopAsync({ op: "consent", ...(/^[\w-]+(\.[\w-]+)+$/.test(app) ? { bundle: app } : { app }) }, 10000).catch(() => null);
         // macOS could not tell (the app did not start in time, or no answer): the dialog may come, the same as asking
-        if (c?.consent === "ask" || c?.consent === "not_running" || !c) return `PERMISSION_NEEDED ask: Aide가 ${app}을(를) 다룬 적이 없어서, 이 스크립트를 돌리면 macOS가 '허용' 창을 띄워. 그 앱 화면의 글을 읽는 거라면 look(app: "${app}", 긴 문서면 all: "yes")으로 읽어: 창이 뜨지 않아. 그 앱을 꼭 조작해야 하면 사용자에게 한 문장으로 '${app}을 다루려면 허용 창이 떠요, 허용해 주시면 이어서 할게요'라고 먼저 말하고, 좋다는 대답이 오면 confirm: "yes"로 다시 불러.`;
+        if (c?.consent === "ask" || c?.consent === "not_running" || !c) return `PERMISSION_NEEDED ask: Aide has never controlled ${app}, so running this script will make macOS show an "Allow" dialog. If you are reading text on that app's screen, read it with look(app: "${app}", and for a long document all: "yes"): no dialog appears. If you really have to operate the app, first tell the user in one sentence, 'Working with ${app} will bring up a permission dialog; if you allow it, I'll carry on', and when they agree, call again with confirm: "yes".`;
       }
     }
     try {
-      return (await runJxaViaHelper(script, arg)) || "(결과 없음)";
+      return (await runJxaViaHelper(script, arg)) || "(no result)";
     } catch (e: any) {
       const m = String(e?.message ?? e);
       if (m === "ACCESS") {
         // nothing is asked or opened on its own; "confirm" is the user saying so, and then the helper app asks macOS once
-        if (!confirm) return `PERMISSION_NEEDED accessibility: ${NO_AX()} 아무 창도 띄우지 않았어. 사용자에게 한 문장으로 그렇게 말해. 사용자가 켜겠다고 한 때에만 같은 스크립트를 confirm: "yes"로 다시 불러.`;
+        if (!confirm) return `PERMISSION_NEEDED accessibility: ${NO_AX()} No dialog or window was opened. Tell the user that in one sentence. Only when the user says they will turn it on, call the same script again with confirm: "yes".`;
         askSwitch("accessibility"); pane("Privacy_Accessibility");
-        return "PERMISSION_NEEDED accessibility: macOS에 한 번 묻고 손쉬운 사용 설정 화면을 열었어. 사용자에게 한 문장으로 'Aide를 켜 주세요, 켜시면 이어서 할게요'라고 말하고, 켰다는 대답이 오면 같은 스크립트를 다시 불러."; }
+        return "PERMISSION_NEEDED accessibility: asked macOS once and opened the Accessibility settings screen. Tell the user in one sentence, 'Please turn Aide on, and once you do I'll carry on', and when they answer that it is on, call the same script again."; }
       if (/-1743|not authori[sz]ed to send Apple events/i.test(m)) { pane("Privacy_Automation");
-        return `PERMISSION_NEEDED automation: Aide가 그 앱을 제어할 권한이 없어요 (${m.slice(0, 120)}). 설정 화면(자동화)을 열었어요. 사용자에게 한 문장으로 'Aide 아래에서 그 앱을 켜 주세요'라고 말하고, 켰다는 대답이 오면 다시 불러.`; }
-      return `오류: ${m.slice(0, 400)}`;
+        return `PERMISSION_NEEDED automation: Aide doesn't have permission to control that app (${m.slice(0, 120)}). The settings screen (Automation) has been opened. Tell the user in one sentence, 'Please turn that app on under Aide', and when they answer that it is on, call again.`; }
+      return `Error: ${m.slice(0, 400)}`;
     }
   }
 
@@ -1586,9 +1586,9 @@ export class Cc {
     if (name === "read_entry") return { text: ctx.readEntry(a.id) };
     if (name === "read_session") return { text: ctx.readSession(String(a.path ?? ""), String(a.query ?? "")) };
     if (name === "new_work") {
-      if (!w.turns) return { text: "이 세션이 바로 방금 한 말로 연 새 세션이에요. new_work 없이 여기서 이 말을 처리해." };
+      if (!w.turns) return { text: "This session is itself the new one just opened with what was just said. Handle it here without new_work." };
       w.switchTo = entry(a.title ?? a.summary, a.did, a.not_done);
-      return { text: `이 세션을 닫고, 새 세션이 방금 한 말을 받아요. "${PASSED}"이라고만 답하고 끝내.` };
+      return { text: `This session is being closed, and a new session will take what was just said. Answer only "${PASSED}" and finish.` };
     }
     // the one way the main restarts Aide or the box (src/restart.ts): drain, wait for the speech, pick up after. A role never
     // gets here: the stop guard turns its call down (stopguard.mjs).
@@ -1606,37 +1606,37 @@ export class Cc {
       const [pg0, sh] = await Promise.all([readPage(PAGE_MAX, { app: appOpt }).catch(fail), this.d.freshShot ? this.d.freshShot().catch(() => null) : Promise.resolve(null)]);
       // the press-time window is gone (closed, or the app quit): what is in front now
       const pg = !want && this.pressApp && pg0.app && !pg0.app.ok && !(pg0.app as any).skipped ? await readPage(PAGE_MAX, { app: whole }).catch(fail) : pg0;
-      const head = sh?.file ? `[화면 사진: ${sh.file} (지금 찍음). 생김새를 봐야 하면 Read로 열어.]` : sh?.why ? `[${sh.why}]` : "[화면 사진을 찍지 못했어]";
+      const head = sh?.file ? `[Screenshot: ${sh.file} (taken just now). If you need to see how it looks, open it with Read.]` : sh?.why ? `[${sh.why}]` : "[화면 사진을 찍지 못했어]";
       return { text: `${head}\n${pageBlock(pg, false, LOOK_MAX)}` };
     }
-    // every role's browser rungs (cc/browse.ts, 03장 '사다리'): a background tab in Aide's Chrome, or the user's signed-in one
+    // every role's browser rungs (cc/browse.ts, section 03 'ladder'): a background tab in Aide's Chrome, or the user's signed-in one
     if (name === "browse") return { text: await browseTool.browse(a) };
-    return { text: `오류: 모르는 도구 ${name}` };
+    return { text: `Error: unknown tool ${name}` };
   }
 
   /** essay_basis: what a written answer rests on, checked in code (grounds check) and kept with the
    *  application: a posting quote must be on the page, a profile or resume fact must be a real entry, research needs its URL.
-   *  The bar's "근거" button shows them later (src/essay-bar.ts). */
+   *  The bar's "grounds" button shows them later (src/essay-bar.ts). */
   private async essayBasis(a: any, task?: string): Promise<string> {
     const h = this.handFor(task, String(a?.hand ?? "").trim() || undefined);
-    if (!h) return "오류: 이 지원서의 손을 모르겠어. hand에 ats_map이 준 손 이름(HAND)을 넣어 다시 불러.";
+    if (!h) return "Error: I don't know which hand this application belongs to. Call again with hand set to the hand name (HAND) that ats_map gave.";
     const question = String(a?.question ?? "").trim(), answer = String(a?.answer ?? "").trim();
-    if (!question || !answer) return "오류: question과 answer(칸에 넣은 그대로)가 필요해.";
+    if (!question || !answer) return "Error: question and answer (exactly as entered in the field) are required.";
     const [page, form, fields] = await Promise.all([hand.evalTab(h.target, "(document.body ? document.body.innerText : '').slice(0, 40000)"), hand.evalTab(h.target, "location.href"),
       // fields inside the page's own shadow roots too (SmartRecruiters, 2026-12-08: the check said "not in the form" for a filled one)
       hand.evalTab(h.target, "(() => { const all = (r, o = []) => { o.push(...r.querySelectorAll('textarea, input')); for (const x of r.querySelectorAll('*')) if (x.shadowRoot) all(x.shadowRoot, o); return o; }; return all(document).map((e) => e.value || '').filter((v) => v.length > 40); })()")]);
     // the posting as read at ats_map is added by grounds.py (work/postings), so a quote from it holds on any site
     const input = { question, answer, grounds: Array.isArray(a?.grounds) ? a.grounds : [], page: String(page?.value ?? ""), posting_url: h.url, form_url: String(form?.value ?? h.url), title: h.title, by: "ai" };
     const r = await essayGrounds.grounds("check", input, 120_000);
-    if (!r) return "오류: 근거를 저장하지 못했어. 이 답은 그대로 두고 다음으로 넘어가.";
+    if (!r) return "Error: couldn't save the grounds. Leave this answer as it is and move on to the next one.";
     const sq = (x: string) => x.replace(/\s+/g, " ").trim();
     const inField = Array.isArray(fields?.value) ? (fields!.value as string[]).some((v) => sq(v) === sq(answer)) : true;
     const dropped = (r.dropped ?? []).map((d: any) => `- ${d.kind} "${String(d.quote ?? d.text ?? d.ref ?? "").slice(0, 80)}" (under "${String(d.sentence ?? "").slice(0, 60)}"): ${d.why}`).join("\n");
     const bare = (r.unsupported ?? []).map((s: string) => `- "${s.slice(0, 120)}"`).join("\n");
-    return `근거 ${r.grounds.length}개가 검사를 통과해 이 답과 함께 저장됐어 (통과한 것만 남아).`
-      + (inField ? "" : `\n이 answer와 똑같은 글이 폼의 칸에 없어: 칸에 넣은 글 그대로 answer에 넣어 다시 불러.`)
-      + (dropped ? `\n뺀 근거 (고쳐서 다시 불러: 공고 문장은 JOB POSTING 글자 그대로, P/R은 APPLICANT FACTS의 번호):\n${dropped}` : "")
-      + (bare ? `\n근거가 하나도 없는 문장: 근거를 대거나, 그 문장을 칸에서 고치거나 빼고 다시 불러:\n${bare}` : "");
+    return `${r.grounds.length} grounds passed the check and were saved with this answer (only the ones that passed are kept).`
+      + (inField ? "" : `\nNo field in the form has text identical to this answer: call again with answer set to exactly the text you put in the field.`)
+      + (dropped ? `\nDropped grounds (fix them and call again: posting sentences must be copied letter for letter from JOB POSTING, P/R are the numbers in APPLICANT FACTS):\n${dropped}` : "")
+      + (bare ? `\nSentences with no grounds at all: give grounds, or fix or remove the sentence in the field, then call again:\n${bare}` : "");
   }
 
   /** The posting in a hand's tab, read once per hand (src/essay-grounds.ts): folded parts opened, kept for every later check. */
@@ -1647,12 +1647,12 @@ export class Cc {
     const run = async (js: string) => { const r = await hand.evalTab(h.target, js, 20_000); return r && !r.error ? r.value : undefined; };
     const form = String(await run("location.href") ?? h.url);
     const p = await essayGrounds.readPosting(run, h.url, form).catch(() => null);
-    this.d.log?.(`  (cc 공고 읽기: ${p ? `${p.chars}자${p.opened ? `, 접힌 곳 ${p.opened}개 펼침` : ""}${p.ats ? ", 채용 사이트 자료 붙임" : ""}` : "실패"})`);
+    this.d.log?.(`  (cc read posting: ${p ? `${p.chars} chars${p.opened ? `, expanded ${p.opened} collapsed sections` : ""}${p.ats ? ", added job site data" : ""}` : "failed"})`);
     if (p?.text && p.chars >= 300) this.postings.set(h.name, p.text);
     return p?.text ?? "";
   }
 
-  /** A Writer ended: written answers on its form without checked grounds get them now, as the bar's "근거" makes them. */
+  /** A Writer ended: written answers on its form without checked grounds get them now, as the bar's "grounds" makes them. */
   private async groundMissing(h: { target: string; url: string; title: string }, who: string) {
     const run = async (js: string) => { const r = await hand.evalTab(h.target, js, 20_000); return r && !r.error ? r.value : undefined; };
     const lines = await essayGrounds.groundMissing(run, h.url, h.title).catch(() => [] as string[]);
@@ -1687,12 +1687,12 @@ export class Cc {
     return !!t.hand && this.hands.has(t.hand) && hand.handAlive(t.hand);
   }
 
-  /** "이어서 하기" on work cut off before Aide started (src/resume.ts): the main continues each role, the same one when it
+  /** "Continue" on work cut off before Aide started (src/resume.ts): the main continues each role, the same one when it
    *  can (SendMessage in this same session), else the same role anew, told to read the cut role's own record first.
    *  how "auto": Aide picked it up by itself at its start (2026-12-06, the user asked for this). */
   resumeCut(cut: taskLog.Task[], how: "button" | "auto" | string = "button"): Promise<void> {
     const now = (() => { try { return String(JSON.parse(readFileSync(Cc.STATE(), "utf8")).id ?? ""); } catch { return ""; } })();
-    const why = (c?: taskLog.Cut) => c === "limit" ? "토큰(사용) 한도로 끊김" : c === "crash" ? "세션 프로세스가 죽거나 사용자 아닌 것에 멈춰 끊김" : "에이드가 다시 켜지며 끊김";
+    const why = (c?: taskLog.Cut) => c === "limit" ? "cut off by the token (usage) limit" : c === "crash" ? "cut off because the session process died or was stopped by something other than the user" : "cut off when Aide restarted";
     const lines = cut.map((t) => {
       const same = !!t.session && t.session === (this.work?.id ?? now);
       const file = existsSync(t.session_file) ? t.session_file : "";
@@ -1701,27 +1701,27 @@ export class Cc {
       const jobs: string[] = (() => { try { return detach.jobBrief(t.id); } catch { return []; } })();
       // finished steps, what each left, and the step it was in (steps.mjs): instead of reading the whole record again
       const steps: string[] = (() => { try { return stepBrief(mem.AIDE_HOME(), t.id); } catch { return []; } })();
-      return `- ${t.pack ? `${t.pack} › ` : ""}${t.role} · 목표: ${t.goal} · ${why(t.cut)} · 끊긴 시각 ${t.at}
-  역할 id: ${t.id} · ${same ? "지금 메인과 같은 세션이야: SendMessage(to: 이 id)로 이어 불러." : "다른(지난) 세션의 역할이라 SendMessage가 닿지 않아: 같은 역할을 새로 맡겨."}
-  ${file ? `그 역할의 기록 파일(지시와 한 일이 다 있어): ${file}` : "그 역할의 기록 파일은 지워졌어: 목표와 아래 요약으로 이어."}${h ? `\n  이 지원서의 손(뒤 탭): 지시에 "손: ${h}"을 그대로 적어. 그 탭의 채우던 지원서를 이어 채우는 거야.` : ""}${t.summary ? `\n  남은 요약: ${t.summary.slice(0, 600)}` : ""}${steps.map((j) => `\n  ${j}`).join("")}${jobs.map((j) => `\n  ${j}`).join("")}`;
+      return `- ${t.pack ? `${t.pack} › ` : ""}${t.role} · goal: ${t.goal} · ${why(t.cut)} · cut off at ${t.at}
+  role id: ${t.id} · ${same ? "Same session as the current main one: call it again with SendMessage(to: this id)." : "This role belongs to a different (past) session, so SendMessage cannot reach it: assign the same role anew."}
+  ${file ? `That role's record file (it has all the instructions and what was done): ${file}` : "That role's record file has been deleted: continue from the goal and the summary below."}${h ? `\n  The hand (back tab) for this application: write "손: ${h}" exactly as is in the instructions. It continues filling in the application that was being filled in that tab.` : ""}${t.summary ? `\n  Remaining summary: ${t.summary.slice(0, 600)}` : ""}${steps.map((j) => `\n  ${j}`).join("")}${jobs.map((j) => `\n  ${j}`).join("")}`;
     }).join("\n");
-    const who = how === "auto" ? "사용자에게 묻지 않고 자동으로 이어서 하기로 했어 (사용자가 바란 것: 에이드를 껐다 켜면 끊긴 일을 말 안 해도 바로 이어서)"
-      : `사용자가 ${how === "button" ? "'이어서 하기'를 눌렀어" : `"${how}"라고 해서 이어서 하기로 했어`}`;
-    const note = `[끊긴 일 이어서] 에이드가 켜지면서 지난번에 하다 끊긴 일을 찾았고, ${who}. 아래 역할마다 끊긴 데서 이어서 하게 맡겨 (run_in_background로). SendMessage가 안 되면(없는 id, 오류) 같은 역할을 새로 Agent로 맡기고, 지시 첫 줄에 "끊긴 일 이어서: 먼저 이 기록 파일을 Read로 읽고(길면 끝부분부터), 이미 한 것은 다시 하지 말고 남은 것부터 해"와 그 파일 경로를 적어. 기록 파일이 없으면 목표와 요약을 주고 처음부터 확인하며 하게 해. 역할 아래 "단계 기록" 줄이 있으면 기록 파일을 통째로 읽게 하지 말고 그 줄들을 지시에 그대로 옮겨 적어: 끝난 단계는 다시 하지 않고 "하던 중" 단계부터 하며, 기록 파일은 모자란 것만 끝부분을 보게 해. 역할 아래 "뒤 명령" 줄이 있으면 그 줄을 지시에 그대로 옮겨 적어: 그 명령은 역할 밖에서 돌아 다시 켜기에도 끊기지 않았고, 결과는 그 출력 파일에 있어. 기록 끝이 결과 없는 도구 호출이면 그것이 끝났는지 먼저 확인하고, 다시 돌리기 전에 살아 있는 옛 프로세스가 없는지 보게 해. 지시에 "지원서 보내기·제출, 메일·메시지 보내기, git push, 배포, 지우기처럼 되돌릴 수 없는 일은 하지 말고 그 앞(채우기, 초안)까지만 해"도 적어. 한 역할은 한 번만 맡겨: 같은 일을 두 역할에게 나눠 맡기지 마. 맡긴 뒤 누구에게 무엇을 이어 맡겼는지 한 문장으로 말해. 기록 끝이 이미 끝 보고라 이어 할 것이 없는 역할은 맡기지 말고, 그 보고는 사용자가 아직 못 들었으니 새로운 것만 한두 문장으로 전해.\n${lines}`;
+    const who = how === "auto" ? "it was decided to continue automatically without asking the user (what the user wanted: when Aide is turned off and on again, cut-off work continues right away without having to ask)"
+      : `${how === "button" ? "the user pressed 'Resume'" : `the user said "${how}", so it was decided to continue`}`;
+    const note = `[Resume cut-off work] When Aide started, it found work that was cut off last time, and ${who}. For each role below, assign it to continue from where it was cut off (with run_in_background). If SendMessage does not work (no such id, error), assign the same role anew with Agent, and in the first line of the instructions write "Resuming cut-off work: first read this record file with Read (from the end if it is long), do not redo what has already been done, and do what remains" along with that file path. If there is no record file, give the goal and summary and have it start from the beginning, checking as it goes. If there are "단계 기록" (step record) lines under a role, do not have it read the whole record file; copy those lines into the instructions as they are: it does not redo finished steps, starts from the step marked "하던 중" (in progress), and looks at the end of the record file only for what is missing. If there is a "뒤 명령" (background command) line under a role, copy that line into the instructions as it is: that command runs outside the role, so it was not cut off by the restart, and its result is in that output file. If the record ends with a tool call that has no result, have it first check whether that call finished, and make sure no old process is still alive before running it again. Also write in the instructions: "Do not do anything irreversible such as sending or submitting applications, sending mail or messages, git push, deploying, or deleting; go only as far as the step before it (filling in, drafting)". Assign each role only once: do not split the same work between two roles. After assigning, say in one sentence who you handed what to. Do not assign a role whose record already ends with a final report and has nothing left to continue; the user has not heard that report yet, so pass on only what is new in one or two sentences.\n${lines}`;
     return this.turn(how === "auto" ? L("[자동] Aide: 끊긴 일 이어서 하기", "[auto] Aide: resume cut-off work") : L("[버튼] Aide: 이어서 하기", "[button] Aide: resume"), { note })
       .finally(() => { bus.emit("resume_turn", cut.map((t) => t.id)); }); // src/resume.ts: what has not started by now is not picked up
   }
 
   /** What a Writer's tab gets when the Writer ends: the send watch always (the send is the user's whatever the hand typed,
-   *  and a watch only reads the page), "열어서 보기" only when the hand put something in and no answer is awaited. */
+   *  and a watch only reads the page), "open and view" only when the hand put something in and no answer is awaited. */
   static writerEnd(filled: number, asks: boolean): { watch: boolean; open: boolean } {
     return { watch: true, open: filled > 0 && !asks };
   }
 
   private static isWriter(info?: RoleInfo) { return !!info && /job\s*search/i.test(info.pack) && /writer/i.test(info.role); }
 
-  /** The main names the application's hand in its instruction to the Writer ("손: <name>", see hear()). That links the
-   *  Writer's box to its tab for "열어서 보기", for a new Writer and for one continued with SendMessage (whose stream
+  /** The main names the application's hand in its instruction to the Writer ("손: <name>", hand; see hear()). That links the
+   *  Writer's box to its tab for "open and view", for a new Writer and for one continued with SendMessage (whose stream
    *  events may carry an id this session never saw, e.g. after Aide restarted). */
   private linkHand(w: Work, callId: string, to: string, text: string) {
     const name = /손:\s*(h[\w-]+)/.exec(text)?.[1];
@@ -1734,7 +1734,7 @@ export class Cc {
     for (const o of this.hands.values()) if (o !== h && o.task === t.id) o.task = undefined; // a Writer has one hand
     t.hand = name; h.task = t.id; h.claimed = true;
     Cc.noteHand(t, name);
-    this.d.log?.(`  (cc 손 ${name} ↔ ${t.info?.role ?? t.who} ${t.id.slice(0, 8)})`);
+    this.d.log?.(`  (cc hand ${name} ↔ ${t.info?.role ?? t.who} ${t.id.slice(0, 8)})`);
   }
 
   private taskById(id: string): Task | undefined { for (const w of this.works) { const t = w.tasks.get(id); if (t) return t; } return undefined; }
@@ -1774,7 +1774,7 @@ export class Cc {
       if (!b || !(this.d.handAlive ?? hand.handAlive)(name)) return undefined;
       h = { ...(hand.claimBrowse(name) ?? b), claimed: true };
       this.hands.set(name, h);
-      this.d.log?.(`  (cc 손 ${name}: 역할이 browse로 연 지원서 탭을 이 지원서의 손으로)`);
+      this.d.log?.(`  (cc hand ${name}: the application tab the role opened with browse is now this application's hand)`);
     }
     if (!task || h.task === task) return h;
     const other = h.task;
@@ -1797,11 +1797,11 @@ export class Cc {
     // the list's address every posting from one LinkedIn search shared one grounds file (2026-12-09, Initech's salary)
     const h: HandState = { ...o.hand, url: posting, title };
     this.hands.set(h.name, h);
-    this.d.log?.(`  (cc 손 ${h.name}: ${title.slice(0, 50)} · 뒤 탭)`);
+    this.d.log?.(`  (cc hand ${h.name}: ${title.slice(0, 50)} · back tab)`);
     return { ok: true, hand: h };
   }
 
-  /** "열어서 보기" in a Writer's box: its tab comes to the front with the send button marked. Also a role box's answer
+  /** "Open and view" in a Writer's box: its tab comes to the front with the send button marked. Also a role box's answer
    *  buttons ("ask:yes:<task>", "ask:no:<task>") and the buttons under the main's own answer. */
   async openTask(id: string): Promise<boolean> {
     const a = /^ask:(yes|no):(.+)$/.exec(id);
@@ -1815,13 +1815,13 @@ export class Cc {
       void this.turn(L(`[버튼] Aide: ${label}`, `[button] Aide: ${label}`));
       return true;
     }
-    // a report whose tour failed its check: "열어서 보기" only opens the page, in the user's Chrome
+    // a report whose tour failed its check: "open and view" only opens the page, in the user's Chrome
     const page = this.pages.get(id);
-    if (page) { (this.d.openPage ?? openInChrome)(page); this.d.log?.(`  (열어서 보기: ${page})`); return true; }
+    if (page) { (this.d.openPage ?? openInChrome)(page); this.d.log?.(`  (Open to view: ${page})`); return true; }
     const h = [...this.hands.values()].find((x) => x.task === id) ?? (() => { const t = this.taskById(id); return t?.hand ? this.hands.get(t.hand) : undefined; })();
     if (!h) return false;
     const r = await (this.d.show ?? hand.show)(h);
-    this.d.log?.(`  (cc 열어서 보기 ${h.name}: ${r.ok ? `보내기 버튼 ${r.send || "못 찾음"}${(r as any).window ? ` · 창 되가져옴 (${(r as any).window})` : ""}` : r.why})`);
+    this.d.log?.(`  (cc Open to view ${h.name}: ${r.ok ? `Send button ${r.send || "not found"}${(r as any).window ? ` · window brought back (${(r as any).window})` : ""}` : r.why})`);
     // the tab is gone (Aide's Chrome was quit or the Mac restarted): Chrome keeps no typed values over a quit (measured
     // 2026-12-07, even with session restore), so the only way is to fill it again
     if (!r.ok && (r as any).gone) {
@@ -1851,7 +1851,7 @@ export class Cc {
   private signIn = new Map<string, () => void>();
 
   /** A Writer stopped at a sign-in or a security check (2026-12-07, applying moved to Aide's own Chrome, where the user is not
-   *  signed in everywhere). Its box gets "로그인하기" (the tab comes up, as "열어서 보기"), Aide says it once, and when the page
+   *  signed in everywhere). Its box gets "Log in" (the tab comes up, as with "open and view"), Aide says it once, and when the page
    *  no longer asks (read every 3 s, 15 minutes at most) the same Writer is continued on the same tab. Passwords and captchas
    *  are the user's: Aide never types them. */
   private async userStep(h: HandState, t: Task) {
@@ -1865,7 +1865,7 @@ export class Cc {
     this.d.say(login ? L(`${site}에 로그인이 필요해요. 상자의 로그인하기를 눌러 직접 로그인해 주시면 이어서 채울게요.`, `${site} needs you to sign in. Press Sign in in the box and sign in yourself; I'll carry on after.`)
       : L(`${site}에서 사람 확인이 필요해요. 상자의 확인하기를 눌러 직접 해 주시면 이어서 채울게요.`, `${site} wants a human check. Press Check in the box and do it yourself; I'll carry on after.`));
     const chip = act(`${login ? L("로그인 기다리는 중", "Waiting for your sign-in") : L("사람 확인 기다리는 중", "Waiting for your check")} · ${site}`, { icon: "sf:person.badge.key" });
-    this.d.log?.(`  (cc ${h.name}: ${first.need} 필요 · ${first.url})`);
+    this.d.log?.(`  (cc ${h.name}: ${first.need} needed · ${first.url})`);
     let off = false;
     this.signIn.set(t.id, () => { off = true; });
     let clear = 0;
@@ -1881,7 +1881,7 @@ export class Cc {
       chip.done(`${login ? L("로그인 됨", "Signed in") : L("확인 됨", "Checked")} · ${site}`);
       emit({ type: "role_open", task: t.id, open: "" } as any);
       if (this.asks.has(t.id)) this.closeAsk(t.id, "same", login ? L("로그인함", "signed in") : L("확인함", "checked"));
-      void this.turn(L("[자동] 로그인 끝: 이어서 채우기", "[auto] signed in: continue filling"), { note: `[로그인 끝] 사용자가 Aide 크롬의 ${site} 탭에서 ${login ? "로그인" : "사람 확인"}을 직접 마쳤어. Application Writer(역할 id: ${t.id})를 SendMessage(to: 이 id)로 이어 불러 (run_in_background로): "사용자가 ${login ? "로그인" : "확인"}을 마쳤어. 같은 손으로 그 탭에서 이어서 채워. 보내기는 누르지 마." SendMessage가 안 되면 같은 역할을 새로 맡기고 지시 첫 줄에 "손: ${h.name}"을 적어. 사용자에게는 "이어서 채울게요" 한마디만 해.` });
+      void this.turn(L("[자동] 로그인 끝: 이어서 채우기", "[auto] signed in: continue filling"), { note: `[Sign-in done] The user finished the ${login ? "sign-in" : "human check"} themselves on the ${site} tab in Aide's Chrome. Continue the Application Writer (role id: ${t.id}) with SendMessage(to: this id) (with run_in_background): "The user has finished the ${login ? "sign-in" : "check"}. Carry on filling in that tab with the same hand. Don't press Send." If SendMessage doesn't work, hand the work to the same role anew and write "손: ${h.name}" (손 means hand) on the first line of the instructions. To the user, say only "I'll carry on filling it in."` });
       return;
     }
     if (this.signIn.get(t.id)) { this.signIn.delete(t.id); if (!off) { chip.done(L("15분 지나 그만 기다려요", "Stopped waiting after 15 minutes")); emit({ type: "role_open", task: t.id, open: L("열어서 보기", "Open to review") } as any); } }
@@ -1987,7 +1987,7 @@ export class Cc {
 
   /** The Writer met a salary field (2026-12-07, the user asked for this). The number is
    *  researched, its grounds are written and checked, and only then may the hand enter it; the Writer's report says what it
-   *  put in. A number of the user's own ("아니 4만으로") goes in when the user really said it. See cc/salary.ts. */
+   *  put in. A number of the user's own ("no, make it 40,000") goes in when the user really said it. See cc/salary.ts. */
   private async salary(w: Work, a: any, task?: string): Promise<string> {
     const last = (o: string) => o.trim().split("\n").pop()?.trim() ?? "";
     const h = this.handFor(task, a?.hand);
@@ -2106,11 +2106,11 @@ APPLICANT FACTS (numbered: cite P… and R… in essay_basis):
 ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing.forForm(page?.fields ?? "", ab)}`; // D51: writing guide + confirmed answers, when a written answer is there
   }
 
-  /** The user said yes to "기억해 둘까요?": through the Opus gate, and the outcome is said (the main hears it next turn). */
+  /** The user said yes to "Shall I remember this?": through the Opus gate, and the outcome is said (the main hears it next turn). */
   private async keepAsked(drawer: string, text: string) {
-    const r = await gate.keep({ drawer, text, said: `"${text}"를 기억해 둘지 묻자 좋다고 함`, source: "cc remember" })
+    const r = await gate.keep({ drawer, text, said: `Asked whether to remember "${text}", and the user said yes`, source: "cc remember" })
       .catch((e: any) => ({ status: "failed", text: String(e?.message ?? e) }));
-    this.aside.push(`[기억] 사용자가 "${text}"를 기억해 두라고 승인했어. 결과: ${r.text}`);
+    this.aside.push(`[Memory] The user approved remembering "${text}". Result: ${r.text}`);
     this.aside = this.aside.slice(-4);
     this.d.say(r.status === "saved" ? L("기억해 뒀어요.", "Saved.")
       : r.status === "same" ? L("이미 기억하고 있어요.", "I already have that.")
@@ -2120,26 +2120,26 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
       : L("저장하지 못했어요.", "I couldn't save it."));
   }
 
-  /** Every write needs the user's yes first (memask.mjs: "기억해 줘" said, or asked by code and answered yes), then goes through Opus
-   *  (memory-gate.ts), whoever asks (2026-12-09, 이유: 기억하기 전에는 늘 사용자에게 묻는다). */
+  /** Every write needs the user's yes first (memask.mjs: "remember this" said, or asked by code and answered yes), then goes through Opus
+   *  (memory-gate.ts), whoever asks (2026-12-09, reason: always ask the user before remembering). */
   private async remember(w: Work, drawer: string, text: string): Promise<string> {
     const ok = memask.check(drawer, text);
     if (!ok.ok) { this.d.log?.(`  (remember held: code asks the user) ${text.slice(0, 60)}`); return ok.text; }
     return (await gate.keep({ drawer, text, said: w.waiters[0]?.words, source: "cc remember" })).text;
   }
 
-  /** What happened outside the session (the '지원할까?' fast path): told to the main with the next utterance. */
+  /** What happened outside the session (the "should I apply?" fast path): told to the main with the next utterance. */
   private aside: string[] = [];
 
-  /** Buttons the main put under its own answer ("§버튼 지식 지도에 기록", prompts.ts MAIN): id → label. They go when the user
-   *  speaks again or presses one. A press is the user's answer: the main hears "[버튼] Aide: <label>". */
+  /** Buttons the main put under its own answer ("§버튼 지식 지도에 기록" (§button: record in the Knowledge Map), prompts.ts MAIN): id → label. They go when the user
+   *  speaks again or presses one. A press is the user's answer: the main hears "[버튼] Aide: <label>" ([버튼] means [button]). */
   private mainOffers = new Map<string, string>();
   private clearMainOffers() {
     for (const id of this.mainOffers.keys()) emit({ type: "offer", task: id, label: "" } as any);
     this.mainOffers.clear();
   }
 
-  /** The Knowledge Map's "다음" said aloud (2026-12-06, 다음/응/계속 are handled so that 모델 호출 없이 바로 다음 걸음): when the
+  /** The Knowledge Map's "다음" ("next") said aloud (2026-12-06, 다음 ("next") / 응 ("yes") / 계속 ("continue") are handled so that it goes "straight to the next step without a model call"): when the
    *  board is on screen with a step held, code shows the next one and the board says it. Otherwise the main gets the words. */
   private async knowmapNext(text: string): Promise<boolean> {
     if (!KNOWMAP_NEXT.test(text.trim())) return false;
@@ -2148,13 +2148,13 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
     if (!r?.advanced) return false;
     emit({ type: "shortcut", route: "knowmap-next", text, label: L(`지식 지도 ${r.where || "다음 스텝"}`, `Knowledge Map ${r.where || "next step"}`) } as any);
     act(`${L("지식 지도 다음 스텝", "Knowledge Map next step")}${r.where ? ` · ${r.where}` : ""}`, { icon: "sf:forward.fill", state: "done" });
-    this.aside.push(`[지식 지도] 사용자가 "${text}"라고 해서 코드가 보드를 다음 스텝(${r.where || "?"})으로 넘겼고, 보드가 그 말을 읽었어: "${String(r.say ?? "").slice(0, 300)}"`);
+    this.aside.push(`[Knowledge Map] The user said "${text}", so the code moved the board to the next step (${r.where || "?"}), and the board read this aloud: "${String(r.say ?? "").slice(0, 300)}"`);
     this.aside = this.aside.slice(-4);
     return true;
   }
 
   /** The board in front: the user's Chrome shows Command Center's Knowledge Map (a tab already on it is reused). */
-  /** The user said yes to the main's Knowledge Map button out loud ("응", "같이 보자", "자세히 알려 줘"): the same as pressing
+  /** The user said yes to the main's Knowledge Map button out loud ("yes", "let's look at it together", "tell me in detail"): the same as pressing
    *  it (2026-12-06). Returns the button's label, or null when the words are not an answer to that button. */
   private spokenOffer(text: string): string | null {
     const labels = [...this.mainOffers.values()].filter((l) => KNOWMAP_OFFER.test(l));
@@ -2183,7 +2183,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
   return hit ? "reused" : "new tab";
 }`;
     const out = await runJxaViaHelper(js, `${CC_URL()}/#svc=knowmap`).catch((e) => `error: ${e?.message ?? e}`);
-    this.d.log?.(`  (지식 지도 열기: ${out})`);
+    this.d.log?.(`  (open Knowledge Map: ${out})`);
   }
 
   /** Amounts the user said lately: the only numbers of their own a Writer may put in a salary field (cc/salary.ts). */
@@ -2196,14 +2196,14 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
   private seen: Promise<[{ png?: string; where?: string } | null, Page | null]> | null = null;
   /** the app window (not Chrome) the user was looking at when they last spoke: the look tool reads it again */
   private pressApp: { pid: number; title?: string } | null = null;
-  /** when the user last asked to see a shown tour again ("다시 보여 줘", src/show.ts asksAgain): a role ending after it plays its tour */
+  /** when the user last asked to see a shown tour again ("show me again", src/show.ts asksAgain): a role ending after it plays its tour */
   private againAt = 0;
   private async hear(text: string, again = false, o: HearOpts = {}): Promise<void> {
     if (!again) this.seen = null;
     if (!again && !text.startsWith("[") && asksAgain(text)) this.againAt = Date.now();
     const t0 = Date.now();
     // Whose question do these words answer? A press names it; spoken or typed words go to the one read aloud last. Words
-    // of code's own ("[자동]", "[버튼] Aide: …") answer nothing.
+    // of code's own ("[자동]" ([auto]), "[버튼] Aide: …" ([button])) answer nothing.
     // (src/floor.ts: coworker.ts gave the words to floor.reply first; taken() says what they answered)
     const took = again || o.answer || o.plain || text.startsWith("[") ? null : floor.taken(text);
     // Nothing is sent without this (cc/sendgate.mjs): a plain yes, or the box's yes button, to a send question still open.
@@ -2225,10 +2225,10 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
       else if (heard) this.link = { task: heard.task, answer: text.trim().slice(0, 80), answers: !!took!.answer || isAnswer(text, heard), no: took!.answer === "no" || isNo(text), started: [] };
       if (heard) this.askState(heard.task, this.link!.answers ? "pending" : "open", this.link!.answers ? { answer: this.link!.answer } : {});
     }
-    // a bare "아니" to a Coach's "지원할까요?": the same as its "아니요" button, now
+    // a bare "아니" ("no") to a Coach's "Shall we apply?": the same as its "No" button, now
     if (!again && !o.answer && took?.q.kind === "role" && took.fresh && took.answer === "no" && this.coachApply(took.q.id)) { this.link = null; this.pressAsk(took.q.id, false); }
     const answering = !!this.link?.answers;
-    // "둘러보기" or "말로 설명" said aloud to the box's question just heard: code does it, as its button would
+    // "둘러보기" ("take a tour") or "말로 설명" ("explain in words") said aloud to the box's question just heard: code does it, as its button would
     if (!again && !o.answer && took?.q.kind === "role" && took.fresh) {
       const q = this.asks.get(took.q.id), pick = q?.choice ? viewMode(reportKind(q.show), { by: "words", words: text }) : null;
       if (q && (pick === "show" || pick === "tell") && this.d.tour) {
@@ -2240,7 +2240,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
         return;
       }
     }
-    // a yes to "둘러볼까요?" said aloud: with a script, code plays it now; without one, what the role brings back is shown at once
+    // a yes to "Shall we take a tour?" said aloud: with a script, code plays it now; without one, what the role brings back is shown at once
     if (!again && !o.answer && answering && !this.link!.no) {
       const q = this.asks.get(this.link!.task);
       if (q && isViewLabel(q.yes) && isViewYes(text)) {
@@ -2255,51 +2255,51 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
       }
     }
     if (!again && o.note) { this.aside.push(o.note); this.aside = this.aside.slice(-4); }
-    const fast = !again && !o.plain && !o.answer; // "이건 아니야" on a shortcut sends the same words again with plain: the main decides
+    const fast = !again && !o.plain && !o.answer; // "that's not it" on a shortcut sends the same words again with plain: the main decides
     // A yes to the main's buttons said aloud takes the button's road: the board comes to the front now, and the main hears the press.
     const yes = !again ? this.spokenOffer(text) : null;
     if (!again) this.clearMainOffers(); // the user spoke: the buttons under the last answer are no longer the question
     if (yes) void this.openKnowmap();
     if (fast && !yes && !answering && (await this.knowmapNext(text))) return;
-    // '지원할까?' goes straight to the judging skill by code (cc/judge.ts); a tab that is not a posting comes back here.
+    // '지원할까?' ("should I apply?") goes straight to the judging skill by code (cc/judge.ts); a tab that is not a posting comes back here.
     // The box marks it as a shortcut (no model chose it) with a button to undo it (2026-12-04).
     if (fast && isJudgeAsk(text)) {
       emit({ type: "shortcut", route: "judge", text, label: L("공고 판단하기", "Check the posting") } as any);
       // the screen is read once for the utterance: the judge uses the press-time picture and page, and if it hands the
       // words back the main gets the same ones (hear(again) reuses this.seen)
       this.seen = Promise.all([this.d.shot().catch(() => null), this.d.page ? this.d.page().catch(() => null) : Promise.resolve(null)]);
-      const note = await judge(text, (t, by) => this.d.say(t, by), this.d.log, this.seen as any).catch((e) => { this.d.log?.(`  (판단 빠른 길 오류: ${e?.message ?? e})`); return null; });
+      const note = await judge(text, (t, by) => this.d.say(t, by), this.d.log, this.seen as any).catch((e) => { this.d.log?.(`  (judge fast path error: ${e?.message ?? e})`); return null; });
       if (typeof note === "string") { this.aside.push(note); this.aside = this.aside.slice(-4); return; }
       if (note?.back) { this.aside.push(note.back); this.aside = this.aside.slice(-4); }
       emit({ type: "shortcut", off: true, text } as any); // not a posting: the main takes it, so no shortcut ran
       return this.hear(text, true); // (the words were already shown as heard)
     }
-    // '지원하자': code checks first (cc/apply.ts). By default the main then hands it to the Application Writer in the
+    // "let's apply": code checks first (cc/apply.ts). By default the main then hands it to the Application Writer in the
     // user's own tab; with the background switch on, it goes to the prefill in Aide's own Chrome and the main is not asked.
-    // ... or a bare yes to the Career Coach's "지원할까요?" when that is the question the user heard last (src/floor.ts)
+    // ... or a bare yes to the Career Coach's "Shall we apply?" when that is the question the user heard last (src/floor.ts)
     const judged: Judged | undefined = took?.q.kind === "judge" ? took.q.data : undefined;
-    // ... or a yes, by words or by its button, to the question of a Coach the main started ("그래도 지원할까요?")
+    // ... or a yes, by words or by its button, to the question of a Coach the main started ("Do you still want to apply?")
     const asker = again || o.plain ? "" : o.answer ? (this.asks.get(o.answer.task)?.yes === o.answer.label || this.asks.get(o.answer.task)?.either ? o.answer.task : "")
       : took?.q.kind === "role" && took.fresh && took.answer === "yes" ? took.q.id : "";
     const coachYes = asker ? this.coachApply(asker) : undefined;
-    if (fast && judged && took!.answer === "no") this.closeCoach(judged.url, "no"); // "아니요" to the judging's own question
+    if (fast && judged && took!.answer === "no") this.closeCoach(judged.url, "no"); // "No" to the judging's own question
     if (coachYes || (fast && ((judged && took!.answer === "yes") || isApplyAsk(text)))) {
       if (!o.answer) emit({ type: "shortcut", route: "apply", text, label: L("Applier 부르기", "Call Applier") } as any); // a button press is no shortcut
-      const r = await (this.d.applyNow ?? applyNow)(text, (t, by) => this.d.say(t, by), this.d.log, coachYes ?? judged).catch((e) => { this.d.log?.(`  (지원하자 빠른 길 오류: ${e?.message ?? e})`); return null; });
+      const r = await (this.d.applyNow ?? applyNow)(text, (t, by) => this.d.say(t, by), this.d.log, coachYes ?? judged).catch((e) => { this.d.log?.(`  (apply fast path error: ${e?.message ?? e})`); return null; });
       // Taken for this posting: the Coach's boxes and questions about it close now, before the tab is opened
       if (r?.posting) {
         const closed = this.closeCoach(r.posting.url, "apply", asker);
         if (this.link && closed.includes(this.link.task)) this.link = null;
-        if (closed.length) r.aside += `\n[코드가 이 공고의 Career Coach 물음과 상자를 닫았어 (일 id: ${closed.join(", ")}): 그 코치를 다시 부르거나 묻지 마.]`;
+        if (closed.length) r.aside += `\n[The code has closed the Career Coach's questions and boxes for this posting (task id: ${closed.join(", ")}): don't call or ask that Coach again.]`;
       }
       // The application gets its own background tab and hand now, by code: the Writer fills it there, other Writers fill
       // theirs at the same time, and the user goes on with other things (2026-12-03).
       if (r?.main && r.posting) {
         const o = await this.openHand(r.posting.url, r.posting.title);
         if (o.ok) {
-          r.aside += `\n[손: ${o.hand.name}] 이 지원서는 사용자가 보는 탭이 아니라 Aide가 뒤에 따로 연 탭에서 채워. Application Writer에게 맡길 때 지시 첫 줄에 "손: ${o.hand.name}"을 그대로 적어. 다른 지원서의 Writer가 일하고 있어도 기다리지 말고 지금 맡겨.`;
+          r.aside += `\n[손: ${o.hand.name}] (손 = hand) Fill this application not in the tab the user is looking at, but in the separate tab Aide opened in the background. When you hand it to the Application Writer, write "손: ${o.hand.name}" exactly as is on the first line of the instructions. Hand it over now, without waiting, even if another application's Writer is working.`;
           this.d.say(L("뒤에서 채울게요. 다 되면 말씀드릴게요.", "I'll fill it in the background and tell you when it's ready."));
-        } else r.aside += `\n[뒤 탭을 열지 못했어 (${o.why}). Writer가 ats_map에서 지금 탭으로 다시 열어.]`;
+        } else r.aside += `\n[Couldn't open a background tab (${o.why}). The Writer should reopen it in the current tab from ats_map.]`;
       }
       if (!r) emit({ type: "shortcut", off: true, text } as any); // not a posting: the main takes it
       if (r) { this.aside.push(r.aside); this.aside = this.aside.slice(-4); }
@@ -2317,23 +2317,23 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
     const pa = seenApp(pg);
     this.pressApp = pa?.ok && pa.pid ? { pid: pa.pid, ...(pa.window ? { title: pa.window } : {}) } : null; // look reads this window again
     let where = "";
-    if (!pg?.url) try { const i = await (this.d.tabInfo ? this.d.tabInfo() : tab.info()); where = `Chrome 탭: ${String(i.title ?? "").slice(0, 80)} · ${String(i.url ?? "").slice(0, 120)}`; } catch {}
+    if (!pg?.url) try { const i = await (this.d.tabInfo ? this.d.tabInfo() : tab.info()); where = `Chrome tab: ${String(i.title ?? "").slice(0, 80)} · ${String(i.url ?? "").slice(0, 120)}`; } catch {}
     const pk = pageKey(pg), samePage = !!pk && pk === w.lastPage;
     if (pk) w.lastPage = pk;
     if (s?.where && !where) where = s.where;
-    const running = [...Cc.running(w).map((t) => t.who), ...[...this.closing].flatMap((x) => Cc.running(x).map((t) => `${t.who} (지난 일, 끝날 때까지 계속)`))].join(", ") || "없음";
+    const running = [...Cc.running(w).map((t) => t.who), ...[...this.closing].flatMap((x) => Cc.running(x).map((t) => `${t.who} (earlier work, continuing until it finishes)`))].join(", ") || "none";
     const content: any[] = [];
-    const opening = !w.turns ? `[새 세션] 이 세션은 방금 한 말로 열렸어. 일지는 지난 세션들의 일이야.\n\n${ctx.meCard()}\n\n${ctx.packCatalog()}\n\n${ctx.journalDays(Number((settings() as any).journalDays) || 7)}` : "";
+    const opening = !w.turns ? `[New session] This session was opened by what was just said. The journal is the work of past sessions.\n\n${ctx.meCard()}\n\n${ctx.packCatalog()}\n\n${ctx.journalDays(Number((settings() as any).journalDays) || 7)}` : "";
     if (opening) content.push({ type: "text", text: opening });
     const wm = workMode(); // chosen in Command Center while this session was open: told once, from this turn on
-    if (wm !== w.mode) { content.push({ type: "text", text: `[모드가 바뀜: 사용자가 커맨드 센터에서 골랐어. 이 차례부터 따라.]\n${MODE(wm)}` }); w.mode = wm; }
+    if (wm !== w.mode) { content.push({ type: "text", text: `[Mode changed: the user chose it in Command Center. Follow it from this turn on.]\n${MODE(wm)}` }); w.mode = wm; }
     if (s?.png) content.push({ type: "image", source: { type: "base64", media_type: "image/png", data: s.png } });
     if (pg) content.push({ type: "text", text: pageBlock(pg, samePage) });
     if (this.aside.length) content.push({ type: "text", text: this.aside.join("\n\n") }); // cleared once a session has kept it (below)
     if (this.link && this.asks.has(this.link.task)) content.push({ type: "text", text: this.askNote(this.link, !!o.answer) });
     else if (took) content.push({ type: "text", text: floor.note() }); // the question the user heard last (the main's own, an inbox's, …)
-    else if (!o.answer && floor.bare(text) && this.asks.size) content.push({ type: "text", text: `[들은 물음 없음] 짧은 대답인데 사용자가 마지막으로 들은 물음이 없어. 코드는 아무것도 승인하지 않았어. 기다리는 물음: ${[...this.asks.values()].map((q) => `${q.who}(${q.task}): ${q.question}`).join(" / ")}. 어느 것의 답인지 한 번 물어.` });
-    content.push({ type: "text", text: `[지금 · 일하는 역할: ${running}${where ? " · " + where : ""}${s?.png ? "" : " · 화면 사진 없음"}]\n${yes ? `${L("[버튼]", "[button]")} Aide: ${yes} (사용자가 버튼 대신 말로 눌렀어: "${text}")` : text}` });
+    else if (!o.answer && floor.bare(text) && this.asks.size) content.push({ type: "text", text: `[No question heard] This is a short answer, but there is no question the user heard last. The code has not approved anything. Questions waiting: ${[...this.asks.values()].map((q) => `${q.who}(${q.task}): ${q.question}`).join(" / ")}. Ask once which one this answers.` });
+    content.push({ type: "text", text: `[Now · roles working: ${running}${where ? " · " + where : ""}${s?.png ? "" : " · no screenshot"}]\n${yes ? `${L("[버튼]", "[button]")} Aide: ${yes} (the user pressed it by voice instead of the button: "${text}")` : text}` });
     // the main is busy with something the user did not start (a role's report): the user goes first, as in the desktop app
     if (w.active && !w.waiters.length) { await this.interrupt(); if (this.work !== w) return this.hear(text, true); }
     // new words: whether the result at hand is finished is for this turn to say again
@@ -2348,7 +2348,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
     // and say so, instead of "thinking" with no end; the next words open the main again when no role works in it.
     const clog = setTimeout(() => {
       if (!w.input.writableLength || !w.waiters.some((x) => x.uuid === uuid)) return;
-      this.d.log?.(`  (메인 입력 통로가 막힘: ${w.input.writableLength}바이트가 ${INPUT_STUCK_MS}ms 넘게 남음)`);
+      this.d.log?.(`  (main input pipe is stuck: ${w.input.writableLength} bytes still left after more than ${INPUT_STUCK_MS}ms)`);
       w.waiters.splice(w.waiters.findIndex((x) => x.uuid === uuid), 1);
       if (!Cc.running(w).length) { if (this.work === w) this.work = null; w.end(); }
       w.active = false;
@@ -2385,17 +2385,17 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
     for (const q of this.asks.values()) if (q.session === w.id && q.task !== this.link?.task) { floor.answered(q.task); this.askState(q.task, "stale"); }
     try { writeFileSync(Cc.STATE(), "{}"); } catch {}
     let kept = "";
-    try { kept = sessions.keep(w.id, w.openedAt, []); } catch (e: any) { this.d.log?.(`  (cc 대화 옮기기 실패, 원본 경로를 적어요: ${e?.message ?? e})`); }
+    try { kept = sessions.keep(w.id, w.openedAt, []); } catch (e: any) { this.d.log?.(`  (failed to move the cc conversation, recording the original path: ${e?.message ?? e})`); }
     const left = Cc.running(w);
     // a role still at work is not finished work, whatever the main wrote: code adds it to what is left
     const line = { title: done.title, ...(done.did ? { did: done.did } : {}),
-      ...(done.not_done || left.length ? { not_done: [done.not_done, ...(left.length ? [`닫을 때 아직 일하던 역할: ${left.map((t) => `${t.info?.role ?? t.who}(${t.log?.goal?.slice(0, 40) ?? ""})`).join(", ")}`] : [])].filter(Boolean).join(", ") } : {}) };
+      ...(done.not_done || left.length ? { not_done: [done.not_done, ...(left.length ? [`Roles still working at close: ${left.map((t) => `${t.info?.role ?? t.who}(${t.log?.goal?.slice(0, 40) ?? ""})`).join(", ")}`] : [])].filter(Boolean).join(", ") } : {}) };
     mem.log({ pack: undefined, role: undefined, ...line, text: ctx.lineText(line as any), session: kept || sessions.sessionPath(w.id) || undefined, source: "aide:cc", kind: "session" } as any);
     // the role lines of this work pointed at its open session's file: they point at the kept folder now
     if (kept) try { mem.relinkSession(w.id, kept); } catch {}
     if (!left.length) return this.finish(w);
     this.closing.add(w);
-    this.d.log?.(`  (cc 세션 닫음: ${left.map((t) => t.who).join(", ")} 일이 끝나면 정리해요)`);
+    this.d.log?.(`  (cc session closed: will wrap up when the work of ${left.map((t) => t.who).join(", ")} finishes)`);
   }
 
   /** End a closed session's process and tidy it: keep the conversation, drop Claude Code's files and the photos. */
@@ -2410,7 +2410,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
       if (dir) try { mem.relinkSession(w.id, dir); } catch {} // lines written after the close (a role that ended later)
       const gone = dir ? sessions.drop([w.id]) : 0;
       const shots = forgetShots(w.openedAt, closedAt);
-      this.d.log?.(`  (cc 일 정리: ${dir || L("대화 없음", "no conversation")} · ${Math.round(sessions.size(dir) / 1024)}KB 남김 · 원본 세션 ${gone}개와 사진 ${shots}장 지움)`);
-    }).catch((e) => this.d.log?.(`  (cc 일 정리 실패: ${e?.message ?? e})`));
+      this.d.log?.(`  (cc job cleanup: ${dir || L("대화 없음", "no conversation")} · ${Math.round(sessions.size(dir) / 1024)}KB kept · deleted ${gone} original session(s) and ${shots} photo(s))`);
+    }).catch((e) => this.d.log?.(`  (cc job cleanup failed: ${e?.message ?? e})`));
   }
 }

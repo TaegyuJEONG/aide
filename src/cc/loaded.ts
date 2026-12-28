@@ -1,7 +1,7 @@
-// 코드가 바로 넣어 준 기억을 도구 줄로 보인다 (D44, 2026-12-07, 이유: 들고 온 기억은 화면에 보인다). 받는 쪽(메인, 역할)마다 "기억 들고 옴: …" 한 줄, 펼치면 무엇이 들어갔는지.
-//   - 세는 것은 실제로 넣은 글이다: 메인의 [새 세션] 글, 세션을 열 때 쓴 역할 카드 파일, Claude Code가 세션 파일에 적은
-//     붙인 지침(attachment "instructions"), 지원자 프로필이 담긴 도구 결과. 길이 때문에 빠진 것은 빠졌다고 적는다.
-//   - 있는 도구 줄(tool, tool_out)을 그대로 쓴다: 상자, 커맨드 센터의 지금 탭, 흐름 기록(cc/flow.ts)에 남는다. 말하지 않는다.
+// Memory that code puts straight in is shown as a tool line (D44, 2026-12-07, reason: memory that was brought in is visible on screen). Each receiver (main, role) gets one "기억 들고 옴: …" ("brought memory: …") line; expanding it shows what went in.
+//   - What is counted is the text actually put in: the main's [새 세션] ("new session") text, the role card file used when the session was opened, the attached
+//     instructions Claude Code wrote into the session file (attachment "instructions"), and the tool result holding the applicant profile. What was left out because of length is noted as left out.
+//   - The existing tool line (tool, tool_out) is used as is: it stays in the box, the Command Center's Now tab, and the flow record (cc/flow.ts). It is not spoken.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { emit } from "../events.js";
@@ -37,7 +37,7 @@ function section(text: string, header: string): string | null {
   return out.join("\n");
 }
 
-/** What code puts at the head of a new main session: [나], the project list, the journal (v2/context.ts). */
+/** What code puts at the head of a new main session: [나] ("me"), the project list, the journal (v2/context.ts). */
 export function mainParts(text: string): Part[] {
   const parts: Part[] = [];
   const between = (from: string, to: string) => { const a = text.indexOf(from); if (a < 0) return ""; const b = to ? text.indexOf(to, a + from.length) : -1; return text.slice(a, b < 0 ? undefined : b); };
@@ -96,7 +96,7 @@ export function cardParts(card: string): Part[] {
     parts.push({ short: `${short} ${lines.length}`, full: lines.map((l) => begin(l.slice(2))),
       line: L(`${name} ${lines.length}줄${ids.length ? `: ${ranges(ids)}` : ""}${plain && ids.length ? `, 번호 없는 줄 ${plain}` : ""}`, `${name}: ${lines.length} lines${ids.length ? `: ${ranges(ids)}` : ""}${plain && ids.length ? `, ${plain} without a number` : ""}`) });
   }
-  // the repos' CLAUDE.md · AGENTS.md as they are, for a role that edits code (instr-sources.ts rawBlock, 15장)
+  // the repos' CLAUDE.md · AGENTS.md as they are, for a role that edits code (instr-sources.ts rawBlock, section 15)
   const ia = card.indexOf("[이 저장소의 Claude Code 지침]");
   if (ia >= 0) {
     const end = card.indexOf("[이 프로젝트의 Claude Code 기억]", ia), block = card.slice(ia, end < 0 ? undefined : end);

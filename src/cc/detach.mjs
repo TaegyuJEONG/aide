@@ -5,7 +5,7 @@
 // a command started in a session of its own lived through both kinds of kill.
 //
 // Since the evening of 2026-12-09 every changing Bash of a role goes this way, in front or in the background (the user:
-// 셸 작업은 역할 밖의 터미널에서 돌린다). A command in front that was still changing something
+// run shell work in a terminal outside the role). A command in front that was still changing something
 // called a restart off. Reading commands (changing.mjs) stay where they are: cutting them loses nothing. What differs for a
 // moved command: it runs in `$SHELL -c` (no aliases or functions of Claude Code's shell snapshot, PATH is inherited), with no
 // terminal and no input; Claude Code's time limit for a command in front is as before.
@@ -16,7 +16,7 @@
 //     with the job's code: to the role nothing changed (Claude Code's own "background command finished" comes as before).
 //   - keep <dir>: the keeper. Runs the command in the user's shell, output to out.log, pid.json, and exit.json when it ends.
 //     Nothing ties it to Aide: a restart, soft or hard, does not end it.
-//   - A stop of the role's shell (the user's "멈춰", TaskStop) ends the job too, unless a restart is under way (drain.json, or a
+//   - A stop of the role's shell (the user's "stop", TaskStop) ends the job too, unless a restart is under way (drain.json, or a
 //     planned restart's last.json not yet read): then the job goes on and its result stays in the folder.
 // After the restart the role is continued with a brief (cc/main.ts resumeCut → jobBrief): each job of that role not yet
 // delivered, whether it still runs, ended (code) or died, and the file to read.
@@ -104,11 +104,11 @@ export function jobs(home = HOME()) {
 export function jobBrief(owner, home = HOME()) {
   // "starting" = never started (its call was turned down): the role saw that itself
   return jobs(home).filter((j) => j.owner === owner && !j.delivered && j.state !== "starting").map((j) => {
-    const what = j.what ? `'${j.what}'` : "뒤 명령";
-    const s = j.state === "done" ? (j.stopped ? "멈춰서 끝남" : `끝남(종료 코드 ${j.code})`) : j.state === "running" ? "아직 도는 중" : "결과 없이 죽음";
-    const todo = j.state === "running" ? `다시 돌리지 말고 ${join(j.dir, "exit.json")}이 생길 때까지 기다렸다가 출력 파일을 읽어`
-      : j.state === "done" ? "다시 돌리지 말고 출력 파일을 읽어서 이어" : "출력 파일에서 어디까지 됐는지 보고 남은 것만 다시 돌려";
-    return `뒤 명령 ${what} · ${s} · 출력 ${j.out} · ${todo}`;
+    const what = j.what ? `'${j.what}'` : "background command";
+    const s = j.state === "done" ? (j.stopped ? "stopped and ended" : `finished (exit code ${j.code})`) : j.state === "running" ? "still running" : "died without a result";
+    const todo = j.state === "running" ? `don't run it again; wait until ${join(j.dir, "exit.json")} appears, then read the output file`
+      : j.state === "done" ? "don't run it again; read the output file and continue" : "check the output file to see how far it got and rerun only what's left";
+    return `Background command ${what} · ${s} · output ${j.out} · ${todo}`;
   });
 }
 
@@ -175,7 +175,7 @@ async function run(dir) {
     // the keeper never came up, or died without writing its end (the Mac went down)
     const p = readJson(join(dir, "pid.json"));
     if (p ? !alive(p.keeper) && !existsSync(join(dir, "exit.json")) : Date.now() - since > 10_000) {
-      process.stderr.write(`\n[detach] 뒤 명령이 결과 없이 끝났어요: ${dir}\n`);
+      process.stderr.write(`\n[detach] The background command ended without a result: ${dir}\n`);
       process.exit(1);
     }
     await sleep(Date.now() - since < 2000 ? 40 : 200); // a quick command is not made slow

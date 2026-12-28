@@ -356,7 +356,7 @@ for (const w of ["stop", "cancel", "stop it"]) {
   ok(`stop: after ${JSON.stringify(w)}, a "yes" sends nothing`, T.route("yes") === null && T.heard("yes", deps().d) === null && arrived() === beforeStop);
 }
 const cw = readFileSync(new URL("../src/coworker.ts", import.meta.url), "utf8");
-ok("stop: coworker.ts stopAll (spoken stop and the box's Stop button) calls firstRunTalk.cancel", /function stopAll[\s\S]{0,600}firstRunTalk\.cancel\(\)/.test(cw) && /onStop: \(\) => \{[^}]*stopAll/.test(cw));
+ok("stop: coworker.ts stopAll (spoken stop and the box's Stop button) calls firstRunTalk.cancel", /function stopAll[\s\S]{0,1000}firstRunTalk\.cancel\(\)/.test(cw) && /onStop: \(\) => \{[^}]*stopAll/.test(cw));
 await pendingAfter("Fix the typo in the header");
 const beforeNo = arrived();
 const no = await talkTo("no");

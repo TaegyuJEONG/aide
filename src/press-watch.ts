@@ -1,29 +1,29 @@
-// 누른 뒤 뗌 신호가 안 오는 것과 헬퍼의 마이크가 멈춘 것을 지켜본다 (2026-12-07).
+// Watches for a release signal not arriving after a press, and for the helper's microphone being stuck (2026-12-07).
 //
-// 한 번은 누른 말하기 키에서 헬퍼의 마이크 켜기가 macOS 안에서 끝나지 않았다. 헬퍼는 "up"을 못 보냈고, 에이드는 사용자가
-// 아직 말하는 중으로 알고 대답도 끝난 일 보고도 10분 넘게 미뤘다. 받아쓴 글이 안 올 때 푸는 시간 제한(180초)은 "up"을 받은
-// 뒤에야 시작돼서 한 번도 걸리지 않았다.
+// Once, turning on the helper's microphone for a pressed talk key never finished inside macOS. The helper could not send "up", and Aide, thinking the user
+// was still speaking, put off both answers and finished-task reports for more than 10 minutes. The time limit that releases when the dictated text does not arrive (180 seconds) only starts
+// after "up" is received, so it never once triggered.
 //
-// - down 뒤 lostMs 동안 up도 cancel도 없으면 onLost: 듣기를 끝낸다. 헬퍼는 누른 지 600초에 스스로 떼고(autoStop), 마이크 일은
-//   15초에 놓는다(MicLine). 그 둘을 더한 615초가 지나도 조용하면 헬퍼가 대답을 못 하는 것이다.
-// - 헬퍼가 mic_stuck을 보내면(걸린 줄을 버렸다) 조용해질 때 onRestart: 헬퍼를 새로 띄운다. 걸린 스레드는 헬퍼 안에서 못 끝낸다.
-//   그 말은 이미 Claude Code가 들은 것으로 보내졌으니, 대답이 끝난 뒤에 띄운다. mic_back이 먼저 오면(뒤늦게 끝났다) 그만둔다.
+// - If there is neither up nor cancel for lostMs after down, onLost: ends listening. The helper releases by itself 600 seconds after the press (autoStop), and lets go of the microphone work
+//   after 15 seconds (MicLine). If it is still silent after those two added together, 615 seconds, the helper is unable to answer.
+// - If the helper sends mic_stuck (it discarded the stuck line), onRestart when things are quiet: starts a new helper. A stuck thread cannot be ended inside the helper.
+//   By then the words have already been sent as heard by Claude Code, so it is started after the answer ends. If mic_back comes first (it finished late), this is called off.
 
 export const PRESS_LOST_MS = 615_000;
 
 export class PressWatch {
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private stuck: string | null = null; // 멈춘 마이크 일의 이름 (헬퍼를 새로 띄울 일이 있다)
+  private stuck: string | null = null; // Name of the stuck microphone work (there is a reason to start a new helper)
   constructor(private d: {
     lostMs?: number;
-    /** 뗌 신호가 끝내 안 왔다: 듣기 상태를 풀고 헬퍼를 새로 띄운다 */
+    /** The release signal never came: clears the listening state and starts a new helper */
     onLost: () => void;
-    /** 마이크가 멈춘 헬퍼를 새로 띄운다 (조용할 때 불린다) */
+    /** Starts a new helper in place of one whose microphone is stuck (called when things are quiet) */
     onRestart: (what: string) => void;
     log?: (line: string) => void;
   }) {}
 
-  /** 헬퍼가 떴다 (ready). 지난 헬퍼의 일은 잊는다 */
+  /** The helper is up (ready). Forgets the previous helper's business */
   ready() { this.clear(); this.stuck = null; }
   down() {
     this.clear();
@@ -31,23 +31,23 @@ export class PressWatch {
     this.timer = setTimeout(() => {
       this.timer = null;
       this.stuck = null;
-      this.d.log?.(`  (뗌 신호가 ${Math.round(ms / 1000)}초 동안 안 와서 듣기를 끝내고 상자를 새로 띄워요)`);
+      this.d.log?.(`  (no release signal for ${Math.round(ms / 1000)} seconds, so ending listening and opening a new box)`);
       this.d.onLost();
     }, ms);
     (this.timer as any).unref?.();
   }
-  /** up, cancel, 헬퍼 종료 */
+  /** up, cancel, helper exit */
   done() { this.clear(); }
   micStuck(what?: string) {
     this.stuck = String(what ?? "") || "?";
-    this.d.log?.(`  (헬퍼의 마이크가 멈췄어요: ${this.stuck}. 말은 Claude Code가 들은 것으로 보내고, 조용해지면 상자를 새로 띄워요)`);
+    this.d.log?.(`  (the helper's mic stopped: ${this.stuck}. Speech is sent as heard by Claude Code, and a new box opens once it goes quiet)`);
   }
   micBack() {
     if (this.stuck === null) return;
     this.stuck = null;
-    this.d.log?.("  (헬퍼의 마이크가 뒤늦게 돌아왔어요. 상자는 그대로 둬요)");
+    this.d.log?.("  (the helper's mic came back late. Leaving the box as it is)");
   }
-  /** 자주 부른다. quiet: 사용자가 말하지 않고, 대답하는 중도 말하는 중도 아니다 */
+  /** Called often. quiet: the user is not speaking, and nothing is being answered or spoken */
   tick(quiet: boolean) {
     if (!quiet || this.stuck === null) return;
     const what = this.stuck;

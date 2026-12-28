@@ -1,10 +1,10 @@
-// Claude Code 지침 옮겨 오기 (2026-12-09, docs/spec/15-instr-import.md).
-//   에이드는 CLAUDE.md·AGENTS.md를 통째로 읽지 않는다(--setting-sources ""). 대신
-//   1. 켤 때와 메인 세션을 열 때 지침 파일의 문단 지문을 지난번 것과 견주고 (me/instr-sources.json),
-//   2. 바뀐 문단이 있을 때만 기억의 문의 옮겨 오기 갈래(Opus)에 묻고 (memory-gate.ts fromInstructions),
-//   3. 더하기·고치기·지우기 제안을 me/instr-proposals.json에 쌓는다. 받기·버리기는 커맨드 센터(cc/instr.py)에서 사용자가 한다.
-//   코드를 고치는 역할은 따로 저장소 지침 원본을 받는다 (rawBlock, cc/packs.ts).
-//   사용자 Claude Code 설정(settings.json)은 보지 않는다.
+// Bringing over Claude Code instructions (2026-12-09, docs/spec/15-instr-import.md).
+//   Aide does not read CLAUDE.md·AGENTS.md whole (--setting-sources ""). Instead
+//   1. at startup and when the main session opens, it compares the paragraph fingerprints of the instruction files with last time's (me/instr-sources.json),
+//   2. only when there are changed paragraphs, it asks the import branch of the memory gate (Opus) (memory-gate.ts fromInstructions),
+//   3. and it piles up add, edit, and delete proposals in me/instr-proposals.json. The user accepts or discards them in the command center (cc/instr.py).
+//   Roles that edit code separately receive the original repository instructions (rawBlock, cc/packs.ts).
+//   The user's Claude Code settings (settings.json) are not looked at.
 import { L } from "./lang.mjs";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -15,10 +15,10 @@ import * as mem from "./aide-memory.js";
 import * as PF from "./cc/packfolder.js";
 import { fromInstructions, type InstrItem, type InstrUnit } from "./memory-gate.js";
 
-/** 저장소 위에서 Claude Code가 읽는 지침 글 파일 (settings.json은 넣지 않는다) */
+/** Instruction text files that Claude Code reads on top of a repository (settings.json is not included) */
 export const NAMES = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"];
-const MAX_CHARS = 40_000; // 한 파일에서 보는 글의 끝
-export const RAW_CAP = 6_000; // 역할 카드에 싣는 원본 한 파일의 앞부분 (자동 메모리 목차와 같은 크기)
+const MAX_CHARS = 40_000; // the end of the text looked at in one file
+export const RAW_CAP = 6_000; // the leading part of one original file put on the role card (same size as the auto memory index)
 
 export const userFile = () => join(homedir(), ".claude", "CLAUDE.md");
 
@@ -40,7 +40,7 @@ function write(f: string, data: unknown) {
 const readText = (f: string) => { try { return readFileSync(f, "utf8"); } catch { return null; } };
 const hash = (t: string) => createHash("sha1").update(t.replace(/\s+/g, " ").trim()).digest("hex").slice(0, 12);
 
-/** 문단 나누기: 빈 줄, 목록 한 칸마다 한 문단. 제목은 문단이 아니라 뒤 문단의 머리. 코드 울타리 안은 나누지 않는다. */
+/** Splitting paragraphs: blank lines, and one paragraph per list item. A heading is not a paragraph but the head of the paragraph after it. Nothing is split inside a code fence. */
 export function units(text: string): InstrUnit[] {
   const out: InstrUnit[] = [], seen = new Set<string>();
   let head = "", cur: string[] = [], fence = false;
@@ -62,7 +62,7 @@ export function units(text: string): InstrUnit[] {
   return out;
 }
 
-/** 보는 파일과 갈 곳: 전역 CLAUDE.md → 나, 프로젝트 저장소의 지침 → 그 저장소를 쓰는 프로젝트들 */
+/** The files looked at and where they go: global CLAUDE.md → me, a project repository's instructions → the projects that use that repository */
 export function sources(): Source[] {
   const byFile = new Map<string, { id: string; name: string }[]>();
   for (const p of mem.packs() as any[]) {
@@ -80,7 +80,7 @@ export function sources(): Source[] {
 }
 
 export type Change = { source: Source; now: InstrUnit[]; added: InstrUnit[]; removed: InstrUnit[] };
-/** 지문 견주기 (모델 없음). 파일이 없고 전에도 없었으면 건너뛴다. */
+/** Comparing fingerprints (no model). A file that is missing now and was missing before is skipped. */
 export function scan(state: State = read<State>(P.instrSources(), { files: {} })): Change[] {
   const out: Change[] = [];
   for (const s of sources()) {
@@ -93,7 +93,7 @@ export function scan(state: State = read<State>(P.instrSources(), { files: {} })
   return out;
 }
 
-/** 에이드 서랍에서 이 파일에서 옮겨 와 아직 출처가 달린 줄 */
+/** Lines in Aide's drawers that were brought over from this file and still carry their source */
 function imported(file: string): { id: string; pack: string; text: string; h: string }[] {
   return (mem.packs() as any[]).flatMap((p) => (p.memories ?? [])
     .filter((m: any) => m.from?.file === file)
@@ -103,7 +103,7 @@ function imported(file: string): { id: string; pack: string; text: string; h: st
 export const proposals = (): Proposal[] => read<Proposal[]>(P.instrProposals(), []);
 const pid = () => `ip-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-/** 한 파일의 바뀐 문단 → 제안. Opus의 답을 코드가 다시 맞춘다: 있는 문단·줄·프로젝트만, 답하지 않은 줄은 지움. */
+/** One file's changed paragraphs → proposals. The code checks Opus's answer again: only existing paragraphs, lines and projects, and lines it did not answer for are removed. */
 async function one(c: Change, deps: { ask?: (s: string, p: string, sc: object) => Promise<any> }): Promise<Proposal[]> {
   const file = c.source.file, gone = new Set(c.removed.map((u) => u.h));
   const lines = imported(file).filter((l) => gone.has(l.h));
@@ -138,7 +138,7 @@ async function one(c: Change, deps: { ask?: (s: string, p: string, sc: object) =
 
 export type SyncResult = { files: number; made: number; closed: number; error?: string };
 let chain: Promise<unknown> = Promise.resolve();
-/** 견주고, 바뀐 파일만 Opus에 묻고, 제안을 쌓는다. 한 번에 하나씩 (켤 때와 세션 열 때가 겹쳐도). */
+/** Compare, ask Opus about changed files only, and pile up proposals. One at a time (even if startup and session opening overlap). */
 export function sync(deps: { ask?: (s: string, p: string, sc: object) => Promise<any> } = {}): Promise<SyncResult> {
   const job = chain.then(() => once(deps));
   chain = job.catch(() => {});
@@ -150,10 +150,10 @@ async function once(deps: { ask?: (s: string, p: string, sc: object) => Promise<
   const changes = scan(state), r: SyncResult = { files: changes.length, made: 0, closed: 0 };
   for (const c of changes) {
     let made: Proposal[];
-    try { made = await one(c, deps); } catch (e: any) { r.error = String(e?.message ?? e).slice(0, 160); continue; } // 지문을 그대로: 다음에 다시
+    try { made = await one(c, deps); } catch (e: any) { r.error = String(e?.message ?? e).slice(0, 160); continue; } // leave the fingerprints as they are: try again next time
     const has = new Set(c.now.map((u) => u.h)), all = proposals();
     for (const p of all) if (p.status === "open" && p.file === c.source.file && p.kind !== "delete" && !has.has(p.h)) { p.status = "gone"; p.decidedAt = new Date().toISOString(); r.closed++; }
-    // 같은 줄에 열린 고침·지움이 또 오면 새 것만 남긴다
+    // if another open edit or delete comes for the same line, keep only the new one
     for (const n of made) for (const p of all) if (p.status === "open" && n.target && p.target === n.target) { p.status = "gone"; p.decidedAt = new Date().toISOString(); r.closed++; }
     write(P.instrProposals(), [...all, ...made].slice(-300));
     r.made += made.length;
@@ -164,15 +164,15 @@ async function once(deps: { ask?: (s: string, p: string, sc: object) => Promise<
   return r;
 }
 
-/** 코드를 고치는 역할이 받는 저장소 지침 원본. 에이드 공통 규칙이 우선이라는 머리말과 함께. */
-const RAW_RULE = "사용자가 이 저장소에서 Claude Code에게 적어 둔 지침 원본이야. 이 저장소의 코드를 고칠 때 따르되, 에이드 공통 규칙과 어긋나면 에이드 공통 규칙이 우선이야.";
+/** The original repository instructions that roles editing code receive. Comes with a preamble saying Aide's common rules take priority. */
+const RAW_RULE = "These are the original instructions the user wrote for Claude Code in this repository. Follow them when changing this repository's code, but where they conflict with Aide's common rules, Aide's common rules take priority.";
 export function rawBlock(repos: string[]): { text: string; files: string[] } {
   const parts: string[] = [], files: string[] = [];
   for (const r of repos) for (const n of NAMES) {
     const f = join(r, n), t = readText(f)?.trim();
     if (!t) continue;
     files.push(f);
-    parts.push(`${f}${t.length > RAW_CAP ? ` (앞 ${RAW_CAP.toLocaleString()}자)` : ""}\n${t.slice(0, RAW_CAP)}`);
+    parts.push(`${f}${t.length > RAW_CAP ? ` (first ${RAW_CAP.toLocaleString()} characters)` : ""}\n${t.slice(0, RAW_CAP)}`);
   }
-  return { text: parts.length ? `[이 저장소의 Claude Code 지침] ${RAW_RULE}\n${parts.join("\n\n")}` : "", files };
+  return { text: parts.length ? `[Claude Code instructions for this repository] ${RAW_RULE}\n${parts.join("\n\n")}` : "", files };
 }

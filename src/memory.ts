@@ -1,6 +1,6 @@
-// Aide의 프로젝트별 기억. ChatGPT의 "프로젝트 + 주제별 대화" 구조를 로컬에 둔다.
-//   프로젝트 (예: MyProject) ─ 주제 (분석, 개발, 디자인, 마케팅, 기타) ─ 기억 (사실, 결정, 할 일)
-// 저장: data/memory.json (이 Mac에만, git 제외)
+// Aide's per-project memory. Keeps ChatGPT's "project + conversations by topic" structure locally.
+//   Project (e.g. MyProject) ─ Topic (analysis, development, design, marketing, other) ─ Memory (facts, decisions, to-dos)
+// Storage: data/memory.json (only on this Mac, excluded from git)
 import { L } from "./lang.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -35,7 +35,7 @@ function find(s: Store, nameOrId: string): Project | undefined {
   return s.projects.find((p) => p.id === nameOrId || norm(p.name) === q || p.aliases.some((a) => norm(a) === q));
 }
 
-/** 사용자의 말에 나온 프로젝트들 (이름이나 별칭이 들어 있으면) */
+/** Projects mentioned in the user's words (if a name or alias is included) */
 export function projectsIn(text: string): Project[] {
   const t = norm(text);
   return load().projects.filter((p) => [p.name, ...p.aliases].some((n) => norm(n).length >= 2 && t.includes(norm(n))));
@@ -83,26 +83,26 @@ export function updateProject(projectId: string, patch: { name?: string; aliases
   save(s);
 }
 
-/** 두뇌에 넘길 기억: 전체 프로젝트 이름 + 이번 말에 나온 프로젝트의 최근 기억 (주제별) */
+/** Memory to pass to the brain: all project names + recent memories (by topic) of the projects mentioned in this utterance */
 export function memoryContext(userText: string, hints: string[] = []): string {
   const all = listProjects();
   const lines: string[] = [];
   lines.push(
-    `\n[Aide의 프로젝트 기억]\n만든 프로젝트: ${all.length ? all.map((p) => `${p.name}${p.aliases.length ? ` (${p.aliases.join(", ")})` : ""}`).join(" / ") : "아직 없음"}`,
+    `\n[Aide's project memory]\nProjects created: ${all.length ? all.map((p) => `${p.name}${p.aliases.length ? ` (${p.aliases.join(", ")})` : ""}`).join(" / ") : "none yet"}`,
   );
-  if (hints.length) lines.push(`Command Center의 프로젝트(참고용, Aide 프로젝트로 만들지는 않음): ${hints.join(", ")}`);
+  if (hints.length) lines.push(`Command Center projects (for reference only; not created as Aide projects): ${hints.join(", ")}`);
   for (const p of projectsIn(userText)) {
-    lines.push(`\n■ ${p.name}의 최근 기억`);
+    lines.push(`\n■ Recent memory for ${p.name}`);
     for (const t of TOPICS) {
       const notes = p.notes.filter((n) => n.topic === t).slice(-8);
       if (notes.length) lines.push(`  [${t}] ` + notes.map((n) => `${new Date(n.at).toISOString().slice(0, 10)} ${n.text}`).join(" / "));
     }
-    if (!p.notes.length) lines.push("  (아직 기억 없음)");
+    if (!p.notes.length) lines.push("  (no memory yet)");
   }
   return lines.join("\n");
 }
 
-/** Command Center의 프로젝트 이름 (cc/projects.py에서 읽음, 제안용 힌트) */
+/** Command Center's project names (read from cc/projects.py, a hint for suggestions) */
 export function commandCenterProjects(): string[] {
   try {
     const src = readFileSync(resolve(CC_DIR(), "cc", "projects.py"), "utf8");

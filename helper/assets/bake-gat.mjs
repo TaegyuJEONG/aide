@@ -1,5 +1,5 @@
-// 역할의 갓 그림을 미리 굽는다: node helper/assets/bake-gat.mjs
-// 헤드리스 크롬으로 bake-gat.html을 열어 나온 PNG 판들을 helper/assets/gat/에 쓴다. build-app.sh가 앱 안(Resources/gat)에 넣는다.
+// Pre-bakes the gat (traditional Korean hat) images for the roles: node helper/assets/bake-gat.mjs
+// Opens bake-gat.html with headless Chrome and writes the resulting PNG sheets to helper/assets/gat/. build-app.sh puts them inside the app (Resources/gat).
 import { execFileSync } from "node:child_process";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,7 +11,7 @@ const dom = execFileSync(chrome, ["--headless=new", "--disable-gpu", "--allow-fi
   `--user-data-dir=${join(process.env.TMPDIR || "/tmp", "aide-bake-gat")}`, "--dump-dom", "file://" + join(here, "bake-gat.html")],
   { maxBuffer: 1 << 30, encoding: "utf8" });
 const m = dom.match(/<pre id="out">([\s\S]*?)<\/pre>/);
-if (!m || !m[1].startsWith("{")) { console.error("굽기 실패:", m ? m[1].slice(0, 300) : dom.slice(0, 300)); process.exit(1); }
+if (!m || !m[1].startsWith("{")) { console.error("Bake failed:", m ? m[1].slice(0, 300) : dom.slice(0, 300)); process.exit(1); }
 const out = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"));
 const dir = join(here, "gat"); mkdirSync(dir, { recursive: true });
 for (const [name, s] of Object.entries(out.sheets)) {
@@ -19,4 +19,4 @@ for (const [name, s] of Object.entries(out.sheets)) {
   out.meta[name] = s.n;
 }
 writeFileSync(join(dir, "meta.json"), JSON.stringify(out.meta, null, 1));
-console.log(Object.keys(out.sheets).length, "판 →", dir);
+console.log(Object.keys(out.sheets).length, "sheets →", dir);

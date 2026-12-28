@@ -1,22 +1,22 @@
-// 목소리는 한 줄로만 나간다 (2026-12-09, 이유: 한참 뒤 다시 말할 때 목소리가 겹친다).
-// 예전 src/voice.ts는 문장마다 afplay를 띄우고, 다음 문장은 앞 afplay를 띄운 때부터 그 문장 길이(speechMs)가 지나면 틀었다
-// (afplay는 소리가 끝난 뒤 1초쯤 더 살아 있어서 그 끝을 기다리면 사이가 벌어졌다). 앞 afplay가 소리를 늦게 시작하면 그 늦은 만큼
-// 두 문장이 동시에 났다: 오래 쉰 뒤의 첫 재생기가 그랬다. 이제 규칙은 코드로 하나다:
-//   - 하나뿐인 재생기(tts/player.swift, 플레이어 노드 하나에 줄 세움)가 있으면 문장은 거기에만 순서대로 넣는다. 다음 문장이
-//     언제 시작할지는 재생기가 앞 문장을 다 튼 뒤에 알려 준다 (시간을 어림하지 않는다).
-//   - 재생기가 없으면(빌드 전, 죽음) 따로 띄우는 재생기(afplay, say)는 한 번에 하나: 앞 것이 끝나야 다음 것을 띄운다.
-//   - 둘이 섞이지 않는다: 하나뿐인 재생기에 남은 문장이 있는 동안 따로 띄우지 않고, 따로 띄운 것이 도는 동안 재생기에 넣지 않는다.
-// 시험: scripts/test-voice-one.mts (가짜 재생기로 "동시에 소리 나는 둘"이 없음을 센다)
+// The voice goes out on one line only (2026-12-09, reason: when speaking again after a long while, the voices overlap).
+// The old src/voice.ts launched an afplay for each sentence, and played the next sentence once that sentence's length (speechMs) had passed since launching the previous afplay
+// (afplay stays alive about 1 second after the sound ends, so waiting for it to exit left gaps). If the previous afplay started its sound late, the two sentences
+// played at the same time for as long as it was late: the first player after a long rest did that. Now there is one rule, enforced by code:
+//   - If the single player (tts/player.swift, queued on one player node) exists, sentences go only into it, in order. When the next sentence
+//     starts is reported by the player after it has finished playing the previous one (no estimating of time).
+//   - If there is no player (before build, dead), separately launched players (afplay, say) run one at a time: the next is launched only after the previous one ends.
+//   - The two never mix: nothing is launched separately while the single player still has sentences left, and nothing goes into the player while a separately launched one is running.
+// Test: scripts/test-voice-one.mts (with a fake player, counts that there are no "two sounding at once")
 export type Got = { out: string; speechMs: number } | null;
 export type LineItem = { id: number; text: string; wav: Promise<Got>; first: boolean };
 export interface Player { play(id: number, path: string): void; stop(): void }
 export interface Solo { done: Promise<void>; kill(): void }
 export interface LineOut {
-  /** 하나뿐인 재생기: 준비됐으면 돌려준다 */
+  /** The single player: returned if it is ready */
   player(): Player | null;
-  /** 따로 띄우는 재생기 하나 (afplay, 소리 파일이 없으면 say). 끝나면 done이 풀린다 */
+  /** One separately launched player (afplay, or say if there is no sound file). done resolves when it ends */
   solo(item: LineItem, got: Got): Solo;
-  /** 문장 하나의 소리가 시작한다 (첫 문장은 LEAD 먼저): 자막이 따라간다 */
+  /** One sentence's sound starts (the first sentence after LEAD): the captions follow */
   onStart(text: string, speechMs: number, startAt: number): void;
   drop(path: string): void;
   sleep(ms: number): Promise<void>;
@@ -45,7 +45,7 @@ export class VoiceLine {
     this.idle = cb;
   }
 
-  /** 재생기가 알린다: 이 문장의 소리가 시작했다 */
+  /** The player reports: this sentence's sound has started */
   started(id: number, at: number) {
     const x = this.inPlayer.get(id);
     if (!x || x.announced) return;
@@ -53,7 +53,7 @@ export class VoiceLine {
     this.o.onStart(x.item.text, x.got?.speechMs ?? 0, at);
   }
 
-  /** 재생기가 알린다: 이 문장을 다 틀었다 (또는 틀지 못했다) */
+  /** The player reports: finished playing this sentence (or could not play it) */
   ended(id: number) {
     const x = this.inPlayer.get(id);
     if (!x) return;
@@ -62,7 +62,7 @@ export class VoiceLine {
     this.settle();
   }
 
-  /** 재생기가 죽었다: 그 안의 소리도 함께 멎었다. 남은 문장은 따로 띄우는 재생기로 */
+  /** The player died: the sound inside it stopped with it. The remaining sentences go to separately launched players */
   lost() {
     for (const id of [...this.inPlayer.keys()]) this.ended(id);
   }
@@ -97,7 +97,7 @@ export class VoiceLine {
         if (my !== this.gen) { if (got) this.o.drop(got.out); return; }
         this.queue.shift();
         const p = got ? this.o.player() : null;
-        // 말의 첫 문장: 상자에 먼저 보이고 LEAD만큼 기다린 뒤 소리를 낸다 (src/voice.ts LEAD)
+        // The first sentence of an utterance: shown in the box first, then the sound is made after waiting LEAD (src/voice.ts LEAD)
         const lead = item.first && !this.inPlayer.size;
         if (lead) {
           this.o.onStart(item.text, got?.speechMs ?? 0, this.o.now() + this.lead);
@@ -105,12 +105,12 @@ export class VoiceLine {
           if (my !== this.gen) { if (got) this.o.drop(got.out); return; }
         }
         if (p && got) {
-          // 하나뿐인 재생기: 줄 끝에 붙인다. 앞 문장이 끝나면 재생기가 이 문장의 시작을 알린다
+          // The single player: append to the end of the queue. When the previous sentence ends, the player reports the start of this one
           this.inPlayer.set(item.id, { item, got, announced: lead });
           p.play(item.id, got.out);
           continue;
         }
-        // 따로 띄우는 재생기: 하나뿐인 재생기에 남은 소리가 다 나간 뒤에, 한 번에 하나만
+        // Separately launched players: after all remaining sound in the single player has gone out, only one at a time
         while (this.inPlayer.size && my === this.gen) await this.o.sleep(50);
         if (my !== this.gen) { if (got) this.o.drop(got.out); return; }
         if (!lead) this.o.onStart(item.text, got?.speechMs ?? 0, this.o.now());

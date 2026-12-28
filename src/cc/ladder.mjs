@@ -1,10 +1,10 @@
 // The ladder, held in code (2026-12-09, the user asked for this). Two hooks in Aide's core plugin (stopguard.ts), so Claude Code runs them for every subagent of the
 // main: pack roles, aide-self:think, and Claude Code's own general-purpose.
-//   --stop   SubagentStop: a role that ends saying a page or site blocked it (403, 차단, 못 열었다, 필터를 못 눌렀다) is sent
+//   --stop   SubagentStop: a role that ends saying a page or site blocked it (403, 차단 "blocked", 못 열었다 "could not open it", 필터를 못 눌렀다 "could not click the filter") is sent
 //            back to the next rung it has not tried: Aide's Chrome by browse → a picture of that tab. A rung counts when
 //            the role's own transcript shows the call. A sign-in or a captcha that browse marked as
-//            the user's step ([사용자 몫]) ends the climb. With every rung tried, the report must carry its "§사다리" line.
-//            At most MAX_BACK times per role; Opus (rung ⑤) is the main's move (prompts.ts MAIN '못 할 것 같을 때').
+//            the user's step ([사용자 몫], "the user's part") ends the climb. With every rung tried, the report must carry its "§사다리" ("§ladder") line.
+//            At most MAX_BACK times per role; Opus (rung ⑤) is the main's move (prompts.ts MAIN '못 할 것 같을 때', "when it seems it can't be done").
 //   --start  SubagentStart: an agent Aide did not write (no "pack:role" name, e.g. general-purpose) gets the ladder rules,
 //            which Aide's own roles already carry in the common rules (prompts.ts LADDER, written next to this file as ladder.txt).
 // decideStop() and decideStart() are the whole rule, tested in scripts/test-ladder.mts. Any error: no decision.
@@ -67,10 +67,10 @@ export function target(uses, message) {
 }
 
 const NEXT = {
-  aide: (u) => `browse 도구로 ${u || "그 주소"}를 에이드 크롬 뒤 탭에 열어 (url만 주고 where는 비워). 받은 글과 칸·버튼(접근성 트리, @ref)으로 하던 일을 다시 해: 필터·탭·더 보기는 do "click @eN"으로 누르고, 다시 읽어.`,
-  shot: () => `같은 손(hand)으로 browse do "screenshot"을 불러 그 사진을 Read로 열어 봐: 접근성 트리에 없던 것(그림, 캔버스, 막는 창)이 보이면 사진 속 좌표로 do "clickxy X Y"를 눌러 하던 일을 다시 해.`,
+  aide: (u) => `Open ${u || "that address"} with the browse tool in a background tab of Aide's Chrome (give only the url and leave where empty). Redo what you were doing using the text you receive and the fields and buttons (accessibility tree, @ref): press filters, tabs, and "show more" with do "click @eN", then read again.`,
+  shot: () => `With the same hand, call browse do "screenshot" and open the image with Read to look at it: if you see something that wasn't in the accessibility tree (an image, a canvas, a blocking window), click it with do "clickxy X Y" using the coordinates in the image, and redo what you were doing.`,
 };
-const LABEL = { read: "웹 읽기", aide: "에이드 크롬", shot: "화면 사진" };
+const LABEL = { read: "Web read", aide: "Aide Chrome", shot: "screenshot" };
 
 /** the SubagentStop decision: { decision: "block", reason } or null */
 export function decideStop(input, lines) {
@@ -83,10 +83,10 @@ export function decideStop(input, lines) {
   if (results.some((t) => t.includes("[사용자 몫"))) return null; // a sign-in or a captcha: the user's step, said in the report
   const r = rungs(uses), url = target(uses, msg);
   const next = !r.aide ? "aide" : !r.shot ? "shot" : "";
-  const tried = Object.entries(r).filter(([, v]) => v).map(([k]) => LABEL[k]).join(", ") || "없음";
-  const rules = "보내기·제출·결제·가입·비밀번호 넣기는 하지 마. 로그인·캡차가 나오면 [사용자 몫]이니 browse가 적어 준 대로 부탁해. 429나 차단 화면이면 그 사이트는 멈춰.";
-  if (next) return { decision: "block", reason: `${MARK} 아직 "못 했다"로 끝내지 마: 사다리 칸이 남았어. 해 본 칸: ${tried}. 다음 칸: ${NEXT[next](url)} ${rules} 끝 보고 §자세히 아래에 "§사다리 칸: 결과 → …" 한 줄을 남겨.` };
-  if (!/§\s*사다리/.test(msg)) return { decision: "block", reason: `${MARK} 칸을 다 해 봤어 (${tried}). 끝 보고는 그대로 두고, §자세히 아래에 "§사다리 칸: 결과 → 칸: 결과" 한 줄만 더해서 다시 끝내 (메인이 이 줄을 보고 Opus로 올릴지 정해).` };
+  const tried = Object.entries(r).filter(([, v]) => v).map(([k]) => LABEL[k]).join(", ") || "none";
+  const rules = "Do not send, submit, pay, sign up, or enter passwords. If a sign-in or captcha appears, it is [사용자 몫] (the user's part), so ask the user the way browse tells you to. If you get a 429 or a block page, stop on that site.";
+  if (next) return { decision: "block", reason: `${MARK} Don't end with "I couldn't do it" yet: there are ladder rungs left. Rungs tried: ${tried}. Next rung: ${NEXT[next](url)} ${rules} Under §자세히 (details) in your final report, leave one line: "§사다리 rung: result → …".` };
+  if (!/§\s*사다리/.test(msg)) return { decision: "block", reason: `${MARK} You have tried all the rungs (${tried}). Keep your final report as it is, add just one line under §자세히 (details), "§사다리 rung: result → rung: result", and finish again (the main agent reads this line to decide whether to escalate to Opus).` };
   return null;
 }
 
@@ -94,7 +94,7 @@ export function decideStop(input, lines) {
 export function decideStart(input, ladderText) {
   const type = String(input?.agent_type ?? "");
   if (!ladderText || !type || type.includes(":")) return null;
-  return { hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: `[에이드] 이 일은 에이드가 맡겼어. 아래 사다리를 지켜.\n${ladderText}` } };
+  return { hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: `[Aide] Aide assigned you this task. Follow the ladder below.\n${ladderText}` } };
 }
 
 function transcript(input) {

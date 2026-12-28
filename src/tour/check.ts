@@ -1,5 +1,5 @@
-// Code checks a role's tour script before anyone is asked about it (2026-12-09, 둘러보기 1단계). The role writes the script
-// before its end report; when it ends, cc/main.ts runs this. Passed: the report is "둘러보기 준비됨". Failed: the role is
+// Code checks a role's tour script before anyone is asked about it (2026-12-09, tour stage 1). The role writes the script
+// before its end report; when it ends, cc/main.ts runs this. Passed: the report is "tour ready". Failed: the role is
 // sent back once with the steps that failed; failed again: the report is told and only the page is opened.
 // Where: a Chrome of its own, headless, with an empty profile (never the user's Chrome, never in front). A local page
 // (file, localhost) is checked as it will be played; an outside site may block a headless Chrome (2026-12-09, a
@@ -16,7 +16,7 @@ import { L } from "../lang.mjs";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CHROME = process.env.AIDE_CHECK_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-export type TourCheck = { ok: boolean; url?: string; /** the steps not found: "3 '제목': why" */ failed: string[]; /** it could not run at all */ why?: string };
+export type TourCheck = { ok: boolean; url?: string; /** the steps not found: "3 'title': why" */ failed: string[]; /** it could not run at all */ why?: string };
 
 /** what one line of tour.mjs --check's last JSON says */
 export function readCheck(out: string, url?: string): TourCheck {
@@ -52,7 +52,7 @@ export async function checkTour(scripts: string[], o: { timeoutMs?: number; log?
     const all: TourCheck = { ok: true, url, failed: [] };
     for (const s of scripts) {
       const r = await runOne(s, port, o.timeoutMs ?? 60_000);
-      o.log?.(`  (둘러보기 점검 ${s}: ${r.ok ? "통과" : r.why ?? r.failed.join(" / ")})`);
+      o.log?.(`  (tour check ${s}: ${r.ok ? "passed" : r.why ?? r.failed.join(" / ")})`);
       if (!r.ok) return { ...r, url: r.url ?? url, failed: r.failed.map((f) => (scripts.length > 1 ? `${s.split("/").pop()} ${f}` : f)) };
     }
     return all;

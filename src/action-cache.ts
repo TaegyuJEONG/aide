@@ -1,6 +1,6 @@
-// 코드 우선, 실패하면 화면 기반으로 폴백하는 실행기.
-// 1) 캐시에 저장된 Action(셀렉터)이 있으면 AI 없이 바로 실행한다.
-// 2) 없거나 실패하면 observe()로 화면을 분석해 Action을 새로 찾고, 실행한 뒤 캐시를 갱신한다.
+// An executor that goes code-first and falls back to screen-based on failure.
+// 1) If there is an Action (selector) saved in the cache, run it right away without AI.
+// 2) If there is none or it fails, analyze the screen with observe() to find a new Action, run it, then update the cache.
 import { L } from "./lang.mjs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -26,8 +26,8 @@ async function writeCache(cache: Cache) {
 
 export type StepResult = { source: "cache" | "learned" | "relearned"; action: Action; ms: number };
 
-// Stagehand의 act()는 다른 요소에 가려져 클릭이 먹히지 않아도 "성공"을 돌려준다.
-// 그래서 실행 결과를 verify()로 직접 확인하고, 통과해야만 성공으로 친다.
+// Stagehand's act() returns "success" even when the click has no effect because another element is covering the target.
+// So the result is checked directly with verify(), and it counts as success only if that passes.
 export async function step(
   stagehand: any,
   page: any,
@@ -47,7 +47,7 @@ export async function step(
       await writeCache(cache);
       return { source: "cache", action: cached.action, ms: Date.now() - t0 };
     } catch (err: any) {
-      console.warn(`  캐시된 셀렉터 실패 → 화면 기반으로 다시 찾아요 (${err.message?.slice(0, 120)})`);
+      console.warn(`  Cached selector failed → searching again from the screen (${err.message?.slice(0, 120)})`);
     }
   }
 

@@ -1,6 +1,6 @@
-// 스킬 녹화 2단계: rec.jsonl → 단계 목록 초안 → (사용자 확인) → ~/.aide/skills/<이름>/ 에 저장.
-//   정리는 모델 한 번(haiku). 실패하면 AI 없이 기록을 그대로 옮긴 초안을 쓴다.
-//   설계: command-center/docs/skill-recording-design.md 4장, 8장
+// Skill recording stage 2: rec.jsonl → draft list of steps → (user confirms) → saved to ~/.aide/skills/<name>/.
+//   Tidying up is one model call (haiku). If it fails, a draft that carries the record over as is, without AI, is used.
+//   Design: command-center/docs/skill-recording-design.md sections 4 and 8
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AIDE_HOME } from "./aide-memory.js";
@@ -16,16 +16,16 @@ export const KINDS = ["open", "click", "fill", "upload", "path", "judge", "ask",
 export type Kind = (typeof KINDS)[number];
 export type DraftStep = {
   kind: Kind;
-  text: string; // 사람이 읽는 한 줄 (사용자 언어)
-  target?: string; // open: 주소 / click·fill: 버튼·입력칸 이름
-  selector?: string; // 녹화된 셀렉터 (재생할 때 첫 번째로 시도)
-  value?: string; // fill: 넣을 값 또는 출처 ("me.surname", "paths.resume")
-  said?: string; // judge·answer·path: 사용자가 한 말 원문
-  by?: "aide" | "user"; // click·fill·upload: 녹화 때 누가 했는지 (재생은 에이드가 한다)
+  text: string; // one line for a person to read (in the user's language)
+  target?: string; // open: address / click·fill: name of the button or input field
+  selector?: string; // the recorded selector (tried first on replay)
+  value?: string; // fill: the value to enter or its source ("me.surname", "paths.resume")
+  said?: string; // judge·answer·path: the user's words as said
+  by?: "aide" | "user"; // click·fill·upload: who did it during recording (replay is done by Aide)
 };
 export type Draft = { name: string; slug: string; when: string; triggers: string[]; steps: DraftStep[]; dir: string; ai: boolean };
 
-/** 단계 종류 → 상자 아이콘 (src/icons.ts와 같은 타일) */
+/** step kind → box icon (same tiles as src/icons.ts) */
 export function stepIcon(s: DraftStep): string {
   if (s.kind === "open") return s.target ? siteIcon(s.target) : ICONS.web;
   return (
@@ -40,7 +40,7 @@ function readRec(dir: string): any[] {
   return readFileSync(join(dir, "rec.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 
-/** AI 없이: 기록 한 줄 = 단계 하나. 말은 판단 단계로 둔다. */
+/** Without AI: one line of the record = one step. Spoken words are kept as judge steps. */
 function plain(dir: string, rec: any[]): Draft {
   const steps: DraftStep[] = [];
   for (const e of rec) {
@@ -54,7 +54,7 @@ function plain(dir: string, rec: any[]): Draft {
     if (e.t === "aide" && /\?\s*$/.test(String(e.text))) steps.push({ kind: "ask", text: e.text });
   }
   const host = (() => { try { return new URL(rec.find((e) => e.url)?.url).host.replace(/^www\./, ""); } catch { return ""; } })();
-  const name = tr(`Recorded skill ${host}`.trim(), `녹화한 스킬 ${host}`.trim());
+  const name = tr(`Recorded skill ${host}`.trim(), `Recorded skill ${host}`.trim());
   return { name, slug: slugify(name), when: "", triggers: [], steps, dir, ai: false };
 }
 
@@ -62,9 +62,9 @@ const SCHEMA = {
   type: "object",
   required: ["name", "when", "triggers", "steps"],
   properties: {
-    triggers: { type: "array", items: { type: "string" }, description: "이 스킬을 다시 부를 때 사용자가 할 법한 짧은 말 3~5개" },
-    name: { type: "string", description: "짧은 스킬 이름 (3~6 단어)" },
-    when: { type: "string", description: "언제 쓰는지 한 문장" },
+    triggers: { type: "array", items: { type: "string" }, description: "3 to 5 short phrases the user would likely say to run this skill again" },
+    name: { type: "string", description: "Short skill name (3 to 6 words)" },
+    when: { type: "string", description: "One sentence on when to use it" },
     steps: {
       type: "array",
       items: {
@@ -96,21 +96,21 @@ Turn it into a short ordered step list that Aide can run next time, doing the pa
   fill (target = field name, keep selector; value = a literal value, a source like "me.surname", "me.email", "paths.resume", "paths.portfolio" when it is the user's own info, or "ask:<target>" when it comes from an ask step),
   upload (file input; value = source such as "paths.resume"),
   path (remember a folder/file location the user gave),
-  judge (the user asked Aide for a decision, e.g. "이거 지원할까?", and Aide judged: put the user's words in "said"; the steps after it run only if the judgement is positive),
-  ask (Aide must ask the user something here because the answer can differ each time, e.g. Aide asked "웹사이트 있어요?" and the user answered; text = the question, target = what is asked; later fills use value "ask:<target>"),
-  answer (Aide writes an answer to a form question from the user's portfolio; said = the user's instruction, e.g. "포트폴리오로 해줘"),
+  judge (the user asked Aide for a decision, e.g. "should I apply to this?", and Aide judged: put the user's words in "said"; the steps after it run only if the judgement is positive),
+  ask (Aide must ask the user something here because the answer can differ each time, e.g. Aide asked "do you have a website?" and the user answered; text = the question, target = what is asked; later fills use value "ask:<target>"),
+  answer (Aide writes an answer to a form question from the user's portfolio; said = the user's instruction, e.g. "use my portfolio for this"),
   confirm (the user must do or approve it themself: passwords, the final submit/send/pay).
-- One exchange becomes one step: the user's request + Aide's reply + the action that follows are a single step, not three. E.g. "이거 지원할까?" → Aide judges → "응 지원해" → Aide clicks Easy Apply = judge step, then click step (by aide).
-- When the user simply approves Aide's recommendation ("응", "지원해"), fold it into the judge step. Make a separate confirm step only when the user explicitly wants to be asked every time.
+- One exchange becomes one step: the user's request + Aide's reply + the action that follows are a single step, not three. E.g. "should I apply to this?" → Aide judges → "yes, apply" → Aide clicks Easy Apply = judge step, then click step (by aide).
+- When the user simply approves Aide's recommendation ("yes", "apply"), fold it into the judge step. Make a separate confirm step only when the user explicitly wants to be asked every time.
 - Spoken instructions are the most important part: never drop them. Put each one where it happened.
-- Drop noise: small talk, Aide's status chatter ("할게요", "열었어요"), screen looks, tabs only passing through, duplicate clicks, clicks on plain text.
+- Drop noise: small talk, Aide's status chatter ("I'll do it", "I opened it"), screen looks, tabs only passing through, duplicate clicks, clicks on plain text.
 - Only the click that actually sends something (Submit application, Send, Pay, Post) becomes a confirm step. Buttons that open or continue a form (Apply, Easy Apply, Next, Review, …more) stay click steps.
 - Never include passwords or secrets.
-- "triggers": 3-5 short things the user would say to run this again, in the user's language plus one English. Each must name what this skill is about (the company, site or task, e.g. "Acme 지원 열어 줘", "open the Acme application"). Never a phrase that fits any page, like "이거 지원할까", "지원해 줘" or "should I apply": those would run this skill on every posting. No questions.
+- "triggers": 3-5 short things the user would say to run this again, in the user's language plus one English. Each must name what this skill is about (the company, site or task, e.g. "open the Acme application"). Never a phrase that fits any page, like "should I apply to this", "apply for me" or "should I apply": those would run this skill on every posting. No questions.
 - "text" is one short line for the user to read, in ${ko() ? "Korean (short noun phrases like 'Easy Apply 누르기')" : "English (short imperative like 'Click Easy Apply')"}. "name" and "when" are in the same language.
 - Button names, page titles and the user's words are quoted as recorded; do not translate them.`;
 
-/** 녹화 폴더 → 초안. 모델 한 번, 실패하면 그대로 옮긴 초안. */
+/** Recording folder → draft. One model call; if it fails, a draft that carries the recording over as is. */
 export async function summarize(dir: string): Promise<Draft> {
   const rec = readRec(dir).filter((e) => e.t !== "start" && e.t !== "stop");
   const base = plain(dir, rec);
@@ -135,7 +135,7 @@ export async function summarize(dir: string): Promise<Draft> {
   }
 }
 
-/** 확인받은 초안을 저장한다: SKILL.md(사람이 읽음) + steps.json(재생기가 읽음) + rec.jsonl(원본) */
+/** Saves the confirmed draft: SKILL.md (read by people) + steps.json (read by the player) + rec.jsonl (original) */
 export function save(d: Draft): string {
   let slug = d.slug;
   const root = join(AIDE_HOME(), "skills");
@@ -160,7 +160,7 @@ export function save(d: Draft): string {
   writeFileSync(join(out, "SKILL.md"), md);
   writeFileSync(join(out, "steps.json"), JSON.stringify({ name: d.name, when: d.when, triggers: d.triggers, steps: d.steps }, null, 2) + "\n");
   copyFileSync(join(d.dir, "rec.jsonl"), join(out, "rec.jsonl"));
-  // 페이지 틀 씨앗: 녹화된 클릭·입력의 셀렉터를 그 페이지 틀에 적어 둔다 (재생기가 먼저 쓴다)
+  // Page frame seed: writes the selectors of recorded clicks and inputs into that page's frame (the player uses these first)
   for (const e of readRec(d.dir)) {
     const el = e.el ?? {};
     const name = el.name || el.nameAttr;

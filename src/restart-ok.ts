@@ -1,12 +1,12 @@
 // Aide or its box is restarted only after the user said so (2026-12-10). That day the main rebuilt and relaunched the box
 // on its own, in a turn started by a role's report, and restarts had become something that just happened.
 // What counts as the user's go-ahead is decided here, in code, from what was heard, not from the main's reading of it:
-//   - the user's own words that ask for a restart ("다시 켜 줘", "상자 다시 띄워"), not words about restarts in general
+//   - the user's own words that ask for a restart ("다시 켜 줘" = "turn it back on", "상자 다시 띄워" = "bring the box up again"), not words about restarts in general
 //     (words that also talk about asking, approval, or what happens by itself are not an order);
-//   - a yes to a question whose last sentence asks to restart ("… 지금 다시 켤까요?"): a bare yes taken by src/floor.ts;
-//   - a press of a box button whose label asks for it ("[버튼] … 다시 켜기").
+//   - a yes to a question whose last sentence asks to restart ("… 지금 다시 켤까요?" = "… shall I restart now?"): a bare yes taken by src/floor.ts;
+//   - a press of a box button whose label asks for it ("[버튼] … 다시 켜기" = "[button] … restart").
 // A go-ahead is used once and lasts GO_MS: a report read later cannot restart on an old yes. Words the code puts in for
-// itself ("[자동] …") are never one. Command Center's "다시 켜기" button does not come here: it is the user's own press
+// itself ("[자동] …" = "[auto] …") are never one. Command Center's "Restart" button does not come here: it is the user's own press
 // (src/restart.ts press: the same restart from there on).
 import { bus } from "./events.js";
 import { lastReply } from "./floor.js";
@@ -20,7 +20,7 @@ export const NOT_ORDER_RX = /(승인|허락|허가|묻고|물어|묻지|물은|�
 type Heard = { text: string; at: number; used: boolean };
 let heard: Heard | null = null;
 
-/** what the user just said or pressed (coworker and the main emit "heard"; "[자동] …" is code's own) */
+/** what the user just said or pressed (coworker and the main emit "heard"; "[자동] …" ("[auto] …") is code's own) */
 export function heardWords(text: string, now = Date.now()) {
   const t = String(text ?? "").trim();
   if (!t || /^\[(자동|auto)\]/i.test(t)) return;

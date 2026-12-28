@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>문서 · 커맨드 센터</title>
+<title>Docs · Command Center</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/wanted-sans@1.0.3/fonts/webfonts/static/split/WantedSans.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-/* 문서 (2026-12-07): a plain text page, like a dev team's docs. Every chapter is a file in the aide repo's
+/* Docs (2026-12-07): a plain text page, like a dev team's docs. Every chapter is a file in the aide repo's
    docs/spec, read as it is through /api/docs; nothing here is written twice. Korean first. */
 :root {
   --ink:#191f28; --ink-2:#333d4b; --ink-3:#4e5968; --ink-4:#6b7684; --ink-5:#8b95a1;
@@ -79,24 +79,24 @@ article figure.fig figcaption { font-size:13px; color:var(--ink-5); margin-top:6
 </head>
 <body>
 <header class="bar">
-  <a class="back" href="/" id="back">← 커맨드 센터</a>
-  <b>문서</b>
+  <a class="back" href="/" id="back">← Command Center</a>
+  <b>Docs</b>
   <span class="src" id="src"></span>
 </header>
 <div class="wrap">
-  <nav class="toc" id="toc" aria-label="장 목록"><p class="pending">불러오는 중…</p></nav>
-  <article id="doc"><p class="pending">불러오는 중…</p></article>
-  <aside class="here" id="here" aria-label="이 장에서"></aside>
+  <nav class="toc" id="toc" aria-label="Chapters"><p class="pending">Loading…</p></nav>
+  <article id="doc"><p class="pending">Loading…</p></article>
+  <aside class="here" id="here" aria-label="In this chapter"></aside>
 </div>
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-// Chapters are grouped by what they are about. A chapter with a new number lands in "그 밖" until it is placed here.
+// Chapters are grouped by what they are about. A chapter with a new number lands in "Other" until it is placed here.
 const GROUPS = [
-  ["처음 읽기", ["00"]],
-  ["에이드가 일하는 법", ["01", "02", "03", "04", "05", "14", "07"]],
-  ["커맨드 센터", ["06", "10", "11", "12", "13"]],
-  ["기록과 쓰는 법", ["08", "09", "README"]],
+  ["Start here", ["00"]],
+  ["How Aide works", ["01", "02", "03", "04", "05", "14", "07"]],
+  ["Command center", ["06", "10", "11", "12", "13"]],
+  ["Records and how to write", ["08", "09", "README"]],
 ];
 const DOC = { list: [], cur: null, dir: "" };
 const keyOf = c => c.num || c.file.replace(/\.md$/, "");
@@ -138,12 +138,12 @@ function render(md) {
     const auto = raw.match(/^<!-- 자동 (시작|끝): ([a-z-]+)/);
     if (auto) { flush(); out.push(auto[1] === "시작" ? `<div class="auto"><div class="auto-h">코드에서 자동으로 적은 칸 · ${esc(auto[2])}</div>` : `</div>`); continue; }
     if (/^\s*<!--.*-->\s*$/.test(raw)) continue;
-    // a figure: `![설명](figures/name.svg)` on its own line, an SVG in docs/spec/figures shown as an image (nothing in it runs)
+    // a figure: `![description](figures/name.svg)` on its own line, an SVG in docs/spec/figures shown as an image (nothing in it runs)
     const fig = raw.match(/^\s*!\[([^\]]*)\]\(figures\/([a-z0-9-]+\.svg)\)\s*$/);
     if (fig) {
       flush();
       const src = `/api/docs/figures/${fig[2]}`;
-      out.push(`<figure class="fig"><a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${esc(fig[1])}" loading="lazy"></a><figcaption>${esc(fig[1])} · <a href="${src}" target="_blank" rel="noopener">크게 보기</a></figcaption></figure>`);
+      out.push(`<figure class="fig"><a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${esc(fig[1])}" loading="lazy"></a><figcaption>${esc(fig[1])} · <a href="${src}" target="_blank" rel="noopener">View larger</a></figcaption></figure>`);
       continue;
     }
     if (/^\s*\|/.test(raw)) {
@@ -185,12 +185,12 @@ function render(md) {
 
 function drawToc() {
   const placed = new Set(GROUPS.flatMap(g => g[1]));
-  const groups = [...GROUPS, ["그 밖", DOC.list.map(keyOf).filter(k => !placed.has(k))]];
+  const groups = [...GROUPS, ["Other", DOC.list.map(keyOf).filter(k => !placed.has(k))]];
   $("#toc").innerHTML = groups.map(([name, keys]) => {
     const items = keys.map(k => DOC.list.find(c => keyOf(c) === k)).filter(Boolean);
     if (!items.length) return "";
     return `<div class="g">${esc(name)}</div>` + items.map(c => {
-      const title = c.file === "README.md" ? "스펙 쓰는 법" : c.title.replace(/^\d\d\s+/, "");
+      const title = c.file === "README.md" ? "How to write specs" : c.title.replace(/^\d\d\s+/, "");
       return `<a href="#${esc(idOf(c.file))}" data-doc="${esc(c.file)}" class="${DOC.cur === c.file ? "on" : ""}"><span class="n">${esc(c.num)}</span><span>${esc(title)}</span></a>`;
     }).join("");
   }).join("");
@@ -201,17 +201,17 @@ async function openDoc(file, at) {
   if (!c) return;
   DOC.cur = c.file;
   drawToc();
-  $("#doc").innerHTML = `<p class="pending">불러오는 중…</p>`;
+  $("#doc").innerHTML = `<p class="pending">Loading…</p>`;
   let md = "";
   try { const r = await fetch(`/api/docs/${encodeURIComponent(c.file)}`); if (!r.ok) throw new Error(await r.text()); md = await r.text(); }
-  catch (e) { $("#doc").innerHTML = `<p class="pending">이 장을 읽지 못했어요. ${esc(String(e.message || e).slice(0, 160))}</p>`; return; }
+  catch (e) { $("#doc").innerHTML = `<p class="pending">Couldn't read this chapter. ${esc(String(e.message || e).slice(0, 160))}</p>`; return; }
   if (DOC.cur !== c.file) return;
   const { html, heads } = render(md);
   const i = DOC.list.indexOf(c), prev = DOC.list[i - 1], next = DOC.list[i + 1];
   const nav = x => x ? `<a href="#${esc(idOf(x.file))}" data-doc="${esc(x.file)}">${x.file === "README.md" ? "스펙 쓰는 법" : esc(x.title)}</a>` : "<span></span>";
   $("#doc").innerHTML = `<p class="meta">${esc(DOC.dir)}/${esc(c.file)}</p>${html}<div class="foot-nav">${prev ? "← " + nav(prev) : "<span></span>"}${next ? `<span>${nav(next)} →</span>` : "<span></span>"}</div>`;
-  $("#here").innerHTML = heads.length ? `<p class="g">이 장에서</p>` + heads.map(h => `<a href="#${esc(idOf(c.file))}" data-at="${h.id}" class="h${h.lv}">${esc(h.text)}</a>`).join("") : "";
-  document.title = `${c.file === "README.md" ? "스펙 쓰는 법" : c.title} · 문서`;
+  $("#here").innerHTML = heads.length ? `<p class="g">In this chapter</p>` + heads.map(h => `<a href="#${esc(idOf(c.file))}" data-at="${h.id}" class="h${h.lv}">${esc(h.text)}</a>`).join("") : "";
+  document.title = `${c.file === "README.md" ? "How to write a spec" : c.title} · Docs`;
   if (at && document.getElementById(at)) document.getElementById(at).scrollIntoView();
   else window.scrollTo(0, 0);
 }
@@ -230,9 +230,9 @@ addEventListener("popstate", () => openDoc(fromHash() || DOC.list[0]?.file));
 
 (async () => {
   try { const d = await fetch("/api/docs").then(r => r.json()); DOC.list = d.chapters || []; DOC.dir = d.dir || ""; }
-  catch (_) { $("#toc").innerHTML = ""; $("#doc").innerHTML = `<p class="pending">문서 목록을 읽지 못했어요. 커맨드 센터 서버를 다시 시작해 주세요.</p>`; return; }
-  $("#src").textContent = `원본: ${DOC.dir}`;
-  if (!DOC.list.length) { $("#doc").innerHTML = `<p class="pending">문서가 없어요: ${esc(DOC.dir)}</p>`; return; }
+  catch (_) { $("#toc").innerHTML = ""; $("#doc").innerHTML = `<p class="pending">Couldn't read the document list. Please restart the Command Center server.</p>`; return; }
+  $("#src").textContent = `Source: ${DOC.dir}`;
+  if (!DOC.list.length) { $("#doc").innerHTML = `<p class="pending">No documents: ${esc(DOC.dir)}</p>`; return; }
   const want = fromHash();
   openDoc(DOC.list.some(c => c.file === want) ? want : DOC.list[0].file);
 })();

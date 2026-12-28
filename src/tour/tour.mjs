@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Aide's explanation tour (설명 투어), 2026-12-07.
 //
-// The user: 화면을 직접 가리키며 설명하는 것이 제품의 차별점 and 이해하는 순서대로: 먼저 보이고 그다음에 말한다.
+// The user: explaining by pointing directly at the screen is what sets the product apart, and in the order of understanding: first it shows, then it speaks.
 //
-// What went wrong before (12-05 "지식 지도 위계 둘러보기", the role's own transcript): one model round trip per part, the
+// What went wrong before (12-05 "touring the knowledge map hierarchy", the role's own transcript): one model round trip per part, the
 // first part took 2 min 25 s (2 min of it a `find /` for a screenshot), the role raised Chrome over the user's app
 // (activate), "pointing" was the whole board fitted to the screen, and the words came later as the main's retelling,
 // not with the picture. So: the role writes the whole tour ONCE as a script, and this code plays it. No model per step.
@@ -17,17 +17,17 @@
 //   2. Then the words, right away. The voice starts about half a second after the pen (Aide's voice shows a sentence
 //      450 ms before it sounds, voice.ts LEAD), never a long gap: temporal contiguity says words and picture together,
 //      not one after the other. The sentence is on screen at once, faint, and darkens as the voice reaches it.
-//   3. One thing per step, and the user sets the pace: 이전 · 멈춤 · 다음, ←/→/space/Esc (segmenting: learner-paced
+//   3. One thing per step, and the user sets the pace: 이전 (previous) · 멈춤 (pause) · 다음 (next), ←/→/space/Esc (segmenting: learner-paced
 //      pieces beat one continuous stream). Steps go on by themselves after a short look (dwell), unless paused.
 //   4. First step: how many steps and what they are (an outline), so each later step has a place to hang on (Ausubel's
 //      advance organizer; pre-training: names and parts before the whole works). Last step: the same parts numbered
 //      at once, one sentence of summary.
-//   5. A change is shown as 전 → 지금 next to the thing (step.change), the words say what it does now.
+//   5. A change is shown as before → now next to the thing (step.change), the words say what it does now.
 //   6. The user may stop and ask: pressing Aide's talk key pauses the tour (Aide's /events "listening"); when Aide has
-//      answered, 이어서 resumes from the step it stopped at. Going to another tab pauses it too.
+//      answered, 이어서 (continue) resumes from the step it stopped at. Going to another tab pauses it too.
 //
 // The user's screen stays theirs: the real mouse never moves (Aide's cursor is drawn on the page), nothing is focused,
-// and the tab is raised only with --front (the user pressed 둘러보기). Clicks in a step's "go" are plain DOM clicks on
+// and the tab is raised only with --front (the user pressed "take the tour"). Clicks in a step's "go" are plain DOM clicks on
 // the page's own tab buttons (navigation only: never send, delete or fill).
 //
 // Run (from the repo root):
@@ -40,18 +40,18 @@
 // Test only: --cdp <port> plays in another Chrome (headless) instead of the user's; --shots <dir> saves a picture per step.
 //
 // Script (the role writes it; selectors are checked with --check before playing):
-//   { "title": "기억 지도 둘러보기", "url": "http://127.0.0.1:8800/",
+//   { "title": "Memory map tour", "url": "http://127.0.0.1:8800/",
 //     "steps": [
-//       { "title": "한눈에", "target": "#mm-board", "mark": "spot", "outline": true, "say": "…네 걸음으로 볼게요…",
+//       { "title": "At a glance", "target": "#mm-board", "mark": "spot", "outline": true, "say": "…We'll look at it in four steps…",
 //         "go": [{ "click": "#tabs [data-s=aide]" }, …] },              reach the place first, shown as Aide clicking
-//       { "title": "에이드 기억", "target": ".mm-band.aide", "say": "…" },  mark: focus (default) | spot | none
+//       { "title": "Aide memory", "target": ".mm-band.aide", "say": "…" },  mark: focus (default) | spot | none
 //         focus: the rest of the page goes dark, only this part stays lit (focus → focus: the light slides over); spot: a light dim
 //         a small part (a button, a chip, one line) is also shown bigger in place while lit; "zoom": false never, "zoom": 1.6 that scale
 //       "gap" (script or step, ms, default 400): how long after the light lands the voice starts
 //       { "title": "…", "target": { "css": ".mm-r", "text": "Designer" }, "click": true, "say": "…" },
-//       { "title": "…", "target": "…", "change": { "before": "줄글 목록", "after": "세 칸 지도" }, "say": "…" },
-//       { "title": "정리", "target": "#mm-board", "mark": "spot", "number": true, "say": "…" } ],
-//     "bye": "둘러보기를 마쳤어요." }
+//       { "title": "…", "target": "…", "change": { "before": "Prose list", "after": "Three-column map" }, "say": "…" },
+//       { "title": "Summary", "target": "#mm-board", "mark": "spot", "number": true, "say": "…" } ],
+//     "bye": "That's the end of the tour." }
 // Words: one or two short sentences per step, no file names or paths; no * _ ` # (the voice drops them).
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -197,7 +197,7 @@ async function inject() { await evalp(`window.__aideTourEn = ${EN}`); await eval
 
 const last = script.steps.length - 1;
 let cur = Math.max(0, Math.min(last, Number(opt("--start") ?? 0)));
-let gen = 0;                 // each play() has its number: a press of 이전/다음/멈춤 makes older ones stop where they are
+let gen = 0;                 // each play() has its number: a press of previous/next/pause makes older ones stop where they are
 let state = "idle";
 let speaking = false;
 const report = [];
@@ -332,7 +332,7 @@ cdp.on = (m) => {
   if ((m.method === "Target.detachedFromTarget" && m.params?.sessionId === session) || (m.method === "Inspector.detached" && m.sessionId === session)) { log("tab gone"); mark("idle"); done(); }
 };
 
-// The user pressing Aide's talk key is a question: the tour waits, and offers 이어서 once Aide has answered.
+// The user pressing Aide's talk key is a question: the tour waits, and offers "continue" once Aide has answered.
 function listenToAide() {
   if (MUTE) return;
   const req = http.get(`${AIDE}/events`, (res) => {

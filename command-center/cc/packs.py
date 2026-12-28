@@ -178,7 +178,7 @@ def set_answer(pid, sid, value):
     if value:
         p = Path(value).expanduser()
         if not p.is_absolute() or not (p.is_file() if s["type"] == "file" else p.is_dir()):
-            return {"ok": False, "why": "파일이 없어요" if s["type"] == "file" else "폴더가 없어요"}
+            return {"ok": False, "why": "파일이 없어요" if s["type"] == "file" else "Folder not found"}
         value = _short(str(p.resolve()))
     f = d / "setup.json"
     try:

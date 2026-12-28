@@ -87,7 +87,7 @@ export async function readPage(max = PAGE_MAX, o: { app?: { pid?: number; app?: 
       const text = webText(chrome.text);
       Object.assign(base, { url: chrome.web, title: chrome.window.replace(/ - (Google )?Chrome( - .*)?$/, "") || base.title, text, more: chrome.more, rung: "a11y", error: undefined });
     } else {
-      base.why = chrome.ok ? "크롬이 페이지의 접근성 트리를 내놓지 않음: 화면 사진으로 봐" : chrome.why;
+      base.why = chrome.ok ? "Chrome does not expose the page's accessibility tree: look at it with a screenshot" : chrome.why;
       base.error ??= base.why;
     }
   }
@@ -115,33 +115,33 @@ export function pageBlock(p: Page, same: boolean, max = PAGE_MAX): string {
   if (p.noAccess) return `[${NO_AX()}]`;
   const app = seenApp(p);
   if (app) return appBlock(p, app, same, max);
-  const head = isChrome(p.front) ? "" : `맨 앞 앱은 ${p.front || "알 수 없음"}이고 크롬은 뒤에 있어. 아래는 크롬 앞 창의 탭이야.\n`;
-  if (!p.url) return `[크롬 탭 없음${p.front ? ` · 맨 앞 앱: ${p.front}` : ""}]`;
-  const lines = [`[사용자가 말을 시작한 순간의 크롬 탭] ${String(p.title ?? "").slice(0, 120)} · ${String(p.url).slice(0, 200)}`];
+  const head = isChrome(p.front) ? "" : `The frontmost app is ${p.front || "unknown"} and Chrome is behind it. Below is the tab of Chrome's front window.\n`;
+  if (!p.url) return `[No Chrome tab${p.front ? ` · frontmost app: ${p.front}` : ""}]`;
+  const lines = [`[Chrome tab at the moment the user started speaking] ${String(p.title ?? "").slice(0, 120)} · ${String(p.url).slice(0, 200)}`];
   if (head) lines.push(head.trim());
-  if (p.selected) lines.push(`[선택한 글] ${p.selected}`);
-  if (p.error && !p.text) lines.push(`[탭 내용을 읽지 못했어: ${p.error}]`);
-  else if (same) lines.push("[탭 내용: 지난 말 때와 같아]");
+  if (p.selected) lines.push(`[Selected text] ${p.selected}`);
+  if (p.error && !p.text) lines.push(`[Could not read the tab content: ${p.error}]`);
+  else if (same) lines.push("[Tab content: same as at the last utterance]");
   else {
     const t = String(p.text ?? ""), cut = t.slice(0, max), left = t.length - cut.length + (p.more ?? 0);
-    const how = "접근성 트리: 사람이 보는 그대로, 화면 아래와 페이지 안 창(iframe)까지";
-    if (t) lines.push(`[탭 내용 · ${how}${left > 0 ? ` · 앞 ${cut.length}자, 뒤 ${left}자는 look으로` : ""}]\n${cut}`);
-    if (p.controls?.length) lines.push(`[탭의 칸과 버튼]\n${p.controls.join("\n")}`);
+    const how = "accessibility tree: exactly what a person sees, including below the screen and in-page frames (iframes)";
+    if (t) lines.push(`[Tab content · ${how}${left > 0 ? ` · first ${cut.length} chars, use look for the remaining ${left}` : ""}]\n${cut}`);
+    if (p.controls?.length) lines.push(`[Fields and buttons in the tab]\n${p.controls.join("\n")}`);
   }
   return lines.join("\n");
 }
 
 function appBlock(p: Page, a: AppLook, same: boolean, max: number): string {
-  const lines = [`[사용자가 말을 시작한 순간의 맨 앞 앱] ${a.app}${a.window ? ` · 창: ${String(a.window).slice(0, 120)}` : ""}${a.how === "under-aide" ? " (에이드 상자 바로 밑의 창)" : ""}`];
-  if (!a.ok) lines.push(`[앱 창을 읽지 못했어: ${a.why}. 화면 사진으로 봐]`);
-  else if (same) lines.push("[앱 화면: 지난 말 때와 같아]");
-  else if (!a.text.trim()) lines.push("[앱 화면 · 접근성 트리: 이 앱은 글을 내놓지 않았어. 화면 사진으로 봐]");
+  const lines = [`[Frontmost app at the moment the user started speaking] ${a.app}${a.window ? ` · window: ${String(a.window).slice(0, 120)}` : ""}${a.how === "under-aide" ? " (the window directly under the Aide box)" : ""}`];
+  if (!a.ok) lines.push(`[Couldn't read the app window: ${a.why}. Look at the screenshot]`);
+  else if (same) lines.push("[App screen: same as at the last utterance]");
+  else if (!a.text.trim()) lines.push("[App screen · accessibility tree: this app exposed no text. Look at the screenshot]");
   else {
     const cut = a.text.slice(0, max), left = a.text.length - cut.length + (a.more ?? 0);
-    const off = a.onScreen === false ? " (이 창은 지금 화면에 없어: 다른 데스크톱이거나 숨겨짐)" : "";
-    lines.push(`[앱 화면 · 접근성 트리: 화면에 보이는 부분, 앱이 내놓은 글 그대로${off}${left > 0 ? ` · 앞 ${cut.length}자, 뒤 ${left}자는 look으로` : ""}]\n${cut}`);
+    const off = a.onScreen === false ? " (this window is not on screen right now: it's on another desktop or hidden)" : "";
+    lines.push(`[App screen · accessibility tree: the part visible on screen, text exactly as the app exposes it${off}${left > 0 ? ` · first ${cut.length} chars, use look for the remaining ${left}` : ""}]\n${cut}`);
   }
-  if (p.url) lines.push(`[뒤에 있는 크롬 탭] ${String(p.title ?? "").slice(0, 120)} · ${String(p.url).slice(0, 200)} (그 탭의 글은 look에 app "Chrome"으로)`);
+  if (p.url) lines.push(`[Chrome tab behind] ${String(p.title ?? "").slice(0, 120)} · ${String(p.url).slice(0, 200)} (for that tab's text, call look with app "Chrome")`);
   return lines.join("\n");
 }
 

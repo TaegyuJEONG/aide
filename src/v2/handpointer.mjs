@@ -1,4 +1,4 @@
-// Aide's cursor where a Writer's hand presses (2026-12-07, D47, docs/common-rules.md; was the '나' line me-2: 클릭할 때 포인터가 보인다). The hand presses through Chrome's debugging connection, so nothing moves on screen and
+// Aide's cursor where a Writer's hand presses (2026-12-07, D47, docs/common-rules.md; was the 'me' line me-2: the pointer is visible when clicking). The hand presses through Chrome's debugging connection, so nothing moves on screen and
 // a user who looks at the tab sees fields change by themselves. cdpmux.mjs asks this drawing first for each mouse move and
 // press of a Writer's hand in an application tab: when the tab is in front, Aide's own cursor (the tour's arrow, tag AIDE)
 // glides to the spot and shows the press; in a background tab it draws nothing and the hand does not wait.

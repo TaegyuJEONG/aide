@@ -1,7 +1,7 @@
-// 서브 에이전트(역할)의 모양: 갓 쓴 혼불 (2026-12-06 사용자 확정, 6차 시안).
-// 출처: command-center/docs/aide-look/gat5.js(입체 모형) + gat6.js(움직임). 앱에 넣으려고 필요한 것만 옮겼다.
-// 바꾼 것: 움직임이 한 바퀴마다 정확히 이어지게(미리 구운 그림을 되풀이해 돌리므로) 꼬리 흔들림과 도는 빠르기를 한 바퀴 길이에 맞췄다.
-// 같은 코드를 커맨드 센터(cc/app.html)에도 넣었다. 하나를 고치면 다른 쪽도 같이 고친다.
+// The look of a subagent (role): a soul flame wearing a gat (traditional Korean hat) (confirmed by the user 2026-12-06, 6th mockup).
+// Source: command-center/docs/aide-look/gat5.js (3D model) + gat6.js (motion). Only what was needed to put it in the app was carried over.
+// What changed: the tail sway and rotation speed were fitted to the length of one loop, so that the motion joins up exactly on every loop (since pre-baked images are played on repeat).
+// The same code is also in the command center (cc/app.html). If you fix one, fix the other too.
 const GAT = (() => {
   const K5 = "#121317";
   const SOUL = { pm: "#e2b23c", coder: "#3fa9c9", designer: "#de6f9c", bd: "#e88f4c", "career coach": "#6f8fe0", applier: "#3bb58c", other: "#8f9bb3" };
@@ -50,11 +50,11 @@ const GAT = (() => {
     return `<defs><radialGradient id="${id}s"><stop offset="0" stop-color="#fff" stop-opacity="${core}"/><stop offset=".28" stop-color="${c}" stop-opacity="${op + .25}"/><stop offset=".7" stop-color="${c}" stop-opacity="${op * .45}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient><filter id="${id}b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="3.2"/></filter></defs><ellipse cx="${x}" cy="${y}" rx="${s * 2.1}" ry="${s * 2.1}" fill="url(#${id}s)" filter="url(#${id}b)"/>`;
   }
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  // 한 장 그리기. st: { elev, roll, yaw, glow, amp, tail, time, loop }. size <= 30이면 꼬리 없이 혼을 또렷한 점으로.
-  // box: 그림 영역(viewBox). 기본은 시안과 같고, 구울 때는 꼬리까지 담기게 넓힌다.
+  // Draw one frame. st: { elev, roll, yaw, glow, amp, tail, time, loop }. If size <= 30, draw the soul as a crisp dot with no tail.
+  // box: the drawing area (viewBox). The default is the same as the mockup; when baking, it is widened so the tail fits too.
   function svg(color, size, st, id, box = [-58, -50, 116, 110]) {
     const sm = size <= 30, pr = cam(st), sh = SH;
-    // 갓도 역할 색 (2026-12-06, 이유: 갓 자체를 롤 색으로). 불투명한 먹빛은 그대로, 색조만 그 역할 색: 먹에 역할 색을 섞는다.
+    // The gat (traditional Korean hat) also takes the role color (2026-12-06, reason: the gat itself in the role color). The opaque ink tone stays as is, only the hue becomes that role's color: mix the role color into the ink.
     const K = mix(color, K5, .6), Ktop = mix(color, K5, .38), Khi = mix(color, K5, .48), Kcap = mix(color, K5, .25);
     const u = clamp((8 - st.elev) / 22, 0, 1);
     const top = t => mix(Ktop, K, Math.min(1, t * 1.25));
@@ -74,7 +74,7 @@ const GAT = (() => {
     const [bx, by, bw, bh] = box;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bx} ${by} ${bw} ${bh}" width="${size}" height="${(size * bh / bw).toFixed(1)}" aria-hidden="true" style="overflow:visible">${body}</svg>`;
   }
-  // 상태별 움직임 (t = 초). 쉼은 멈춘 한 장. 생각은 한 바퀴 9초, 대답은 12초: 정확히 되풀이된다.
+  // Motion per state (t = seconds). Rest is a single still frame. One loop is 9 seconds for thinking and 12 seconds for answering: it repeats exactly.
   const STATE = {
     rest:  { loop: 0, f: () => ({ elev: 24, roll: -8, yaw: 0, glow: .55, amp: .9, tail: .45, time: 0 }) },
     think: { loop: 9, f: t => ({ elev: 7 + 20 * Math.sin(t * 2 * Math.PI / 9), roll: -10, yaw: t * 40, glow: .9, amp: 1, tail: 1, time: t, loop: 9 }) },

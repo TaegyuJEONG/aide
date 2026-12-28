@@ -1,11 +1,11 @@
-// Greenhouse 지원서를 AI 없이 채운다 (화면을 보고 추측하지 않는다).
-//   Greenhouse 공개 API(boards-api.greenhouse.io ... ?questions=true)가 질문·필드 이름·종류·필수·선택지를 준다.
-//   새 폼(job-boards.greenhouse.io)의 칸 id는 그 필드 이름과 같다 (#first_name, #question_123).
-//   → 정해진 칸에 진짜 키 입력·진짜 클릭으로 넣고, 넣은 뒤 다시 읽어 확인한다. 제출(Submit)은 절대 누르지 않는다.
-// 지원자 정보와 다시 쓸 답은 지원자 프로필(~/.aide/projects/jobsearch/shared/profile.json, profile.ts)에서 온다:
+// Fills in Greenhouse applications without AI (it does not look at the screen and guess).
+//   The Greenhouse public API (boards-api.greenhouse.io ... ?questions=true) gives the questions, field names, types, required flags and options.
+//   In the new form (job-boards.greenhouse.io), a box's id is the same as that field name (#first_name, #question_123).
+//   → Values go into the set boxes with real keystrokes and real clicks, then are read back to verify. Submit is never pressed.
+// Applicant information and reusable answers come from the applicant profile (~/.aide/projects/jobsearch/shared/profile.json, profile.ts):
 //   { "profile": { "first_name", "last_name", "email", "phone", "country", "linkedin", "website" },
-//     "answers": { "<질문 글 소문자>": "<답>" } }   // 비자·이주처럼 회사마다 같은 답
-// 참고: career-ops modes/apply.md (제출 전 멈춤, 필수 칸 확인, react-select 주의)
+//     "answers": { "<question text in lowercase>": "<answer>" } }   // answers that are the same at every company, like visa and relocation
+// Reference: career-ops modes/apply.md (stop before submitting, check required boxes, watch out for react-select)
 import { L } from "./lang.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,15 +28,15 @@ export type FillReport = {
   job: Job;
   filled: { label: string; value: string }[];
   failed: { label: string; why: string }[];
-  ask: Item[]; // 필수인데 답이 없다 → 사용자에게 묻는다
-  consent: Item[]; // 동의·약관: 사용자가 직접 체크
-  emptyRequired: string[]; // 마지막 확인에서 비어 있는 필수 칸
+  ask: Item[]; // required but there is no answer → ask the user
+  consent: Item[]; // consent and terms: the user checks these themselves
+  emptyRequired: string[]; // required boxes still empty at the final check
 };
 
 export function applicant(): Applicant {
   const d = prof.legacy();
   const a: Applicant = { profile: { ...d.profile }, answers: { ...d.answers } };
-  // 프로필에 없는 연락처는 이력서에서 한 번 뽑아 둔다 (이름은 추측하지 않는다: 물어본다)
+  // contact details missing from the profile are pulled once from the resume (the name is not guessed: it is asked)
   if (!a.profile.email || !a.profile.phone || !a.profile.linkedin) {
     const r = readResume();
     if (r.ok) {
@@ -51,13 +51,13 @@ export function applicant(): Applicant {
   }
   return a;
 }
-/** 사용자에게 받은 답을 프로필의 저장된 답으로 (같은 질문에 다시 쓴다). 그 답이 알려 주는 사실은 뒤에서 프로필에 정리된다. */
+/** Saves an answer received from the user as a stored answer in the profile (reused for the same question). The facts that answer reveals are organized into the profile later. */
 export function saveAnswers(answers: Record<string, string>) {
   if (Object.keys(answers).length) void gate.answered(answers);
 }
 export const key = (label: string) => label.toLowerCase().replace(/\s+/g, " ").trim();
 
-/** 공고 주소에서 보드 이름과 공고 번호를 뽑는다. 회사 사이트에 끼워 넣은 폼(gh_jid=)은 board를 따로 줘야 한다. */
+/** Extracts the board name and the job posting number from the posting address. A form embedded in a company site (gh_jid=) needs board given separately. */
 export function parseUrl(url: string, board?: string): { board: string; id: string } | null {
   const m = url.match(/(?:job-boards|boards)(?:\.eu)?\.greenhouse\.io\/(?:embed\/job_app\?for=)?([\w-]+)\/jobs\/(\d+)/);
   if (m) return { board: m[1], id: m[2] };
@@ -70,7 +70,7 @@ export function parseUrl(url: string, board?: string): { board: string; id: stri
 
 export async function fetchJob(board: string, id: string): Promise<Job> {
   const r = await fetch(`https://boards-api.greenhouse.io/v1/boards/${board}/jobs/${id}?questions=true`);
-  if (!r.ok) throw new Error(`Greenhouse에서 공고를 못 찾았어요 (${r.status}).`);
+  if (!r.ok) throw new Error(`Couldn't find the job posting on Greenhouse (${r.status}).`);
   const j: any = await r.json();
   return {
     board,
@@ -91,12 +91,12 @@ const PROFILE: [RegExp, string][] = [
   [/^phone$/, "phone"],
 ];
 
-/** 질문마다 무엇으로 채울지 정한다. answers(이번에 사용자에게 받은 답)가 저장된 답·프로필보다 먼저다. */
+/** Decides what to fill in for each question. answers (the answers received from the user this time) come before stored answers and the profile. */
 export function plan(job: Job, given: Record<string, string> = {}): Item[] {
   const me = applicant();
   const items: Item[] = [];
   for (const q of job.questions) {
-    // 이력서는 파일 칸 하나만 (붙여넣기 textarea는 건너뜀). 다른 질문은 첫 필드.
+    // only one file box for the resume (the paste textarea is skipped). For other questions, the first field.
     const f = q.fields.find((x) => x.type === "input_file") ?? q.fields[0];
     if (!f) continue;
     const options = (f.values ?? []).map((v) => String(v.label));
@@ -113,7 +113,7 @@ export function plan(job: Job, given: Record<string, string> = {}): Item[] {
     if (g != null && g !== "") Object.assign(it, { value: String(g), source: "given" });
     else if (prof && me.profile[prof]) Object.assign(it, { value: me.profile[prof], source: "profile" });
     else if (kind !== "consent" && kind !== "text" && me.answers[key(q.label)]) Object.assign(it, { value: me.answers[key(q.label)], source: "saved" });
-    // 선택지 답은 정확한 선택지 글로 맞춘다 (앞글자만 맞으면 다른 항목이 골라질 수 있다)
+    // an option answer is matched to the exact option text (matching only the first letters could select a different item)
     if (it.value && options.length) {
       const exact = options.find((o) => o.toLowerCase() === it.value!.toLowerCase()) ?? options.find((o) => o.toLowerCase().startsWith(it.value!.toLowerCase()));
       if (exact) it.value = exact;
@@ -124,7 +124,7 @@ export function plan(job: Job, given: Record<string, string> = {}): Item[] {
   return items;
 }
 
-/** 사용자에게 받은 답 중 회사마다 같은 것(비자·이주 등)을 저장해 다음 지원에 쓴다. */
+/** Saves those answers from the user that are the same at every company (visa, relocation, etc.) for use in the next application. */
 function remember(items: Item[]) {
   const given: Record<string, string> = {};
   for (const it of items) if (it.source === "given" && (it.kind === "knockout" || it.kind === "choice") && it.value) given[key(it.label)] = it.value;
@@ -141,8 +141,8 @@ const key1 = (k: "ArrowDown" | "Enter") => {
   ];
 };
 
-/** 칸을 화면 가운데로 옮기고(바로, 부드러운 스크롤 없이) 포인터로 가리킨 뒤 코드로 포커스한다.
- *  좌표 클릭은 스크롤 중이면 옆 칸을 누른다 (성이 이메일 칸에 들어갔다). */
+/** Moves the box to the center of the screen (instantly, without smooth scrolling), points at it with the pointer, then focuses it by code.
+ *  A coordinate click during scrolling hits the neighboring box (the last name went into the email box). */
 export async function focusField(t: Target, el: string): Promise<boolean> {
   const ok = await evaluate<boolean>(t, `(() => { const e = ${el}; if (!e) return false; e.scrollIntoView({ block: "center", behavior: "instant" }); return true; })()`);
   if (!ok) return false;
@@ -152,52 +152,52 @@ export async function focusField(t: Target, el: string): Promise<boolean> {
 
 async function fillText(t: Target, id: string, text: string): Promise<string | null> {
   const el = BY_ID(id);
-  if (!(await focusField(t, el))) return "칸을 못 찾았어요";
-  // 고른 글 위에 실제 입력 이벤트로 넣는다 (React가 받는다). 키 하나씩 치면 '.'(46)이 Delete 키로 읽힌다.
+  if (!(await focusField(t, el))) return "Couldn't find the field";
+  // inserted over the selected text with a real input event (React receives it). Typing key by key makes '.'(46) read as the Delete key.
   await send(t, [{ method: "Input.insertText", params: { text } }]);
   await wait(150);
   const got = await evaluate<string>(t, `(() => { const e = ${el}; return e ? String(e.value ?? '') : ''; })()`);
-  if (got.trim() !== text.trim()) return `넣은 값이 안 남았어요 (지금: ${JSON.stringify(got.slice(0, 40))})`;
+  if (got.trim() !== text.trim()) return `The entered value didn't stick (now: ${JSON.stringify(got.slice(0, 40))})`;
   return null;
 }
 
-/** react-select: 칸에 포커스하고 선택지 글을 쳐서 목록을 좁힌 뒤, 맞는 항목까지 ↓로 가서 Enter. 고른 값을 다시 읽어 확인한다. */
+/** react-select: focus the box, type the option text to narrow the list, then go ↓ to the matching item and press Enter. The chosen value is read back to verify. */
 async function fillSelect(t: Target, id: string, label: string): Promise<string | null> {
   const input = BY_ID(id);
   const cur = () => evaluate<string>(t, `(() => { const c = (${input})?.closest('.select-shell, .select__container'); const v = c?.querySelector('[class*="single-value"], [class*="multi-value__label"]'); return v ? v.innerText.trim() : ''; })()`);
   if ((await cur()).toLowerCase() === label.toLowerCase()) return null;
-  if (!(await focusField(t, input))) return "선택 칸을 못 찾았어요";
-  await send(t, key1("ArrowDown")); // 글자만 넣으면 목록이 안 열린다: ↓로 먼저 연다
+  if (!(await focusField(t, input))) return "Couldn't find the dropdown field";
+  await send(t, key1("ArrowDown")); // inserting text alone does not open the list: open it with ↓ first
   await wait(250);
   await send(t, [{ method: "Input.insertText", params: { text: label.length > 40 ? label.slice(0, 40) : label } }]);
   await wait(600);
-  // 같은 글이 먼저, 없으면 그 글로 시작하는 항목 (나라 칸은 "Germany +49"처럼 번호가 붙는다)
+  // the identical text first, otherwise an item starting with that text (the country box appends a number, as in "Germany +49")
   const L = JSON.stringify(label.toLowerCase());
   const idx = await evaluate<number>(t, `(() => { const os = [...document.querySelectorAll('[id^="react-select-${id}-option"]')].map(o => o.innerText.trim().toLowerCase()); let i = os.indexOf(${L}); if (i < 0) i = os.findIndex(o => o.startsWith(${L})); return i; })()`);
-  if (idx < 0) return "맞는 선택지가 목록에 없어요";
+  if (idx < 0) return "No matching option in the list";
   const chosen = await evaluate<string>(t, `(document.querySelectorAll('[id^="react-select-${id}-option"]')[${idx}]?.innerText || '').trim()`);
-  // 목록이 열리면 첫 항목에 초점이 있다
+  // when the list opens, the focus is on the first item
   const calls = [];
   for (let i = 0; i < idx; i++) calls.push(...key1("ArrowDown"));
   calls.push(...key1("Enter"));
   await send(t, calls);
   await wait(300);
   const got = await cur();
-  // 나라 칸은 고른 뒤 "+49"처럼 번호만 보인다: 고른 항목 글에 그 값이 들어 있으면 맞다
-  if (!got || !(got.toLowerCase().startsWith(label.toLowerCase()) || chosen.replace(/\s+/g, "").endsWith(got.replace(/\s+/g, "")))) return `골라지지 않았어요 (지금: ${JSON.stringify(got)})`;
+  // after selection the country box shows only a number like "+49": it is correct if the chosen item's text contains that value
+  if (!got || !(got.toLowerCase().startsWith(label.toLowerCase()) || chosen.replace(/\s+/g, "").endsWith(got.replace(/\s+/g, "")))) return `The option wasn't selected (now: ${JSON.stringify(got)})`;
   return null;
 }
 
-/** 예전 폼(boards.greenhouse.io)의 보통 <select>. */
+/** The ordinary <select> of the old form (boards.greenhouse.io). */
 async function fillNativeSelect(t: Target, id: string, label: string): Promise<string | null> {
   const ok = await evaluate<boolean>(
     t,
     `(() => { const s = ${BY_ID(id)}; if (!s || s.tagName !== 'SELECT') return false; const o = [...s.options].find(o => o.text.trim().toLowerCase() === ${JSON.stringify(label.toLowerCase())}); if (!o) return false; s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`,
   );
-  return ok ? null : "선택지를 못 찾았어요";
+  return ok ? null : "Couldn't find the option";
 }
 
-/** 마지막 확인: 화면의 필수 칸을 모두 훑어 빈 것을 돌려준다 (career-ops 7b). */
+/** Final check: goes through all required boxes on the screen and returns the empty ones (career-ops 7b). */
 export async function emptyRequired(t: Target): Promise<string[]> {
   return evaluate<string[]>(
     t,
@@ -214,7 +214,7 @@ export async function emptyRequired(t: Target): Promise<string[]> {
   );
 }
 
-/** 화면 위에서 아래로 칸 순서 (API 순서는 화면 순서와 다르다). 이력서 칸은 upload-label-<field> 그룹으로 잡는다. */
+/** Box order from top to bottom on the screen (the API order differs from the screen order). The resume box is located by the upload-label-<field> group. */
 async function screenOrder(t: Target): Promise<string[]> {
   return evaluate<string[]>(
     t,
@@ -225,7 +225,7 @@ async function screenOrder(t: Target): Promise<string[]> {
   );
 }
 
-/** 칸 상태: 채워졌나, 빨간 오류가 있나 (aria-invalid 또는 #<id>-error 글). */
+/** Box state: whether it is filled, and whether it has a red error (aria-invalid or the #<id>-error text). */
 async function fieldState(t: Target, id: string): Promise<{ filled: boolean; error: string }> {
   return evaluate(
     t,
@@ -244,14 +244,14 @@ async function fieldState(t: Target, id: string): Promise<{ filled: boolean; err
 
 export type Step = {
   job: Job;
-  filled: { label: string; value: string }[]; // 이번에 채운 칸 (화면 순서)
-  next?: { field: string; label: string; kind: Kind | "error"; options: string[]; why: string }; // 멈춘 칸 하나
-  done: boolean; // 끝까지 갔고 필수 칸이 다 찼다
+  filled: { label: string; value: string }[]; // boxes filled this time (screen order)
+  next?: { field: string; label: string; kind: Kind | "error"; options: string[]; why: string }; // the one box where it stopped
+  done: boolean; // reached the end and all required boxes are filled
   emptyRequired: string[];
 };
 
-/** 화면 위에서부터 한 칸씩 채운다. 답을 모르는 필수 칸·동의 칸·빨간 오류 칸을 만나면 거기서 멈추고 그 하나만 돌려준다.
- *  사용자가 답하면 answers에 넣어 다시 부른다 (이미 찬 칸은 건너뛴다). Submit은 누르지 않는다. */
+/** Fills one box at a time from the top of the screen. On meeting a required box with an unknown answer, a consent box or a box with a red error, it stops there and returns only that one.
+ *  When the user answers, put it in answers and call again (already filled boxes are skipped). Submit is not pressed. */
 export async function fill(t: Target, job: Job, given: Record<string, string>, resume?: string): Promise<Step> {
   const step: Step = { job, filled: [], done: false, emptyRequired: [] };
   let ready = false;
@@ -263,13 +263,13 @@ export async function fill(t: Target, job: Job, given: Record<string, string>, r
     step.next = { field: "", label: L("지원서", "Application"), kind: "error", options: [], why: L("지원서 칸이 안 보여요 (Apply 버튼을 먼저 누르거나 페이지가 다 열리길 기다려야 해요)", "No application fields are showing (press Apply first, or wait for the page to finish loading)") };
     return step;
   }
-  await activate(t).catch(() => {}); // 눈앞에서 채운다 (뒤에 있는 탭은 키 입력을 못 받는다)
+  await activate(t).catch(() => {}); // fill in where it can be seen (a tab in the background cannot receive keystrokes)
   await wait(400);
   const native = await evaluate<boolean>(t, `!document.querySelector('.select__control') && !!document.querySelector('select')`).catch(() => false);
   const me = applicant();
   const items = plan(job, given);
   const byField = new Map(items.map((i) => [i.field, i]));
-  // 전화번호 옆 나라 칸: API 질문에 없다
+  // the country box next to the phone number: not among the API questions
   const countryValue = given.country ?? me.profile.country;
   byField.set("country", { field: "country", label: "Country (phone)", required: true, kind: "profile", ftype: "select", options: [], value: countryValue, source: countryValue ? "profile" : undefined });
 
@@ -281,9 +281,9 @@ export async function fill(t: Target, job: Job, given: Record<string, string>, r
 
   for (const id of await screenOrder(t)) {
     const it = byField.get(id);
-    if (!it) continue; // EEOC 등 API 질문이 아닌 칸
+    if (!it) continue; // boxes that are not API questions, such as EEOC
     const st = await fieldState(t, id);
-    if (st.filled && !st.error) continue; // 이미 찼다: 다시 치지 않는다 (사람이 고친 값도 그대로 둔다)
+    if (st.filled && !st.error) continue; // already filled: do not type again (values a person corrected are also left as they are)
 
     if (it.kind === "resume") {
       if (st.filled) continue;
@@ -299,8 +299,8 @@ export async function fill(t: Target, job: Job, given: Record<string, string>, r
       return stop(it, "consent", "동의·약관 칸이에요. 사용자가 직접 읽고 고르거나, 고를 답을 말해 줘야 해요");
     }
     if (!it.value) {
-      if (!it.required) continue; // 모르는 선택 항목은 건너뛴다
-      return stop(it, it.kind, it.kind === "text" ? "답을 몰라요 (이력서·판단으로 초안을 만들어 보여 주고 확인받기)" : "답을 몰라요");
+      if (!it.required) continue; // unknown optional items are skipped
+      return stop(it, it.kind, it.kind === "text" ? "I don't know the answer (draft one from the resume and your judgment, show it, and get confirmation)" : "I don't know the answer");
     }
     let why: string | null;
     if (id === "country" || it.options.length) why = native ? await fillNativeSelect(t, id, it.value) : await fillSelect(t, id, it.value);
@@ -318,15 +318,15 @@ export async function fill(t: Target, job: Job, given: Record<string, string>, r
   return step;
 }
 
-/** 에이드가 말로 전하기 좋은 요약. 질문은 한 번에 하나만. 회사·질문 글은 원문 그대로. */
+/** A summary that is easy for Aide to say aloud. Only one question at a time. Company and question text stay as in the original. */
 export function summary(r: Step): string {
   const lines = [`${r.job.company} — ${r.job.title}`];
-  if (r.filled.length) lines.push(`이번에 채운 칸 (화면 순서): ${r.filled.map((f) => `${f.label}=${f.value.length > 30 ? f.value.slice(0, 30) + "…" : f.value}`).join(", ")}`);
+  if (r.filled.length) lines.push(`Fields filled this time (in screen order): ${r.filled.map((f) => `${f.label}=${f.value.length > 30 ? f.value.slice(0, 30) + "…" : f.value}`).join(", ")}`);
   if (r.next) {
-    lines.push(`멈춘 칸 하나: ${r.next.field ? `${r.next.field} ` : ""}"${r.next.label}" [${r.next.kind}] — ${r.next.why}${r.next.options.length ? `\n선택지: ${r.next.options.map((o) => JSON.stringify(o)).join(", ")}` : ""}`);
-    lines.push("이 칸 하나만 사용자에게 물어보고, 답을 answers에 {field: 답}으로 넣어 greenhouse_fill을 다시 불러 (다음 칸부터 이어서 채운다). 여러 개를 한꺼번에 묻지 마.");
-  } else if (r.done) lines.push("필수 칸이 다 찼어요. 제출(Submit)은 사용자가 직접 확인하고 눌러요.");
-  else if (r.emptyRequired.length) lines.push(`끝까지 갔는데 아직 빈 필수 칸: ${r.emptyRequired.map((x) => JSON.stringify(x)).join(", ")}`);
-  lines.push("제출(Submit)은 누르지 않았어요.");
+    lines.push(`One field it stopped at: ${r.next.field ? `${r.next.field} ` : ""}"${r.next.label}" [${r.next.kind}] — ${r.next.why}${r.next.options.length ? `\nOptions: ${r.next.options.map((o) => JSON.stringify(o)).join(", ")}` : ""}`);
+    lines.push("Ask the user about only this one field, put the answer into answers as {field: answer}, and call greenhouse_fill again (it continues filling from the next field). Don't ask about several at once.");
+  } else if (r.done) lines.push("All the required fields are filled. The user checks and presses Submit themselves.");
+  else if (r.emptyRequired.length) lines.push(`Reached the end, but some required fields are still empty: ${r.emptyRequired.map((x) => JSON.stringify(x)).join(", ")}`);
+  lines.push("Submit was not pressed.");
   return lines.join("\n");
 }

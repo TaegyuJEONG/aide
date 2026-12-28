@@ -44,14 +44,14 @@ export class Requests {
       const words = mask(said.replace(/\s+/g, " ").trim());
       mem.log({ at: new Date(now).toISOString(), kind: "request", source: "aide:cc", id, work: work.id,
         session: sessions.sessionPath(work.id) || sessions.folder(work.id, work.openedAt),
-        title: words.slice(0, 80), said: words.slice(0, 2000), text: `[요청] ${words.slice(0, 160)}` } as any);
+        title: words.slice(0, 80), said: words.slice(0, 2000), text: `[request] ${words.slice(0, 160)}` } as any);
       this.recent.push({ id, said, at: now });
       if (this.recent.length > 40) this.recent.shift();
       return id;
     } catch { return ""; } // a journal line must never stop a turn
   }
 
-  /** The requests a role started in the turn answering `words` takes: that turn's own; after a bare yes ("맡길까요?" "네"),
+  /** The requests a role started in the turn answering `words` takes: that turn's own; after a bare yes ("Shall I hand it over?" "Yes"),
    *  the last one asked. Anything else takes none: a line shown twice is better than one hidden unhandled. */
   takenBy(words: string, now = Date.now()): string[] {
     const own = [...this.recent].reverse().find((r) => r.said === words);

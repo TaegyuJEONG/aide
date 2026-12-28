@@ -1,4 +1,4 @@
-// 흐름 기록 (D40, 2026-12-07, 이유: 제안에 동의): what happened in one piece of work, in time order, in
+// Flow record (D40, 2026-12-07, reason: agreed to the proposal): what happened in one piece of work, in time order, in
 // that work's past-conversation folder: <me>/sessions/<MM-DD>-<id8>/flow.jsonl. Words heard and said, chips, tools, how
 // long they took and the tokens. data/history.jsonl keeps only the newest events (config keepHistory), so by the time a
 // work closes its start may be gone: nothing is copied at the close, each event is written as it happens.
@@ -27,7 +27,7 @@ const SECRETS: [RegExp, string][] = [
   [/(:\/\/[^\s/:@"']+:)[^\s/@"']+@/g, `$1${HIDDEN}@`],
   // name = value, "name": "value", NAME_TOKEN=value, ?token=value
   [/((?:password|passwd|pwd|secret|token|api[_-]?key|li_at|cookie|authorization)[\w-]*\\?["']?\s*[:=]\s*\\?["']?)(?!•)(?!\s*[{[])[^\s"'\\,;&}{]{3,}/gi, `$1${HIDDEN}`],
-  // said or typed in Korean: "비밀번호는 abc123"
+  // said or typed in Korean: "비밀번호는 abc123" ("the password is abc123")
   [/((?:비밀번호|비번|암호|패스워드)(?:는|은|가|이|를|을)?\s*[:=]?\s*["']?)[A-Za-z0-9!@#$%^&*()_+\-=.?]{4,}/g, `$1${HIDDEN}`],
 ];
 export function mask(text: string): string {
@@ -42,14 +42,14 @@ function keep(v: any, key = ""): any {
   if (typeof v === "string") {
     if (key && SECRET_KEY.test(key)) return HIDDEN;
     // base64: one unbroken run with capitals, small letters and digits in it
-    if (/^data:[\w/+.-]+;base64,/.test(v) || (/^[A-Za-z0-9+/=\r\n]{800,}$/.test(v) && /[A-Z]/.test(v) && /[a-z]/.test(v) && /\d/.test(v))) return "[그림·파일 데이터는 뺌]";
+    if (/^data:[\w/+.-]+;base64,/.test(v) || (/^[A-Za-z0-9+/=\r\n]{800,}$/.test(v) && /[A-Z]/.test(v) && /[a-z]/.test(v) && /\d/.test(v))) return "[image/file data omitted]";
     // masked before it is cut: a secret across the cut must not stay half
     const m = mask(v);
-    return m.length > HEAD ? `${m.slice(0, HEAD)}… (전체 ${v.length}자)` : m;
+    return m.length > HEAD ? `${m.slice(0, HEAD)}… (${v.length} chars total)` : m;
   }
   if (Array.isArray(v)) return v.map((x) => keep(x));
   if (v && typeof v === "object") {
-    if (v.type === "image" || v.source?.type === "base64") return "[그림·파일 데이터는 뺌]";
+    if (v.type === "image" || v.source?.type === "base64") return "[image/file data omitted]";
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keep(x, k)]));
   }
   return v;

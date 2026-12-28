@@ -111,7 +111,7 @@ def settings():
     return {"values": values, "defaults": DEFAULTS, "paths": PATHS, "live": False, "workMode": work_mode(), "tourReport": tour_report()}
 
 
-WORK_MODES = ("trust", "normal", "plan")  # 맡김 · 보통 · 계획 (the aide repo's src/settings.ts workMode)
+WORK_MODES = ("trust", "normal", "plan")  # 맡김 · 보통 · 계획 (hand it over · normal · plan) (the aide repo's src/settings.ts workMode)
 
 
 def work_mode():
@@ -135,7 +135,7 @@ def set_work_mode(body):
     return {"ok": True, "mode": m}
 
 
-TOUR_REPORTS = ("ask", "show", "tell")  # 물어보기 · 바로 둘러보기 · 말로만 (the aide repo's src/settings.ts tourReport)
+TOUR_REPORTS = ("ask", "show", "tell")  # 물어보기 · 바로 둘러보기 · 말로만 (ask first · look around right away · voice only) (the aide repo's src/settings.ts tourReport)
 
 
 def tour_report():
@@ -144,7 +144,7 @@ def tour_report():
 
 
 def set_tour_report(body):
-    """화면이 바뀐 일 보고: written straight to Aide's settings file like the mode. Aide reads it each time a role ends."""
+    """Report on work that changed the screen: written straight to Aide's settings file like the mode. Aide reads it each time a role ends."""
     m = (body or {}).get("how")
     if m not in TOUR_REPORTS:
         raise ValueError("unknown choice")
@@ -158,7 +158,7 @@ def set_tour_report(body):
     return {"ok": True, "how": m}
 
 
-# ---------- 보내기 막기: 지원서 탭 안의 지킴이가 지금 켜져 있는지 ----------
+# ---------- Blocking sends: whether the guard inside the application tab is on right now ----------
 # The in-tab guard lives in Aide's one Chrome connection (aide src/v2/cdpmux.mjs), a process that outlives Aide restarts.
 MUX_URL = os.environ.get("AIDE_MUX_URL", f"http://127.0.0.1:{os.environ.get('AIDE_MUX_PORT', '9560')}")
 
@@ -172,7 +172,7 @@ def guard():
         return {"tab": "idle"}
 
 
-# ---------- 연결된 서비스: Claude Code가 쓰는 claude.ai 커넥터 (Aide 메인이 ToolSearch로 쓰는 그것) ----------
+# ---------- Connected services: the claude.ai connectors Claude Code uses (the ones Aide's main session uses through ToolSearch) ----------
 _CONN = {"at": 0.0, "list": None, "running": False}
 
 
@@ -201,7 +201,7 @@ def connectors(refresh=False):
     return {"list": [{**c, "perm": _permission(c["name"])} if c["kind"] == "connector" else c for c in (_CONN["list"] or [])], "at": _CONN["at"], "running": _CONN["running"], "failed": bool(_CONN.get("failed"))}
 
 
-# ---------- 허가: 에이드와 Claude Code가 각 커넥터에 대해 어디까지 되는지 (실제 규칙 파일에서 읽는다) ----------
+# ---------- Permissions: how far Aide and Claude Code can each go with every connector (read from the actual rules files) ----------
 _AIDE_MAIN = Path(os.environ.get("VS_AIDE_SRC", str(AIDE_DIR / "src"))) / "cc/main.ts"
 _CC_SETTINGS = [HOME / ".claude/settings.json", HOME / ".claude/settings.local.json",
                 CC_ROOT / ".claude/settings.json", CC_ROOT / ".claude/settings.local.json"]
@@ -326,7 +326,7 @@ def _fast_groups():
 def fast_words():
     """What goes straight to code with no model deciding (2026-12-04): the shortcuts in aide/applicant.py SKILL_MEMORY and the
     skills the live Aide loads (skills-real, whole-sentence patterns, in every mode since aide D98; the old film set skills/
-    only with AIDE_DEMO_SKILLS=1). The box marks these with "이건 아니야"."""
+    only with AIDE_DEMO_SKILLS=1). The box marks these with "Not this"."""
     out = []
     try:
         import applicant
@@ -378,9 +378,9 @@ def vocabulary():
     return list(dict.fromkeys([*_read_json(VOCAB, []), *_read_json(aide_home()[0] / "config/vocabulary.json", [])]))
 
 
-# ---------- 기억 서랍 (v0.6): 두 겹 ----------
-# 위: 에이드 기억(~/.aide 또는 데모 ~/.aide-demo) — 고칠 수 있음
-# 바탕: 뇌의 기억(CLAUDE.md, Claude Code 자동 메모리) — 읽기 전용, 출처만
+# ---------- Memory drawer (v0.6): two layers ----------
+# Top: Aide's memory (~/.aide or demo ~/.aide-demo) — editable
+# Base: the brain's memory (CLAUDE.md, Claude Code auto memory) — read-only, source only
 PROFILES = {"demo": "~/.aide-demo", "real": "~/.aide"}
 
 
@@ -678,7 +678,7 @@ def drawers():
 
 
 def qa_edit(body):
-    """쓴 답 하나를 확인하거나 지운다: {at, q, act: "confirm"|"delete"}. 확인한 답(by=user)만 다음 지원서에 다시 쓰인다."""
+    """Confirm or delete one written answer: {at, q, act: "confirm"|"delete"}. Only confirmed answers (by=user) are reused in the next application."""
     home, _ = aide_home()
     qf = ap.qa(home)
     rows = [json.loads(l) for l in qf.read_text(errors="replace").splitlines() if l.strip()] if qf.is_file() else []
@@ -694,10 +694,10 @@ def qa_edit(body):
 
 
 def drawer_edit(body):
-    """에이드 기억 한 줄 고치기·지우기·옮기기.
-    {pack, index, text}            고치기
-    {pack, index, text: null}      지우기
-    {pack, index, toPack, role}    다른 칸으로 옮기기 (toPack="me"면 모든 팩 공통, role=null이면 팩 공통)"""
+    """Edit, delete, or move one line of Aide's memory.
+    {pack, index, text}            edit
+    {pack, index, text: null}      delete
+    {pack, index, toPack, role}    move to another slot (toPack="me" means shared by all packs, role=null means shared within the pack)"""
     home, _ = aide_home()
     clean = lambda v: re.sub(r'[^a-z0-9가-힣-]', '', str(v or '').lower())
     pid = clean(body.get('pack'))
@@ -726,7 +726,7 @@ def drawer_edit(body):
     elif body.get("text"):
         p["memories"][i]["text"] = str(body["text"])
         p["memories"][i].pop("text_en", None)  # the English line was of the old text
-        # 손으로 고친 줄은 에이드 것: Claude Code 지침에서 옮겨 온 출처를 떼서 원본이 바뀌어도 덮지 않는다 (cc/instr.py)
+        # A line edited by hand belongs to Aide: remove the source noting it was brought over from Claude Code instructions, so it isn't overwritten even if the original changes (cc/instr.py)
         p["memories"][i].pop("from", None)
     else:
         p["memories"].pop(i)
@@ -734,8 +734,8 @@ def drawer_edit(body):
     return drawers()
 
 
-# ---------- 작업 세션 (아키텍처 18절) ----------
-# 에이드가 Claude Code 작업 세션에 넘긴 일. 에이드(src/tasks.ts)가 ~/.aide/tasks.jsonl에 적고, 여기선 읽기만 한다.
+# ---------- Work sessions (architecture section 18) ----------
+# Work Aide handed off to Claude Code work sessions. Aide (src/tasks.ts) writes it to ~/.aide/tasks.jsonl, and here it is only read.
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 

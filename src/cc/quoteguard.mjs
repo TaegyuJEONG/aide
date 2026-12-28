@@ -82,7 +82,7 @@ export function decide(input) {
   const bad = tool === "Bash" ? shell(String(args.command ?? ""), cwd) : edited(tool, args, cwd);
   if (!bad) return null;
   return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason:
-    "사용자 말을 따옴표로 옮긴 줄은 코드 주석, .md, 커밋 설명에 쓰지 않아 (대화에서 한 말이 GitHub 기록에 남아). 따옴표와 말한 그대로의 문장을 빼고, 무엇을 정했는지를 네 말로 풀어 써서 다시 보내." } };
+    "Lines that quote the user's words are not written in code comments, .md files or commit messages (what was said in conversation would stay in the GitHub history). Remove the quotation marks and the verbatim sentence, explain in your own words what was decided, and send it again." } };
 }
 
 if (startedDirectly(import.meta.url)) {

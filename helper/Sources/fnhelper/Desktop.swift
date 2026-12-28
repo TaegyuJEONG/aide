@@ -1,9 +1,9 @@
-// 데스크톱 전체 조작 (브라우저 밖). 손쉬운 사용 권한이 Fnhelper에 있어야 한다.
-//   fnhelper --desktop '{"op":"elements","app":"Claude"}'        앞 앱(또는 지정 앱)의 버튼/입력칸/링크 목록
-//   fnhelper --desktop '{"op":"click","x":100,"y":200}'          화면 좌표 클릭 (전역 좌표, 왼쪽 위 기준)
-//   fnhelper --desktop '{"op":"scroll","x":..,"y":..,"dy":-5}'   스크롤 (dy 음수 = 아래로)
-//   fnhelper --desktop '{"op":"type","text":"hello"}'            글자 입력 (붙여넣기, mode:"keys"면 한 글자씩)
-//   fnhelper --desktop '{"op":"key","keys":"cmd+l"}'             단축키 / 특수키
+// Control of the whole desktop (outside the browser). Fnhelper must have the Accessibility permission.
+//   fnhelper --desktop '{"op":"elements","app":"Claude"}'        list of buttons/input fields/links of the front app (or a given app)
+//   fnhelper --desktop '{"op":"click","x":100,"y":200}'          click at screen coordinates (global coordinates, from the top left)
+//   fnhelper --desktop '{"op":"scroll","x":..,"y":..,"dy":-5}'   scroll (negative dy = down)
+//   fnhelper --desktop '{"op":"type","text":"hello"}'            type text (by pasting; with mode:"keys", one character at a time)
+//   fnhelper --desktop '{"op":"key","keys":"cmd+l"}'             keyboard shortcut / special key
 import AppKit
 import ApplicationServices
 
@@ -40,7 +40,7 @@ private func collect(_ el: AXUIElement, depth: Int, out: inout [[String: Any]], 
     let role = attr(el, kAXRoleAttribute) as? String ?? ""
     if ACTIONABLE.contains(role), let f = frame(el), f.width > 2, f.height > 2, screen.intersects(f) {
         let name = label(el)
-        // 이름 없는 글자/이미지/행은 목록만 길게 만들어서 뺀다
+        // Unnamed text/images/rows only make the list longer, so they are left out
         if !(name.isEmpty && ["AXStaticText", "AXImage", "AXRow", "AXCell"].contains(role)) {
             out.append(["role": role.replacingOccurrences(of: "AX", with: ""), "name": name,
                         "x": Int(f.midX), "y": Int(f.midY), "w": Int(f.width), "h": Int(f.height)])
@@ -95,17 +95,17 @@ private func pressKeys(_ combo: String) -> Bool {
     return true
 }
 
-/// Wispr Flow와 같은 방식: 클립보드에 넣고 cmd+v, 끝나면 원래 클립보드를 형식까지 돌려놓는다.
-/// Electron 앱(ChatGPT, Claude)과 한글 입력기에서도 확실히 들어간다.
+/// Same method as Wispr Flow: put the text on the clipboard, press cmd+v, then restore the original clipboard, formats included.
+/// Text goes in reliably even in Electron apps (ChatGPT, Claude) and with the Korean input method.
 private func pasteText(_ text: String) -> Bool {
     let pb = NSPasteboard.general
-    // 1. 원래 클립보드를 모든 형식 그대로 저장
+    // 1. Save the original clipboard with all its formats as they are
     let saved: [[NSPasteboard.PasteboardType: Data]] = (pb.pasteboardItems ?? []).map { item in
         var d: [NSPasteboard.PasteboardType: Data] = [:]
         for t in item.types { if let v = item.data(forType: t) { d[t] = v } }
         return d
     }
-    // 2. 글자를 넣는다 (클립보드 관리자가 기록하지 않도록 표시)
+    // 2. Put in the text (marked so that clipboard managers do not record it)
     pb.clearContents()
     let item = NSPasteboardItem()
     item.setString(text, forType: .string)
@@ -115,7 +115,7 @@ private func pasteText(_ text: String) -> Bool {
     let ours = pb.changeCount
     // 3. cmd+v
     guard pressKeys("cmd+v") else { return false }
-    // 4. 앱이 읽을 시간을 준 뒤 복원. 그사이 사용자가 새로 복사했으면 덮어쓰지 않는다.
+    // 4. Restore after giving the app time to read. If the user copied something new in the meantime, do not overwrite it.
     usleep(UInt32(min(1_500_000, 250_000 + text.count * 200)))
     if pb.changeCount == ours {
         pb.clearContents()
@@ -129,9 +129,9 @@ private func pasteText(_ text: String) -> Bool {
     return true
 }
 
-/// 예비용: 붙여넣기가 안 될 때 한 글자씩 유니코드 키 이벤트로 보낸다.
+/// Fallback: when pasting does not work, send the text one character at a time as Unicode key events.
 private func typeText(_ text: String) {
-    // 키보드 배열(언어)과 상관없이 글자를 그대로 넣는다
+    // Puts in the characters as they are, regardless of the keyboard layout (language)
     for chunk in Array(text).chunked(1) {
         let s = Array(String(chunk).utf16)
         for down in [true, false] {
@@ -160,9 +160,9 @@ func runDesktop(_ json: String) {
         guard let app = runningApp(cmd["app"] as? String) else { emit(["event": "desktop", "error": "app not running"]); exit(1) }
         let ax = AXUIElementCreateApplication(app.processIdentifier)
         var out: [[String: Any]] = []
-        // 화면에 보이는 부분만 (전체 화면들의 합)
+        // Only the part visible on screen (the union of all screens)
         let all = NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }
-        let screenTL = CGRect(x: all.minX, y: 0, width: all.width, height: all.height * 2) // 전역 좌표(위 기준)의 넉넉한 범위
+        let screenTL = CGRect(x: all.minX, y: 0, width: all.width, height: all.height * 2) // A generous range in global coordinates (top-based)
         if let wins = attr(ax, kAXWindowsAttribute) as? [AXUIElement] {
             for w in wins.prefix(3) { collect(w, depth: 0, out: &out, screen: screenTL) }
         }
@@ -172,7 +172,7 @@ func runDesktop(_ json: String) {
         let p = CGPoint(x: x, y: y)
         let double = (cmd["double"] as? Bool) == true
         let right = (cmd["right"] as? Bool) == true
-        // 누른 뒤 커서를 원래 자리로 돌려놓는다: 사용자가 쓰던 마우스를 잠깐 빌릴 뿐이다 (오른쪽 클릭은 메뉴가 떠서 그대로 둔다)
+        // After clicking, puts the cursor back where it was: the mouse the user was using is only borrowed for a moment (for a right click it is left there, since a menu opens)
         let home = CGEvent(source: nil)?.location
         mouse(.mouseMoved, p); usleep(30000)
         defer { if !right, let h = home { usleep(60000); CGWarpMouseCursorPosition(h); CGAssociateMouseAndMouseCursorPosition(1) } }
@@ -201,11 +201,11 @@ func runDesktop(_ json: String) {
         let ok = pressKeys(cmd["keys"] as? String ?? "")
         emit(ok ? ["event": "desktop", "ok": true] : ["event": "desktop", "error": "unknown key"])
     case "front_tab":
-        // 맨 앞 앱이 브라우저면 지금 탭의 주소와 제목 (손쉬운 사용 트리의 웹 영역 AXURL)
+        // If the frontmost app is a browser, the address and title of the current tab (AXURL of the web area in the accessibility tree)
         let pick = (cmd["pid"] as? NSNumber).flatMap { NSRunningApplication(processIdentifier: pid_t($0.intValue)) }
         guard let app = pick ?? NSWorkspace.shared.frontmostApplication else { emit(["event": "desktop", "error": "no front app"]); exit(1) }
         let ax = AXUIElementCreateApplication(app.processIdentifier)
-        // Chrome·Electron 계열은 이 값을 켜야 웹 내용의 접근성 트리를 만든다
+        // Chrome and Electron-based apps build the accessibility tree of web content only when this value is turned on
         AXUIElementSetAttributeValue(ax, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         var url = "", title = "", text = ""
         var webArea: AXUIElement?
@@ -221,7 +221,7 @@ func runDesktop(_ json: String) {
                 if let kids = attr(el, kAXChildrenAttribute) as? [AXUIElement] { queue.append(contentsOf: kids) }
             }
         }
-        // text:true면 그 탭의 본문 글자도 읽는다 (화면 밖 부분 포함, 접근성 트리 순서대로)
+        // With text:true, also reads the body text of that tab (including off-screen parts, in accessibility tree order)
         if (cmd["text"] as? Bool) == true, let web = webArea {
             let limit = (cmd["max"] as? NSNumber)?.intValue ?? 15000
             var parts: [String] = [], total = 0, seen = 0
@@ -283,10 +283,10 @@ func runDesktop(_ json: String) {
 }
 
 // ---- read: an app's window as a person sees it, as text (2026-12-04) ------------------------------------------------------
-// The user: 사람이 보는 것은 에이드도 볼 수 있어야 한다 (every role, any screen). Chrome is read through Aide's own
+// The user: "What a person can see, Aide must be able to see too" (every role, any screen). Chrome is read through Aide's own
 // Chrome connection (src/look.ts); every other app the way a screen reader reads it: the accessibility tree of its window,
 // top to bottom, only the part on screen (scope "all": the whole window). Read only: nothing is focused, clicked or scrolled.
-// Tags match look.ts so a role reads both the same way: "# " heading, [버튼], [칸], [고르기], [체크], [탭] …
+// Tags match look.ts so a role reads both the same way: "# " heading, [버튼] (button), [칸] (field), [고르기] (select), [체크] (check), [탭] (tab) …
 //   fnhelper --desktop '{"op":"read"}'                       the front app (under Aide's own box: the window right below it)
 //   fnhelper --desktop '{"op":"read","pid":123,"max":40000,"scope":"all","budgetMs":1500}'
 
@@ -381,7 +381,7 @@ private final class WindowReader {
             return n.sub == "AXSecureTextField" ? "" : oneLine(axString(n.value))
         case "AXImage": return ""
         case "AXCheckBox": // a switch in a row (System Settings' app list): its state is what the person sees
-            let on = (n.value as? NSNumber).map { $0.intValue == 1 ? "[켜짐]" : "[꺼짐]" } ?? ""
+            let on = (n.value as? NSNumber).map { $0.intValue == 1 ? "[on]" : "[off]" } ?? ""
             return [oneLine(n.title.isEmpty ? n.desc : n.title), on].filter { !$0.isEmpty }.joined(separator: " ")
         default: break
         }
@@ -430,12 +430,12 @@ private final class WindowReader {
         case "AXTextArea":
             if n.sub == "AXSecureTextField" { return }
             let v = axString(n.value)
-            if v.isEmpty { if !name.isEmpty { push("[칸] " + name) }; return }
+            if v.isEmpty { if !name.isEmpty { push("[field] " + name) }; return }
             for l in shown(el, v).split(separator: "\n", omittingEmptySubsequences: true) { push(String(l.prefix(2000))) }
         case "AXTextField", "AXSearchField", "AXComboBox":
-            if n.sub == "AXSecureTextField" { if !name.isEmpty { push("[칸] " + name) }; return } // a password is never read
+            if n.sub == "AXSecureTextField" { if !name.isEmpty { push("[field] " + name) }; return } // a password is never read
             let v = oneLine(axString(n.value), 600)
-            push(name.isEmpty ? (v.isEmpty ? "" : "[칸] " + v) : v.isEmpty ? "[칸] " + name : "[칸] \(name): \(v)")
+            push(name.isEmpty ? (v.isEmpty ? "" : "[field] " + v) : v.isEmpty ? "[field] " + name : "[field] \(name): \(v)")
         case "AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXSlider", "AXIncrementor", "AXDisclosureTriangle":
             var t = name.isEmpty ? inline(el, n) : name
             // a whole card made clickable (a button with a short label of its own): what it says is on screen too
@@ -444,17 +444,17 @@ private final class WindowReader {
                 // a switch without a name on a settings row (System Settings): its state goes with the row's label
                 if n.role == "AXCheckBox", let on = n.value as? NSNumber, let f = n.frame, let lf = lastFrame, !lines.isEmpty,
                    f.minY < lf.maxY + 6, f.maxY > lf.minY - 6 {
-                    lines[lines.count - 1] += on.intValue == 1 ? " [켜짐]" : " [꺼짐]"; lastText = nil
+                    lines[lines.count - 1] += on.intValue == 1 ? " [on]" : " [off]"; lastText = nil
                 }
                 return
             }
-            var tag = "버튼"
+            var tag = "button"
             switch n.role {
-            case "AXPopUpButton", "AXMenuButton": tag = "고르기"; let v = axString(n.value); if !v.isEmpty && v != t { t += ": " + oneLine(v, 80) }
-            case "AXCheckBox": tag = n.sub == "AXSwitch" ? "스위치" : "체크"; if let on = n.value as? NSNumber { t += on.intValue == 1 ? " (켜짐)" : " (꺼짐)" }
-            case "AXRadioButton": tag = n.sub == "AXTabButton" ? "탭" : "선택"; if let on = n.value as? NSNumber, on.intValue == 1 { t += " (골라짐)" }
-            case "AXSlider", "AXIncrementor": tag = "슬라이더"; if let v = n.value as? NSNumber { t += ": \(v)" }
-            case "AXDisclosureTriangle": tag = "펼치기"
+            case "AXPopUpButton", "AXMenuButton": tag = "Dropdown"; let v = axString(n.value); if !v.isEmpty && v != t { t += ": " + oneLine(v, 80) }
+            case "AXCheckBox": tag = n.sub == "AXSwitch" ? "Switch" : "Checkbox"; if let on = n.value as? NSNumber { t += on.intValue == 1 ? " (on)" : " (off)" }
+            case "AXRadioButton": tag = n.sub == "AXTabButton" ? "Tab" : "Radio"; if let on = n.value as? NSNumber, on.intValue == 1 { t += " (selected)" }
+            case "AXSlider", "AXIncrementor": tag = "Slider"; if let v = n.value as? NSNumber { t += ": \(v)" }
+            case "AXDisclosureTriangle": tag = "Expand"
             default: break
             }
             push("[\(tag)] \(t)")
@@ -468,7 +468,7 @@ private final class WindowReader {
         default:
             if n.role == "AXWebArea" {
                 webAreas += 1
-                if !n.url.isEmpty, !urls.contains(n.url) { urls.append(n.url); push("[웹 페이지] " + n.url) }
+                if !n.url.isEmpty, !urls.contains(n.url) { urls.append(n.url); push("[Web page] " + n.url) }
             }
             boxSeq += 1
             let mine = boxSeq
@@ -567,7 +567,7 @@ private func readWindow(_ cmd: [String: Any]) {
     }
     if win == nil, let ws = attr(ax, kAXWindowsAttribute) as? [AnyObject], let w = ws.first(where: { isWindow($0) }) { win = (w as! AXUIElement) }
     guard let win else {
-        res["text"] = ""; res["why"] = "창이 없음"; res["ms"] = Int(Date().timeIntervalSince(t0) * 1000); emit(res); exit(0)
+        res["text"] = ""; res["why"] = "No window"; res["ms"] = Int(Date().timeIntervalSince(t0) * 1000); emit(res); exit(0)
     }
     let wf = frame(win)
     res["window"] = (attr(win, kAXTitleAttribute) as? String) ?? ""

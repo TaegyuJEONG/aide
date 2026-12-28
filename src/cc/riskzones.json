@@ -1,5 +1,5 @@
 {
-  "_": "위험 구역 목록 한 곳 (스펙 03 '위험 구역'). 커맨드 센터 보드의 push 화면(cc/workboard.py)이 읽어 커밋에 Guard 꼬리표를 붙인다. 경로는 저장소 안 상대 경로의 정규식.",
+  "_": "The one list of risk zones (spec 03). Command Center's push screen (cc/workboard.py) reads it and tags commits as Guard. Paths are regular expressions relative to the repository.",
   "zones": [
     { "id": "send-pay", "ko": "보내기·결제 막이", "paths": ["^src/cc/safety\\.ts$", "^src/cc/sidedoor\\.mjs$", "^src/v2/sendguard\\.mjs$", "^src/v2/cdpmux\\.mjs$", "^src/v2/bin/ab$"] },
     { "id": "memory", "ko": "기억 지키는 곳", "paths": ["^src/cc/guard\\.mjs$", "^src/cc/stopguard\\.(mjs|ts)$"] },

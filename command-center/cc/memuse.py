@@ -1,7 +1,7 @@
-"""에이드 › 기억의 '쓰임' (2026-12-08): 어느 순간에 무엇이 어떤 기억을 꺼내고 무엇이 남나, 그리고 '나'의 음악 취향 더하기·지우기.
+"""Aide › 'Usage' in Memory (2026-12-08): which memory gets pulled out by what at which moment and what is left behind, plus adding and removing music tastes under 'Me'.
 
-쓰임의 말은 cc/memuse.json 한 벌이에요. '저장' 보기의 '쓰는 곳'도 같은 줄에서 나와요. 줄마다 그 말이 사실인 코드 자리(src)가
-적혀 있고, check()는 그 자리가 사라졌으면 알려 줘요:  python3 -m cc.memuse
+The words for usage are a single set in cc/memuse.json. 'Where it's used' in the 'Saved' view also comes from the same lines. Each line records the place in the code (src)
+that makes its statement true, and check() reports when that place has disappeared:  python3 -m cc.memuse
 """
 import json
 import os
@@ -50,7 +50,7 @@ def _here(d: dict) -> dict:
     return d
 
 
-# ---------------------------------------------------------------- 코드 자리 확인
+# ---------------------------------------------------------------- checking the code locations
 
 def _claims(d: dict):
     for m in d["moments"]:
@@ -65,44 +65,44 @@ def _claims(d: dict):
 
 
 def check(data: dict = None, roots: dict = None) -> list:
-    """-> 틀린 것의 목록 (없으면 빈 목록): 자리 없는 줄, 사라진 코드 자리, 이름이 없는 기억."""
+    """-> A list of what is wrong (empty if nothing): lines with no code location, code locations that have disappeared, memories with no name."""
     d = data or json.loads(DATA.read_text())
     roots = roots or {"aide": aide.AIDE_DIR, "cc": DATA.parent.parent}
     out, seen = [], {}
     for what, mem, src in _claims(d):
         if mem and mem not in d["places"]:
-            out.append(f"{what}: 이름이 없는 기억 {mem}")
+            out.append(f"{what}: memory with no name {mem}")
         if not src:
-            out.append(f"{what}: 코드 자리가 없어요")
+            out.append(f"{what}: no code location")
         for ref, text in src or []:
             repo, _, rel = ref.partition(":")
             f = Path(roots[repo]) / rel
             if f not in seen:
                 seen[f] = f.read_text(errors="replace") if f.is_file() else None
             if seen[f] is None:
-                out.append(f"{what}: 파일이 없어요 {ref}")
+                out.append(f"{what}: file not found {ref}")
             elif text not in seen[f]:
-                out.append(f"{what}: {ref}에 '{text}'가 없어요")
-    # 표의 줄: 어느 순간에든 나오는 기억은 표에 꼭 한 번 있어야 한다 (빠지면 화면에서 사라진다)
+                out.append(f"{what}: '{text}' is not in {ref}")
+    # The table's rows: memory that comes out at any moment must be in the table exactly once (if left out, it disappears from the screen)
     if "table" in d:
         rows = [k for g in d["table"] for k in g["rows"]]
         used = {mem for _, mem, _ in _claims(d) if mem}
-        out += [f"표에 없는 기억 {k}" for k in sorted(used - set(rows))]
-        out += [f"표의 줄에 쓰는 곳이 없어요 {k}" for k in rows if k not in used]
-        out += [f"표에 두 번 있는 기억 {k}" for k in sorted({k for k in rows if rows.count(k) > 1})]
+        out += [f"memory missing from the table {k}" for k in sorted(used - set(rows))]
+        out += [f"table row has nowhere that uses it {k}" for k in rows if k not in used]
+        out += [f"memory listed twice in the table {k}" for k in sorted({k for k in rows if rows.count(k) > 1})]
     return list(dict.fromkeys(out))
 
 
-# ---------------------------------------------------------------- '나'의 음악 취향 (me.json tastes)
-# 에이드의 음악 단축어(aide src/skills/basics.ts)가 이 목록을 읽어요. 이름이나 부르는 말 + "틀어 줘"면 그 주소를 틀어요.
-# 재생은 영상 주소만 돼요 (src/skills/live.ts playInUserChrome이 그 페이지의 video를 재생): 검색·목록 주소는 받지 않아요.
+# ---------------------------------------------------------------- the music taste of 'Me' (me.json tastes)
+# Aide's music shortcut (aide src/skills/basics.ts) reads this list. A name or phrase + "play it" plays that address.
+# Only video addresses can be played (playInUserChrome in src/skills/live.ts plays the video on that page): search and playlist addresses are not accepted.
 
 _VIDEO = re.compile(r"^[\w-]{6,20}$")
 _flat = lambda s: re.sub(r"[^a-z0-9가-힣]+", "", str(s or "").lower())
 
 
 def video_url(url: str) -> str:
-    """유튜브 영상 주소 -> https://www.youtube.com/watch?v=… (아니면 "")."""
+    """YouTube video address -> https://www.youtube.com/watch?v=… ("" if it is not one)."""
     try:
         u = urlparse(str(url or "").strip())
     except ValueError:
@@ -124,11 +124,11 @@ def video_url(url: str) -> str:
 
 
 def taste(body: dict, home=None) -> None:
-    """{act: "add", name, url, call?} 더하기 · {act: "remove", name} 지우기. 틀린 값은 ValueError (사람이 읽는 말)."""
+    """{act: "add", name, url, call?} adds · {act: "remove", name} removes. A wrong value raises ValueError (with a human-readable message)."""
     home = home or aide.aide_home()[0]
     f = ap.me_file(home)
     if f.is_file():
-        me = json.loads(f.read_text())  # 깨진 파일은 여기서 멈춘다: 덮어쓰지 않는다
+        me = json.loads(f.read_text())  # A broken file stops here: it is not overwritten
     else:
         me = {}
     tastes = list(me.get("tastes") or [])
@@ -160,9 +160,9 @@ def taste(body: dict, home=None) -> None:
     os.replace(tmp, f)
 
 
-# ---------------------------------------------------------------- 받아쓰기 교정 (~/.aide/config/replacements.json)
-# 에이드가 받아 적은 글을 쓰기 전에 from을 to로 바꾼다 (aide src/replacements.ts, 말마다 다시 읽어 바로 적용).
-# 파일의 꼴(설명 한 줄, 규칙 한 줄씩)을 그대로 지켜 다시 쓴다.
+# ---------------------------------------------------------------- dictation corrections (~/.aide/config/replacements.json)
+# Aide changes from to to in the dictated text before using it (aide src/replacements.ts, reread for every utterance so it applies right away).
+# The file is rewritten keeping its layout exactly (one line of description, then one rule per line).
 
 def words_file() -> Path:
     return aide.aide_home()[0] / "config" / "replacements.json"  # yours; the repo's file holds only defaults
@@ -177,9 +177,9 @@ def words(path=None) -> list:
 
 
 def replacement(body: dict, path=None) -> None:
-    """{act: "add", from, to} 한 줄 더하기 · {act: "edit", old, from, to} 고치기 (git, not은 그대로) · {act: "remove", from} 지우기. 틀린 값은 ValueError (사람이 읽는 말)."""
+    """{act: "add", from, to} adds one line · {act: "edit", old, from, to} edits it (git and not stay as they are) · {act: "remove", from} removes it. A wrong value raises ValueError (with a human-readable message)."""
     path = path or words_file()
-    data = json.loads(path.read_text()) if path.is_file() else {}  # 깨진 파일은 여기서 멈춘다: 덮어쓰지 않는다
+    data = json.loads(path.read_text()) if path.is_file() else {}  # A broken file stops here: it is not overwritten
     rules = list(data.get("rules") or [])
     old, new = (" ".join(str(body.get(k) or "").split()) for k in ("from", "to"))
     if body.get("act") == "remove":
@@ -218,5 +218,5 @@ def replacement(body: dict, path=None) -> None:
 
 if __name__ == "__main__":
     bad = check()
-    print("\n".join(bad) if bad else "쓰임 줄의 코드 자리 확인: 모두 있어요")
+    print("\n".join(bad) if bad else "Checked the code locations of the usage lines: all present")
     raise SystemExit(1 if bad else 0)

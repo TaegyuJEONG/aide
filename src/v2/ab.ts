@@ -135,16 +135,16 @@ export async function choose(ref: string, value: string): Promise<{ ok: boolean;
 }
 
 // ---- Hands: one agent-browser session per application, all on Aide's one connection (2026-12-03) ----------------------
-// "지원하자" opens the posting in a background tab of its own and gives it a hand. Every hand connects to cdpmux.mjs, which
+// "let's apply" opens the posting in a background tab of its own and gives it a hand. Every hand connects to cdpmux.mjs, which
 // holds the single connection to Chrome (one "Allow remote debugging?" per Chrome start) and shows each hand only its own
-// tabs. Nothing a hand does raises a tab or the window; only show() does, when the user presses "열어서 보기".
+// tabs. Nothing a hand does raises a tab or the window; only show() does, when the user presses "open and view".
 const MUX_PORT = Number(process.env.AIDE_MUX_PORT ?? (CDP ? 9561 : 9560));
 const MUX = `http://127.0.0.1:${MUX_PORT}`;
 const AIDE_HOME = () => process.env.AIDE_HOME ?? join(homedir(), ".aide");
 
 // ---- Where Aide's hands work (applications 2026-12-07; tours, research and everything else 2026-12-10) --------------
 // Default: Aide's own Chrome (the dedicated profile, CDP 9444, its own connection on 9561). The user does not watch the fill;
-// they open the filled tab ("열어서 보기"), check it and press send. Measured before the switch (2026-12-07): 12 real ATS forms
+// they open the filled tab ("open and view"), check it and press send. Measured before the switch (2026-12-07): 12 real ATS forms
 // opened at once in 9 s without taking the screen; some sites are signed in there, some ask a sign-in.
 // The user's Chrome is connected only when they chose it for applications: settings applyInUserChrome = 1 (Command Center
 // switch), or AIDE_APPLY_IN=user. Otherwise nothing connects to it, so Chrome never asks to allow remote debugging.
@@ -243,11 +243,11 @@ export function ensureMux(conn: Conn = applyConn()): Promise<string | null> {
   if (going) return going;
   const p = (async () => {
     if (CDP && conn !== USER_CONN) { // Aide's own Chrome: started here when it is off (a Mac restart, the user quit it)
-      // raised once by "열어서 보기" and left with blank tabs only: started again hidden, or its next window shows on the
+      // raised once by "open and view" and left with blank tabs only: started again hidden, or its next window shows on the
       // user's screen (2026-12-09, dedicated.ts rehideDedicatedChrome). Never while a hand of Aide's works in it.
       const busy = hands().some((h) => (h.mux ?? MUX_PORT) === MUX_PORT && handAlive(h.name));
       const did = await rehideDedicatedChrome(Number(CDP), DEDI_PROFILE, busy).catch(() => "");
-      if (did) { console.log(`  (에이드 크롬: 앞에 띄운 뒤 숨김이 풀려 있어 숨은 채 다시 켬)`); for (let i = 0; i < 20 && (await muxUp(MUX_PORT)); i++) await sleep(250); } // its old connection goes with it
+      if (did) { console.log(`  (Aide Chrome: it was no longer hidden after being brought to the front, so relaunched it hidden)`); for (let i = 0; i < 20 && (await muxUp(MUX_PORT)); i++) await sleep(250); } // its old connection goes with it
       try { await launchDedicatedChrome(Number(CDP), DEDI_PROFILE); } catch (e: any) { return L(`Aide의 크롬을 켜지 못했어요 (${String(e?.message ?? e).slice(0, 80)})`, `Could not start Aide's Chrome (${String(e?.message ?? e).slice(0, 80)})`); }
     }
     if (await muxUp(MUX_PORT)) {
@@ -445,7 +445,7 @@ function userScreen(): Promise<string> {
 
 /** The hand's tab as it is now. A hand can leave its first tab (a SmartRecruiters form: the Writer opened the
  *  posting with `tab new`, it loaded in the form's tab, and its `tab close` then closed that one; the form was filled again
- *  in a tab of its own). Aide kept the closed tab's id, so "열어서 보기" never came and the bar was never put on the form.
+ *  in a tab of its own). Aide kept the closed tab's id, so "Open and view" never came and the bar was never put on the form.
  *  The tab it holds still open: unchanged. Gone: the hand's open tab (the connection knows which tabs each hand made),
  *  the one the hand is on when there are several. h.target and hands.json are updated in place; returns the target. */
 export async function follow(h: Pick<Hand, "name" | "target"> & Partial<Hand>): Promise<string> {
@@ -464,11 +464,11 @@ export async function follow(h: Pick<Hand, "name" | "target"> & Partial<Hand>): 
   const was = h.target;
   h.target = pick.targetId; tabConn.set(pick.targetId, port);
   keepHands(hands().map((x) => (x.name === h.name ? { ...x, target: pick.targetId } : x)));
-  console.log(`  (손 ${h.name}: 탭이 바뀜 ${was.slice(0, 8)} → ${pick.targetId.slice(0, 8)})`);
+  console.log(`  (hand ${h.name}: tab changed ${was.slice(0, 8)} → ${pick.targetId.slice(0, 8)})`);
   return pick.targetId;
 }
 
-/** "열어서 보기": the filled tab comes to the front, with the send button marked. The only place Aide raises a tab. */
+/** "Open and view": the filled tab comes to the front, with the send button marked. The only place Aide raises a tab. */
 export async function show(h: Pick<Hand, "target"> & Partial<Hand>): Promise<{ ok: boolean; send?: string; why?: string; gone?: boolean; window?: string }> {
   const port = h.mux ?? portOf(h.target), MUX = muxAt(port);
   const conn: Conn = port === USER_CONN.port ? USER_CONN : { port, cdp: DEDI_CDP };
@@ -483,7 +483,7 @@ export async function show(h: Pick<Hand, "target"> & Partial<Hand>): Promise<{ o
   return { ok: true, send, ...(a.window ? { window: a.window } : {}) };
 }
 
-/** A tab in front of the user: its window, then its Chrome. Only on the user's own press or yes ("열어서 보기", a sign-in
+/** A tab in front of the user: its window, then its Chrome. Only on the user's own press or yes ("Open and view", a sign-in
  *  screen they agreed to see). */
 export async function raise(target: string, port = portOf(target)): Promise<{ ok: boolean; why?: string; gone?: boolean; window?: string }> {
   const cdp = port === USER_CONN.port ? USER_CONN.cdp : DEDI_CDP;

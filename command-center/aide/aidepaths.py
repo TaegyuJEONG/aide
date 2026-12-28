@@ -3,7 +3,7 @@
 Under ~/.aide (or AIDE_HOME), laid out 2026-12-03 by project:
 
   me/                         about the user, for every project
-    me.json                   name, tastes, notes ("한국어로, 짧게 말한다")
+    me.json                   name, tastes, notes ("speaks Korean, briefly")
     memories.json             the "me" drawer: memories for every project
     journal.jsonl             what was done, one line each (was log.jsonl)
     sessions/                 closed work sessions (the journal's session lines point here)

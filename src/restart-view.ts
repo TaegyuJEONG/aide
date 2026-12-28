@@ -1,16 +1,16 @@
 // What a restart is doing, shown in the box (D59, 2026-12-09, the user asked for this).
 //
-// The steps of src/restart.ts, in order (2026-12-09: the old "말 끝나면 끄기" did not turn anything off, and the save came
-// after it by name; the names did not match what happened): Build the box app (when asked) → Wrap up roles / 역할 마무리 (roles end what they are
-// doing; N of M, at most 60 s) → Wait for quiet / 조용해지면 3초 (nothing is turned off yet: the speech ends, then 3 s of quiet,
-// counted down) → Save & stop / 저장하고 끄기 (last.json, then the process goes) → Starting / 켜는 중 (the new process) → Back on /
-// 켜졌어요 (its box is up) → Resume N / 끊긴 일 이어 맡기기 (N = the cut tasks really found at the start, not the roles asked to wrap
+// The steps of src/restart.ts, in order (2026-12-09: the old "Turn off when the talking ends" did not turn anything off, and the save came
+// after it by name; the names did not match what happened): Build the box app (when asked) → Wrap up roles (roles end what they are
+// doing; N of M, at most 60 s) → Wait for quiet / "3 s once it is quiet" (nothing is turned off yet: the speech ends, then 3 s of quiet,
+// counted down) → Save & stop (last.json, then the process goes) → Starting (the new process) → Back on
+// (its box is up) → Resume N / "Hand over the cut-off work again" (N = the cut tasks really found at the start, not the roles asked to wrap
 // up; checked when the main has taken them over, then it all goes; a task that already ended is not counted). Done steps are checked.
-// A box-only restart is titled "상자 다시 띄우기" and has no wrap-up, no save and no resume.
+// A box-only restart is titled "Restarting the box" and has no wrap-up, no save and no resume.
 //
 // The box reads it from ui.json ("restart"), as everything else. The Aide that goes off cannot say what happens next, so the
 // view is also kept on disk (work/restart/progress.json): the new Aide picks it up at once (boot), before its first ui.json
-// write, so the box that stayed on (restart.ts keepBoxOnExit) goes on showing "다시 켜는 중" and then checks it.
+// write, so the box that stayed on (restart.ts keepBoxOnExit) goes on showing "Restarting" and then checks it.
 // The time the slow steps take is measured each time (took.json = Starting; took-drain.json = Wrap up roles; took-resume.json = Resume):
 // the box fills a bar toward the middle of the last five, and with none measured yet only moves a bar.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -25,7 +25,7 @@ export type RestartView = {
   steps: Step[];
   /** the step now ends by this time (epoch ms): the box counts the seconds left */
   until?: number;
-  /** "최대": it may end sooner (roles that end their work) */
+  /** "at most": it may end sooner (roles that end their work) */
   upTo?: boolean;
   /** the step now began at `since` and should end near `est`: the box fills a bar. Without est the bar only moves */
   since?: number;
@@ -77,7 +77,7 @@ function measured(dir: string, ms: number, what: Timed = "off") {
   try { mkdirSync(dir, { recursive: true }); writeFileSync(TOOK(dir, what), JSON.stringify([...(Array.isArray(l) ? l : []), Math.round(ms)].slice(-10))); } catch {}
 }
 
-/** The new Aide, before it writes ui.json: the restart it comes from, still at "다시 켜는 중". Not the Aide that wrote it. */
+/** The new Aide, before it writes ui.json: the restart it comes from, still at "Restarting". Not the Aide that wrote it. */
 export function boot(dir: string, o: { pid?: number; now?: number } = {}): RestartView | null {
   try {
     const f = PROGRESS(dir);
@@ -143,20 +143,20 @@ export class Progress {
     if (changed) this.write();
   }
 
-  /** "켜는 중": the bar goes toward the time measured before */
+  /** "Starting": the bar goes toward the time measured before */
   off() {
     const since = this.now();
     const took = this.view?.kind === "aide" ? expected(this.o.dir()) : undefined;
     this.step("off", { since, ...(took ? { est: since + took } : {}) });
   }
 
-  /** "역할 마무리" took this long (only when roles were wrapped up): kept for the next bar */
+  /** "Wrap up roles" took this long (only when roles were wrapped up): kept for the next bar */
   measure(what: "drain", ms: number) { if (ms > 0) measured(this.o.dir(), ms, what); }
 
   /** The view a new Aide picked up at its start (boot). */
   adopt(v: RestartView) { this.view = v; this.o.patch(v); }
 
-  /** The box is up again: "켜졌어요" is checked. A restart of Aide goes on to "끊긴 일 이어 맡기기" (resumeFound / resumeHanded
+  /** The box is up again: "Back on" is checked. A restart of Aide goes on to "Hand over the cut-off work again" (resumeFound / resumeHanded
    *  tell it); a box-only restart is over. The time it took is kept for next time. */
   ready() {
     const v = this.view;
@@ -188,7 +188,7 @@ export class Progress {
     this.write();
   }
 
-  /** The main took the cut tasks over: "끊긴 일 이어 맡기기" is checked, then the list goes. */
+  /** The main took the cut tasks over: "Hand over the cut-off work again" is checked, then the list goes. */
   resumeHanded() { this.resumeEnd(true); }
 
   private resumeEnd(real: boolean) {

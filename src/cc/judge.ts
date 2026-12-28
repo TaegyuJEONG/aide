@@ -1,4 +1,4 @@
-// '지원할까?' fast path (design decision): the words are clear enough that code hands them straight to the
+// '지원할까?' ("should I apply?") fast path (design decision): the words are clear enough that code hands them straight to the
 // JobSearch Career Coach's judging skill. No main-session decision (new_work ~3-4 s), no new process for it (~5 s),
 // no hand-off to a subagent (~4 s), no Gmail search. Code first settles what needs no model (command-center
 // aide/applicant.py judge_fast: applied before, per Command Center; a language the user does not work in, language filter),
@@ -23,7 +23,7 @@ import { L } from "../lang.mjs";
 const MODEL = process.env.VS_ROLE_MODEL ?? "sonnet";
 let triggers: RegExp[] | null = null;
 
-/** Is this utterance the judging skill's own words ("지원할까?")? Pure code, well under a millisecond. */
+/** Is this utterance the judging skill's own words ("지원할까?", "should I apply?")? Pure code, well under a millisecond. */
 export function isJudgeAsk(text: string): boolean {
   if (process.env.VS_JUDGE_FAST === "0") return false;
   triggers ??= profile.skillTriggers("judge");
@@ -31,13 +31,13 @@ export function isJudgeAsk(text: string): boolean {
   return triggers.some((r) => r.test(t));
 }
 
-/** The posting the judging skill last asked "지원할까요?" about: a bare "응" right after it means "지원하자" for that posting. */
-/** the posting whose "지원할까요?" the user heard: a bare yes to it is "지원하자" for it (cc/main.ts hear, cc/apply.ts) */
+/** The posting the judging skill last asked "should you apply?" about: a bare "yes" right after it means "let's apply" for that posting. */
+/** the posting whose "should you apply?" the user heard: a bare yes to it is "let's apply" for it (cc/main.ts hear, cc/apply.ts) */
 export type Judged = { url: string; title: string; ask: string; said: string };
 
 let running: ChildProcess | null = null;
 let stopped = false;
-/** "멈춰": the judging call stops, and nothing more of it is said. */
+/** "stop": the judging call stops, and nothing more of it is said. */
 export function stopJudge(): boolean {
   if (!running) return false;
   stopped = true;
@@ -48,12 +48,12 @@ export function stopJudge(): boolean {
 
 const L2 = (s: string) => s;
 /** told to the judging call when the picture comes with the text */
-export const LOOK_RULE = `사용자가 말을 시작한 순간의 화면 사진이 함께 와. 판단 전에 사진과 받은 공고 글을 견줘 봐. 사진에는 공고 본문이 보이는데 받은 글에 그 내용이 없거나, 페이지가 아직 로딩 중이거나(빈 화면, 로딩 표시), 로그인·캡차가 본문을 가리고 있으면 판단하지 말고 정확히 "LOOK: <무엇이 다른지 한 줄>"로만 답해. 글이 짧아도 사진과 같으면 그대로 판단해.`;
-const SENTENCE_END = /([.?!。？！])\s+/; // only with a space after: "2.5배" is not two sentences
-// the first sentence also goes at its first comma ("추천해요,"): its sound is ready in under a second (2026-12-02)
+export const LOOK_RULE = `A picture of the screen at the moment the user started speaking comes with this. Before judging, compare the picture with the job posting text you received. If the picture shows the body of the posting but the received text doesn't contain it, or the page is still loading (blank screen, loading indicator), or a login or CAPTCHA is covering the body, do not judge; answer with exactly "LOOK: <one line on what is different>" and nothing else. If the text is short but matches the picture, judge it as it is.`;
+const SENTENCE_END = /([.?!。？！])\s+/; // only with a space after: "2.5배" ("2.5 times") is not two sentences
+// the first sentence also goes at its first comma ("추천해요,", "I recommend it,"): its sound is ready in under a second (2026-12-02)
 const FIRST_CUT = /([,，])\s+/;
 
-/** -> what the main session should know afterwards (for "응, 지원하자"), or null when this is not a posting (the main takes it). */
+/** -> what the main session should know afterwards (for "yes, let's apply"), or null when this is not a posting (the main takes it). */
 /** What the user saw when they spoke (the main's press-time picture and page), shared so the screen is read once. */
 export type Seen = Promise<[{ png?: string } | null, { url?: string; title?: string; text?: string; rung?: string } | null]>;
 /** The judge did not judge: the picture and the text it got do not match (a frame not read, still loading, a login wall).
@@ -73,9 +73,9 @@ export async function judge(text: string, say: (t: string, by?: string) => void,
   const page = `${p.result.url}\n${p.result.title}\n${p.result.text}`;
   const r = profile.judgeFast(page, text, isEn() ? "English" : "한국어");
   const checkMs = Date.now() - t0 - readMs;
-  if (!r || r.not_posting) { log?.(`  (판단 빠른 길: ${r?.why ?? "프로필을 못 읽음"}, 메인으로 넘김)`); return null; }
+  if (!r || r.not_posting) { log?.(`  (fast check: ${r?.why ?? "couldn't read the profile"}, handing over to main)`); return null; }
   const title = String(p.result.title ?? "").slice(0, 60);
-  coach.note(task, p.result.url); // "지원하자" for this posting closes this box (cc/main.ts closeCoach)
+  coach.note(task, p.result.url); // "let's apply" for this posting closes this box (cc/main.ts closeCoach)
   const chip = act(`Career Coach · ${title}`, { icon: "sf:person.fill", key: `role-${task}` });
   emit({ type: "role", text: "JobSearch · Career Coach", pack: "JobSearch", role: "Career Coach", model: MODEL, task, title: L(`${title} 지원 판단`, `Should you apply: ${title}`), gather: false } as any);
   emit({ type: "tool", tool: "read_posting", args: { ask: text }, text: L("Career Coach: 공고 읽기", "Career Coach: read posting"), role: "Career Coach", task, label: L("공고 읽기", "Read posting"), icon: "sf:doc.text", ms: readMs } as any);
@@ -110,7 +110,7 @@ export async function judge(text: string, say: (t: string, by?: string) => void,
     child.stdin!.on("error", () => {});
     if (shot?.png) child.stdin!.end(JSON.stringify({ type: "user", message: { role: "user", content: [
       { type: "image", source: { type: "base64", media_type: "image/png", data: shot.png } },
-      { type: "text", text: `[위 사진: 사용자가 말을 시작한 순간의 화면]\n${String(r.prompt ?? "")}` }] } }) + "\n");
+      { type: "text", text: `[Image above: the screen at the moment the user started speaking]\n${String(r.prompt ?? "")}` }] } }) + "\n");
     else child.stdin!.end(String(r.prompt ?? ""));
     let buf = "", whole = "";
     const done = new Promise<void>((resolve) => {
@@ -145,8 +145,8 @@ export async function judge(text: string, say: (t: string, by?: string) => void,
       chip.fail(L2("Career Coach · 화면과 받은 글이 달라 다시 봐요"));
       emit({ type: "role_end", task, status: "failed" } as any);
       emit({ type: "done", text: L(`판단 빠른 길: 화면과 달라 넘김 (${lookWhy.slice(0, 80)})`, `Posting check: the screen differs, handed on (${lookWhy.slice(0, 80)})`) });
-      log?.(`  (판단 빠른 길: 화면과 받은 글이 달라 판단하지 않음: ${lookWhy})`);
-      return { back: `[판단 빠른 길이 판단하지 않았어] 사용자: "${text}" · 탭: ${p.result.title} · ${p.result.url}\n화면 사진과 받은 글이 달랐어: ${lookWhy}\nCareer Coach에게 맡겨서 look으로 화면을 다시 보고 판단하게 해. 그래도 안 보이면 사다리를 타. 로그인·캡차·권한처럼 사용자만 할 수 있는 것이면 그것만 한 문장으로 부탁해.` };
+      log?.(`  (fast check: not judging because the screen and the received text differ: ${lookWhy})`);
+      return { back: `[The fast check did not make a judgement] User: "${text}" · Tab: ${p.result.title} · ${p.result.url}\nThe screenshot and the received text differed: ${lookWhy}\nHand this to Career Coach and have it look at the screen again with look, then judge. If it still can't see it, climb the ladder. If it is something only the user can do, such as a sign-in, captcha, or permission, ask for just that in one sentence.` };
     }
     if (buf.trim()) speak(buf);
   }
@@ -156,7 +156,7 @@ export async function judge(text: string, say: (t: string, by?: string) => void,
   emit({ type: "role_end", task, status: ok && said ? "completed" : "failed" } as any);
   emit({ type: "model", text: `${MODEL} (${L("판단 빠른 길", "fast check")})`, ms: Date.now() - t0, firstMs, tokens: tokens ? { input: (tokens.input_tokens ?? 0) + (tokens.cache_read_input_tokens ?? 0) + (tokens.cache_creation_input_tokens ?? 0), output: tokens.output_tokens } : undefined } as any);
   emit({ type: "done", text: L(`판단 빠른 길 끝 (탭 ${readMs}ms · 코드 확인 ${checkMs}ms · 첫 글자 ${firstMs ?? -1}ms · 첫 문장 ${firstSaid ?? -1}ms · ${Date.now() - t0}ms)`, `Posting check ended (tab ${readMs}ms · code check ${checkMs}ms · first letter ${firstMs ?? -1}ms · first sentence ${firstSaid ?? -1}ms · ${Date.now() - t0}ms)`) });
-  if (!said) return `[Aide가 세션 밖에서 바로 처리한 일] 사용자: "${text}" · 탭: ${p.result.title} · ${p.result.url}\nCareer Coach 판단이 끝나지 못했어요.`;
+  if (!said) return `[Handled directly by Aide outside the session] User: "${text}" · Tab: ${p.result.title} · ${p.result.url}\nThe Career Coach judgement did not finish.`;
   // the Coach asks the user (it ends on its question): that is the question the user hears now (src/floor.ts)
   if (r.verdict !== "applied" && /[?？]\s*$/.test(said)) {
     const data: Judged = { url: p.result.url, title: String(p.result.title ?? ""), ask: text, said };
@@ -164,5 +164,5 @@ export async function judge(text: string, say: (t: string, by?: string) => void,
   }
   // Command Center's Job Apply reads this line as a judgement (services/jobapply/provider.py, source aide:judge)
   mem.log({ pack: "JobSearch", role: "Career Coach", url: p.result.url, title: p.result.title, source: "aide:judge", kind: "judge", text: `"${text}" → ${said}` } as any);
-  return `[Aide가 세션 밖에서 바로 처리한 일: '지원할까?'는 코드가 Career Coach의 판단 스킬로 바로 넘겼어] 사용자: "${text}" · 탭: ${p.result.title} · ${p.result.url}\nCareer Coach가 사용자에게 한 말: ${said}`;
+  return `[Handled directly by Aide outside the session: for 'Should I apply?', the code passed it straight to Career Coach's judging skill] User: "${text}" · Tab: ${p.result.title} · ${p.result.url}\nWhat Career Coach told the user: ${said}`;
 }

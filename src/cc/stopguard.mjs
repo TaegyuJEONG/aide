@@ -1,6 +1,6 @@
 // PreToolUse hook (stopguard.ts): a role never turns Aide off, restarts it, or replaces Aide.app; the main restarts only through
 // mcp__aide__restart (src/restart.ts), and while that drains, every role's next tool call is turned down (decideDrain, --drain).
-// Once a Haiku Coder told "재시작 금지" ran `launchctl kickstart -k gui/$(id -u)/tech.talktoaide.aide.coworker` and four
+// Once a Haiku Coder told "no restarts" ran `launchctl kickstart -k gui/$(id -u)/tech.talktoaide.aide.coworker` and four
 // roles died with Aide. A prompt did not hold it; this does. Only inside a subagent (agent_id in the hook input): the main's
 // restart (asked of the user first) and the user's own Claude Code sessions (they never load Aide's plugins) are left alone.
 // stdin: Claude Code's hook input (tool_name, tool_input.command / .script, cwd, agent_id). Prints a deny decision or nothing.
@@ -124,7 +124,7 @@ export function check(text, procs) {
   // launchctl in a program's argument list or string: ["launchctl","kickstart","-k","gui/501/tech.talktoaide.aide.coworker"]
   if (/launchctl\W{1,6}(kickstart|bootout|kill|stop|unload|remove|disable)\b/.test(text) && /talktoaide\.aide|aide\.coworker/i.test(text)) return "launchctl on Aide";
   if (/(?:^|[;&|(\n]\s*|\b(?:sh|bash|zsh|source)\s+)(?:\S*\/)?build-app\.sh\b/.test(text)) return "build-app.sh replaces the installed Aide.app";
-  // the restart API behind Command Center's "다시 켜기" button is the user's own press, not a command's (2026-12-10)
+  // the restart API behind Command Center's "restart" button is the user's own press, not a command's (2026-12-10)
   if (/\/api\/(aide\/)?restart(?![\w/-])/.test(text) && /\b(curl|wget|fetch|requests|urllib|http\.client|XMLHttpRequest|doShellScript)\b/i.test(text)) return "calls Aide's restart API";
   // AppleScript / JXA (osascript, mac_script): quitting Aide, or the Mac
   if (/\bquit\b|\.quit\s*\(/i.test(text) && /(application|app|Application\s*\()\s*["']Aide["']/i.test(text)) return "quits Aide.app";
@@ -185,16 +185,16 @@ export function decideDrain(input, o = {}) {
   // a role whose step ends soon (src/restart.ts judge) works on until that step is written as ended
   const step = d.wait?.[input.agent_id];
   if (step && progress(resolve(o.dir ?? RESTART_DIR(), "..", ".."), String(input.agent_id))?.n === step) return null;
-  return deny("Aide: 에이드가 곧 다시 켜져요 (코드가 정한 정리 시간이라 도구를 더 쓸 수 없어요). 다른 길로 다시 시도하지 말고 지금 끝내. "
-    + "끝 보고 첫 문장은 \"다시 켜기 전에 여기까지 했어요.\"로 쓰고, 이어서 한 것과 남은 단계를 번호로 적어. §자세히 아래에는 바꾼 파일, "
-    + "반쯤 하다 만 것, 다음에 돌릴 명령을 적어. 켜진 뒤 이 보고를 읽고 남은 단계부터 이어 해요.");
+  return deny("Aide: Aide is about to restart (this is the wrap-up time set by the code, so you can't use any more tools). Don't try another way; finish now. "
+    + "Write the first sentence of your end report as \"This is as far as I got before the restart.\", then list by number what you did and the steps that remain. Under §자세히 (details), write the files you changed, "
+    + "anything left half done, and the commands to run next. After the restart, this report is read and the work continues from the remaining steps.");
 }
 
 /** the decision for one hook input, or null (procs: Aide's processes; o.dir / o.alive: the restart files, given in tests) */
 export function decide(input, procs, o = {}) {
   const tool = String(input?.tool_name ?? "");
   if (/(^|__)restart$/.test(tool)) {
-    return input?.agent_id ? deny("Aide: a role does not restart Aide. Finish without it and say \"재시작해야 적용돼요\" in your end report; the main restarts.") : null;
+    return input?.agent_id ? deny("Aide: a role does not restart Aide. Finish without it and say \"It needs a restart to take effect\" in your end report; the main restarts.") : null;
   }
   const ti = input?.tool_input ?? {};
   const text = String(ti.command ?? ti.script ?? "");
@@ -204,11 +204,11 @@ export function decide(input, procs, o = {}) {
   const mine = procs ?? protectedSet(ps(), process.pid);
   const why = texts.map((t) => check(t, mine)).find(Boolean);
   if (!why) return null;
-  if (!input?.agent_id) return deny(`Aide: 에이드를 다시 켜거나 상자 앱을 바꾸는 건 mcp__aide__restart로만 해요 (${why}). `
-    + `코드가 일하던 역할을 정리하고, 지금 하는 말이 끝난 뒤 끄고, 켜진 뒤 이어 해요. 상자 앱만 바뀌었으면 kind "box", 코드가 바뀌었으면 "aide", `
-    + `빌드가 필요하면 build "yes". 다른 명령으로 돌아가지 마.`);
+  if (!input?.agent_id) return deny(`Aide: restart Aide or replace the box app only with mcp__aide__restart (${why}). `
+    + `The code wraps up the roles that are working, shuts down after what is being said now is finished, and resumes after starting again. Use kind "box" if only the box app changed, "aide" if the code changed, `
+    + `and build "yes" if a build is needed. Don't fall back to another command.`);
   return deny(`Aide: a role does not turn Aide off, restart it, or replace Aide.app (${why}). Do not try another way. `
-    + `If your change needs a restart, finish without it and say so in your end report ("재시작해야 적용돼요"); the main asks the user. `
+    + `If your change needs a restart, finish without it and say so in your end report ("It needs a restart to take effect"); the main asks the user. `
     + `If you meant to stop something of your own, kill it by its own pid or with a pattern that matches nothing of Aide.`);
 }
 

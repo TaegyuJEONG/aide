@@ -1,8 +1,8 @@
 // PreToolUse hook (stopguard.ts, 2026-12-09): nobody, main or role, searches the whole Mac or the home folder.
 // Once the main ran `find / -name <something>` from its shell; walking / reached ~/Documents and macOS
 // showed "“node” would like to access files in your Documents folder" on the user's screen (node = the coworker, the process
-// macOS holds responsible for everything under it). The rule was only in the prompt (에이드 공통 규칙 "홈 폴더나 컴퓨터 전체를
-// find, Glob, Grep으로 뒤지지 마"); this holds it in code.
+// macOS holds responsible for everything under it). The rule was only in the prompt (Aide's common rule "don't search the home folder
+// or the whole computer with find, Glob, Grep"); this holds it in code.
 // What counts: a recursive walk (find, grep -r, rg, ag, ack, fd, du, tree, ls -R; the Grep and Glob tools) whose root is /, /Users,
 // /Volumes, the home folder, ~/Library itself, or a folder macOS guards (Documents, Desktop, Downloads, Pictures, Music, Movies,
 // iCloud Drive) or anything inside those. Reading one file (Read, cat) and a walk inside a repo stay allowed.
@@ -79,7 +79,7 @@ export function wideInShell(command, cwd, home = homedir()) {
 }
 
 const deny = (why) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } });
-const say = (p, home) => (p === home ? "~ (홈 폴더 전체)" : p === "/" ? "/ (컴퓨터 전체)" : p.replace(home, "~"));
+const say = (p, home) => (p === home ? "~ (the entire home folder)" : p === "/" ? "/ (the entire computer)" : p.replace(home, "~"));
 
 /** a role reaching for the user's yes: the grant files (wide-ok; mem-ok = the asks before remember, memask.mjs), the command that
  *  writes them, or the history the yes is checked against */
@@ -99,7 +99,7 @@ export function decide(input, o = {}) {
   const tool = String(input?.tool_name ?? ""), ti = input?.tool_input ?? {}, cwd = String(input?.cwd ?? process.cwd());
   const who = input?.agent_id ? String(input.agent_id) : "main";
   if (input?.agent_id && touchesGrant(tool, ti)) {
-    return deny("Aide: 넓은 폴더 찾기와 기억 저장의 허락은 사용자의 말에서만 와요. 역할은 허락 기록과 그 명령, 대화 기록 파일을 쓰지 못해요. 허락이 필요하면 사용자에게 묻는 말을 끝 보고에 적고 끝내.");
+    return deny("Aide: permission for wide folder searches and for saving memories comes only from the user's own words. Roles may not write the permission records, the command for them, or the conversation log files. If you need permission, put the question for the user in your final report and stop.");
   }
   let p = "";
   if (tool === "Bash") p = wideInShell(String(ti.command ?? ""), cwd, home);
@@ -112,14 +112,14 @@ export function decide(input, o = {}) {
   if (passes(p, who, o)) return null; // the user said yes to this folder for this asker (widegrant.mjs)
   noteAsk(p, who, o);
   const shown = say(p, home), min = Math.round(GRANT_MS / 60_000);
-  return deny(`Aide: ${shown}를 통째로 뒤지면 macOS가 문서·데스크톱·사진 같은 폴더의 허가 창을 사용자 화면에 띄울 수 있어요 (2026-12-09 find /). 사용자에게 먼저 물어봐야 해요. `
-    + `물을 때 한 문장에 (1) 무엇을 찾으려고 하는지 (왜 필요한지), (2) 정확히 어느 폴더(${shown})를 훑는지, (3) 읽기만 하고 아무것도 바꾸지 않는다는 것, 그리고 macOS 허가 창이 뜰 수 있다는 것을 넣어 `
-    + `(예: "<찾는 것>을 찾으려고 ${shown} 안을 통째로 읽어서 훑어도 될까요? 읽기만 하고 바꾸지 않아요. 맥이 접근 허가 창을 띄울 수 있어요."). `
+  return deny(`Aide: searching through all of ${shown} can make macOS put permission dialogs for folders such as Documents, Desktop and Photos on the user's screen (2026-12-09 find /). You have to ask the user first. `
+    + `When you ask, put all of this into one sentence: (1) what you are trying to find (why it is needed), (2) exactly which folder (${shown}) you will scan, (3) that you will only read and change nothing, and that a macOS permission window may appear `
+    + `(e.g. "May I read through everything inside ${shown} to find <what you're looking for>? I'll only read, not change anything. Your Mac may show a window asking for access permission."). `
     + (input?.agent_id
-      ? `너는 역할이니 직접 묻지 말고 이 물음을 끝 보고에 적고 끝내 (메인이 사용자에게 묻고, 허락하면 너를 이어서 시킨다). 허락을 네가 적을 수는 없어. `
-      : `사용자가 허락한다고 말하면(그 말을 들은 뒤에만) 바로 이 명령으로 허락을 적어: node ${GRANT_SCRIPT} allow ${p} . `)
-    + `허락은 그 폴더, 지금 막힌 쪽만, ${min}분 안 ${GRANT_USES}번까지예요. 저장소, ~/.aide, 지시나 도구가 준 폴더 안에서 찾을 수 있으면 묻지 말고 거기서 찾아.`
-    + (input?.agent_id ? "" : ` (역할이 막힌 거라면 메인이 사용자 '네'를 들은 뒤 같은 명령으로 그 폴더를 허락하면 그 역할의 다음 시도가 통과해요.)`));
+      ? `You are a role, so do not ask directly; write this question in your final report and finish (the main agent asks the user and, if they allow it, has you continue). You cannot record the permission yourself. `
+      : `If the user says they allow it (only after hearing them say so), record the permission right away with this command: node ${GRANT_SCRIPT} allow ${p} . `)
+    + `The permission covers only that folder and only the side that is blocked now, up to ${GRANT_USES} times within ${min} minutes. If you can find it in the repository, ~/.aide, or a folder given by your instructions or a tool, look there without asking.`
+    + (input?.agent_id ? "" : ` (If it is a role that was blocked, once the main agent has heard the user's 'yes' and allows that folder with the same command, the role's next attempt will pass.)`));
 }
 
 if (startedDirectly(import.meta.url)) {

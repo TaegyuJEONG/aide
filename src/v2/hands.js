@@ -139,7 +139,7 @@ async function confirmUpload(name) {
   return open ? 'the upload dialog is still open' : fileShown(name) ? 'ok: the form shows the file' : 'the dialog closed, but the form does not show the file';
 }
 const pick = (list, label) => list.find((f) => same(f.label, label)) || list.find((f) => clean(f.label).toLowerCase().startsWith(clean(label).toLowerCase()));
-// "멈춰": Aide sets window.__aideCancel; the hands stop between ops.
+// "stop": Aide sets window.__aideCancel; the hands stop between ops.
 async function apply(ops) {
   const out = []; const root = document.documentElement; root.removeAttribute('data-aide-cancel');
   const cancelled = () => root.hasAttribute('data-aide-cancel'); // an attribute: Aide sets it from another script world

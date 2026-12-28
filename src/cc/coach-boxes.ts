@@ -1,5 +1,5 @@
 // Which posting each Career Coach box is about (2026-12-08, the user asked for this). The judging fast path's box (judge-*) and a Coach the main handed
-// work to are both noted here with their posting's address; when "지원하자" (or "아니요") is taken for a posting, cc/main.ts
+// work to are both noted here with their posting's address; when "let's apply" (or "no") is taken for a posting, cc/main.ts
 // closeCoach closes the boxes of that posting only. Pure code; kept as long as Aide runs, like the boxes.
 const urls = new Map<string, string>();
 
@@ -20,7 +20,7 @@ export function postingKey(url: string): string {
   return `${host}${u.pathname.replace(/\/+$/, "")}${q ? `?${q}` : ""}${u.hash.startsWith("#/") ? u.hash : ""}`;
 }
 
-/** the first web address in an instruction ("공고: … · https://…") */
+/** the first web address in an instruction ("Posting: … · https://…") */
 export const firstUrl = (text: string) => /https?:\/\/[^\s"'<>()\]]+/.exec(String(text ?? ""))?.[0]?.replace(/[.,;]+$/, "") ?? "";
 
 export function note(task: string, url: string) { if (task && postingKey(url)) urls.set(task, url); }

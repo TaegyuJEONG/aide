@@ -241,7 +241,7 @@ export async function find(page: Page, named = ""): Promise<Company> {
     if (li) c.linkedin = { value: li, from: `the LinkedIn job page links "${hit!.text.trim()}" there` };
     else if ((page.companyLinks ?? []).length) c.notes.push("The LinkedIn page links several companies; none is written exactly as the name in the title, so none was taken.");
   }
-  // asked about another company than the one in the tab ("ExampleCo는?" on another company's tab): the tab says nothing about it
+  // asked about another company than the one in the tab ("what about ExampleCo?" on another company's tab): the tab says nothing about it
   if (named && c.name && !same(named, c.name.value)) {
     const other = c.name.value;
     return { name: { value: named, from: "the name you gave (not confirmed)" },

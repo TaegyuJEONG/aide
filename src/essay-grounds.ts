@@ -1,11 +1,11 @@
 // Written answers rest on the posting and the applicant's facts from the first draft (2026-12-07, the user asked for this):
-//  - readPosting: when the Application Writer starts on a tab, code opens the posting's collapsed parts ("See more", "더 보기",
+//  - readPosting: when the Application Writer starts on a tab, code opens the posting's collapsed parts ("See more", "see more",
 //    <details>), reads it, and keeps it with the ATS's own posting data (command-center/aide/fill/grounds.py posting →
 //    ~/.aide/work/postings/<posting>.txt). The Writer gets the text; every later check of a posting quote reads it too, so a
 //    quote holds on any site, not only where the ATS has a public API.
 //  - numberedFacts: the profile with its numbers (P…) and the resume pieces (R…), the same numbers essay_basis checks.
 //  - groundMissing: when the Writer is done, every written answer on the form that has no checked grounds (the Writer did not
-//    call essay_basis, or changed the answer after) gets them now, the way the bar's "근거" button makes them.
+//    call essay_basis, or changed the answer after) gets them now, the way the bar's "grounds" button makes them.
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -90,7 +90,7 @@ export const ESSAYS_JS = `(() => {
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 const PAGE_TEXT = `(document.body ? document.body.innerText : '').slice(0, 40000)`;
 
-/** Every written answer on the form without checked grounds gets them now (as "근거" makes them). -> one line per answer. */
+/** Every written answer on the form without checked grounds gets them now (as "grounds" makes them). -> one line per answer. */
 export async function groundMissing(run: Eval, postingUrl: string, title = ""): Promise<string[]> {
   const fields: { label: string; value: string }[] = await run(ESSAYS_JS).catch(() => []);
   if (!Array.isArray(fields) || !fields.length) return [];

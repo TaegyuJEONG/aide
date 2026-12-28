@@ -1,8 +1,8 @@
-// 스킬 녹화 1단계: "지금부터 기억해 줘" ~ "됐어" 사이에 일어난 일을 코드 단에서 적는다 (영상 아님).
-//   적는 것: 클릭한 요소(역할, 이름, 셀렉터), 입력(비밀번호는 값 없이), 페이지 이동, 들은 말.
-//   어디에:  ~/.aide/recordings/<id>/rec.jsonl (한 줄에 하나, 시간 순서)
-//   어떻게:  자동화 Chrome(CDP)의 모든 탭에 작은 리스너를 심고, Runtime.addBinding으로 받는다.
-// 설계: command-center/docs/skill-recording-design.md 3장
+// Skill recording step 1: writes down, at the code level, what happened between "remember from now on" and "done" (not video).
+//   What is recorded: clicked elements (role, name, selector), input (passwords without the value), page navigation, speech heard.
+//   Where:            ~/.aide/recordings/<id>/rec.jsonl (one per line, in time order)
+//   How:              plants a small listener in every tab of the automation Chrome (CDP) and receives through Runtime.addBinding.
+// Design: command-center/docs/skill-recording-design.md section 3
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { AIDE_HOME } from "./aide-memory.js";
@@ -16,11 +16,11 @@ const tr = (en: string, ko: string) => (/^ko/i.test(String((settings() as any).l
 
 export type RecEntry = { t: "start" | "stop" | "page" | "click" | "fill" | "say" | "aide" | "aideTool"; at: number; [k: string]: unknown };
 
-// 커맨드 센터 탭은 녹화하지 않는다 (녹화 끝 버튼 같은 게 섞이지 않게)
+// The command center tab is not recorded (so that things like the stop-recording button do not get mixed in)
 const SKIP = (url: string) => !/^https?:/.test(url) || /^https?:\/\/(localhost|127\.0\.0\.1):88\d\d\b/.test(url);
 
 const BINDING = "__aideRec";
-// 페이지 안에서 도는 리스너. 사람의 클릭은 isTrusted=true, 에이드의 합성 클릭은 false.
+// Listener running inside the page. A person's click has isTrusted=true, Aide's synthetic click has false.
 const CAPTURE = `(() => {
   if (window.__aideRecOn) return; window.__aideRecOn = 1;
   const pick = (el) => (el && el.closest && el.closest('button,a,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch],input,select,textarea,summary,label')) || el;
@@ -65,7 +65,7 @@ const CAPTURE = `(() => {
 
 type Sock = { ws: WebSocket; script?: string; seq: number };
 const rec = { on: false, id: "", dir: "", started: 0, count: 0 };
-// Aide 상자의 녹화 줄 (coworker가 ui.json에 넣는다). 최근 단계 3개만.
+// The recording line in the Aide box (coworker puts it into ui.json). Only the last 3 steps.
 type BoxRec = { started: number; count: number; steps: { text: string; icon: string }[] } | null;
 let boxSteps: { text: string; icon: string }[] = [];
 let listener: ((r: BoxRec) => void) | null = null;
@@ -82,10 +82,10 @@ function boxStep(e: any) {
   return { icon: ICONS.voice, text: `“${String(e.text).slice(0, 60)}”` };
 }
 
-// 녹화 중 에이드가 한 말·쓴 도구도 단계다 (사용자와 같이 일한 과정 전체를 기록). 녹화 스킬 자신의 안내 말은 뺀다.
+// What Aide said and the tools it used during recording are also steps (records the whole process of working together with the user). The recording skill's own guidance messages are left out.
 let quiet = false;
 let lastAideTool = 0;
-/** 이 안에서 나온 에이드의 말은 기록하지 않는다 (녹화 시작·끝 안내) */
+/** Aide's words coming from inside this are not recorded (recording start and end notices) */
 export function silently(f: () => void) {
   quiet = true;
   try {
@@ -110,8 +110,8 @@ let poll: ReturnType<typeof setInterval> | null = null;
 export const active = () => rec.on;
 export const status = () => ({ on: rec.on, id: rec.id, started: rec.started, count: rec.count, dir: rec.dir });
 
-// 녹화를 켜고 끄는 말. 이 말 자체는 기록에 넣지 않는다.
-// 녹화를 켜고 끄는 말은 말 전체가 그 명령일 때만 (D55): 긴 말 속의 "녹화 시작", "기록 그만"은 언급이다
+// Words that turn recording on and off. These words themselves are not put into the record.
+// Words turn recording on or off only when the whole utterance is that command (D55): "start recording" (녹화 시작) or "stop recording" (기록 그만) inside a longer utterance is just a mention
 const ASK = "(?:\\s*(?:해|하자|할게|할래|해\\s*줘|해\\s*줄래|해\\s*주세요|해\\s*둬|해\\s*놔|게|자|래|어|어\\s*줘|어\\s*줄래|시작(?:해|하자|할게|해\\s*줘)?))?요?";
 const START_RE = new RegExp(`^(?:(?:(?:지금|이제)\\s*부터\\s*(?:(?:내가\\s*)?(?:하는|할)\\s*(?:거|것|걸|일)(?:을|를)?\\s*)?(?:(?:잘|좀)\\s*)?(?:기억|녹화|기록)|(?:새\\s*)?스킬(?:을)?\\s*(?:하나\\s*)?(?:만들|작성|녹화|기록)|(?:녹화|기록)\\s*(?=시작|해))${ASK}|(?:(?:let'?s\\s+)?(?:start|begin)\\s+recording|record\\s+(?:a\\s+)?skill|remember\\s+(?:this|what\\s+i\\s+do)\\s+from\\s+now(?:\\s+on)?)(?:\\s+please)?)$`, "i");
 const STOP_RE = /^(?:(?:다\s*)?(?:됐어|끝|끝났어|여기까지|stop|done|that'?s\s+it)요?|(?:(?:여기서|여기까지)\s*)?(?:녹화|기록)[은는을를도이가\s]*(?:이제\s*)?(?:끝|그만|멈|중지|종료|마치|stop)[a-z가-힣\s]{0,6}|(?:끝|그만|멈추|멈춰|중지|종료|마치)[a-z가-힣\s]{0,6}(?:녹화|기록)(?:요|해|해\s*줘)?|(?:stop|end|finish)\s+(?:the\s+)?recording(?:\s+please)?)$/i;
@@ -143,7 +143,7 @@ const hostOf = (u: string) => {
   }
 };
 
-/** 들은 말 한 줄 (녹화 중일 때만). 녹화를 켜고 끄는 말은 빼고. */
+/** One line of speech heard (only while recording). Excluding the words that turn recording on and off. */
 export function note(text: string) {
   if (!rec.on || !text.trim() || isControl(text)) return;
   write({ t: "say", text: text.trim() });
@@ -160,7 +160,7 @@ function attach(id: string, wsUrl: string, url: string, isNew: boolean) {
     call("Runtime.addBinding", { name: BINDING });
     call("Page.addScriptToEvaluateOnNewDocument", { source: CAPTURE });
     call("Runtime.evaluate", { expression: CAPTURE });
-    if (rec.on && isNew) write({ t: "page", url, tab: id, open: true }); // 녹화 중에 새로 연 탭만 (원래 열려 있던 탭은 빼고)
+    if (rec.on && isNew) write({ t: "page", url, tab: id, open: true }); // Only tabs newly opened during recording (excluding tabs that were already open)
   };
   ws.onmessage = (m) => {
     const r = JSON.parse(String(m.data));
@@ -186,7 +186,7 @@ async function sync(first = false) {
   try {
     list = await targets();
   } catch {
-    return; // 자동화 Chrome이 꺼져 있으면 말만 적는다
+    return; // If the automation Chrome is off, only the speech is written down
   }
   for (const t of list) if (!socks.has(t.id) && !SKIP(t.url)) attach(t.id, t.webSocketDebuggerUrl, t.url, !first);
 }
@@ -202,7 +202,7 @@ export async function start(): Promise<{ id: string; dir: string }> {
   bus.on("event", onLive);
   notify();
   await sync(true);
-  poll = setInterval(sync, 1500); // 새 탭도 따라 붙는다
+  poll = setInterval(sync, 1500); // Attaches to new tabs too
   return { id, dir: rec.dir };
 }
 

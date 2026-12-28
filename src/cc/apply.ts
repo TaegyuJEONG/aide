@@ -1,6 +1,6 @@
-// "지원하자" by code (2026-11-27), and where the filling happens (2026-12-02, the user):
-// - Default: the user's own Chrome, in a background tab of its own (decision: "지원하자" fills in the
-//   background, several at once, and the box says when one is ready; "열어서 보기" brings it up and the user presses Send).
+// "Let's apply" by code (2026-11-27), and where the filling happens (2026-12-02, the user):
+// - Default: the user's own Chrome, in a background tab of its own (decision: "let's apply" fills in the
+//   background, several at once, and the box says when one is ready; "열어서 보기" (Open and view) brings it up and the user presses Send).
 //   Code does the checks first (already sent from Command Center? already being filled?), then cc/main.ts opens the
 //   posting in a background tab with its own hand (src/v2/ab.ts openHand) and the main hands the work to the Writer.
 // - Background switch on (applyBackground, Command Center → Aide → Settings): the old path, a prefill in a new tab of
@@ -23,7 +23,7 @@ export function inBackground(): boolean {
   try { return Number(JSON.parse(readFileSync(join(new URL("../..", import.meta.url).pathname, "config", "settings.json"), "utf8")).applyBackground ?? 0) === 1; } catch { return false; }
 }
 
-/** "지원하자" (the pack's own words). A bare "응" to the Career Coach's "지원할까요?" comes by the question it answers
+/** "지원하자" (let's apply; the pack's own words). A bare "응" (yes) to the Career Coach's "지원할까요?" (Shall we apply?) comes by the question it answers
  *  (src/floor.ts, cc/main.ts hear → judged), not by any window of time. Pure code. */
 export function isApplyAsk(text: string): boolean {
   if (process.env.VS_APPLY_FAST === "0") return false;
@@ -37,7 +37,7 @@ export function isApplyAsk(text: string): boolean {
 export type ApplyNow = { aside: string; main: boolean; posting?: { url: string; title: string } };
 
 
-/** judged: the posting whose "지원할까요?" the user just said yes to (it is that one, even if the tab moved on since) */
+/** judged: the posting whose "지원할까요?" (Shall we apply?) the user just said yes to (it is that one, even if the tab moved on since) */
 export async function applyNow(text: string, say: (t: string, by?: string) => void, log?: (l: string) => void, judged?: Judged): Promise<ApplyNow | null> {
   const t0 = Date.now();
   emit({ type: "turn", text }); emit({ type: "heard", text });
@@ -45,10 +45,10 @@ export async function applyNow(text: string, say: (t: string, by?: string) => vo
   const url = judged?.url ?? String(front?.url ?? ""), title = judged?.title ?? String(front?.title ?? "");
   if (!url) return null;
   // what was said about this posting just before (the judgement and the user's words): the Writer writes with it
-  const note = [judged ? `사용자: "${judged.ask}"\nCareer Coach: ${judged.said}` : "", `사용자: "${text}"`].filter(Boolean).join("\n");
+  const note = [judged ? `User: "${judged.ask}"\nCareer Coach: ${judged.said}` : "", `User: "${text}"`].filter(Boolean).join("\n");
   const bg = inBackground();
   const r = profile.applyFast(`${url}\n${title}\n`, note, bg);
-  if (!r || r.not_posting) { log?.(`  (지원하자 빠른 길: ${r?.why ?? "확인 실패"}, 메인으로 넘김)`); return null; }
+  if (!r || r.not_posting) { log?.(`  (apply fast path: ${r?.why ?? "check failed"}, handing over to the main agent)`); return null; }
   const name = String(r.title || title).slice(0, 50);
 
   // Already sent, or already being filled: code says so and nothing starts (both ways)
@@ -68,8 +68,8 @@ export async function applyNow(text: string, say: (t: string, by?: string) => vo
   }
 
   // Default: a background tab of Aide's own Chrome (opened by cc/main.ts from this posting's address, so
-  // a bare "응" works even when the tab in front has moved on).
-  log?.(`  (지원하자 빠른 길: 확인 끝 ${Date.now() - t0}ms, 뒤 탭에서 Application Writer)`);
+  // a bare "응" (yes) works even when the tab in front has moved on).
+  log?.(`  (apply fast path: check done in ${Date.now() - t0}ms, Application Writer in a background tab)`);
   return {
     aside: `[코드가 먼저 확인함: 이 공고는 보낸 적도, 지금 채우는 중도 아니야. JobSearch의 Application Writer에게 맡겨: 사용자의 말과 아래 판단 대화를 지시에 그대로 적어 줘. 미리 채우기는 쓰지 마.]\n공고: ${name} · ${r.url || url}\n${note}`,
     main: true, posting: { url, title: name },

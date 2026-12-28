@@ -4,7 +4,7 @@
 // Branches go into main one at a time (ship): if main moved, the branch catches up first (rebase); a commit whose change came
 // out different needs QA again (verify.mjs qaMissing matches a rebased commit to its QA pass by git patch-id); then main moves
 // forward to the branch (fast-forward only, no merge commits) and is pushed through autopush.mjs pushApproved (every gate).
-//   node branches.mjs start --repo <repo> --task <일 id> [--goal "일 제목"]   the job's folder and branch (made once)
+//   node branches.mjs start --repo <repo> --task <task id> [--goal "task title"]   the job's folder and branch (made once)
 //   node branches.mjs list  --repo <repo>                                    branch folders, and what each waits for
 //   node branches.mjs merge <branch folder>                                  into main, no push
 //   node branches.mjs ship  <branch folder>                                  into main, then push (only after the user's yes)
@@ -73,15 +73,15 @@ function exclude(root) {
 /** The folder and branch of a job in a repository, made from main the first time. {tree, branch, made} or {why} */
 export function ensureTree(repo, task, goal = "", o = {}) {
   const root = mainRoot(repo);
-  if (!root || !task) return { why: "저장소와 일 id가 필요해" };
+  if (!root || !task) return { why: "A repository and a job id are required" };
   const mine = branchTrees(root).find((t) => t.branch.startsWith("feat/") && t.branch.endsWith(`-${tail(task)}`));
   if (mine) return { tree: mine.path, branch: mine.branch, made: false };
   const base = o.base ?? "main";
-  if (out(root, "rev-parse", "--verify", "--quiet", `refs/heads/${base}`) === null) return { why: `${base} 브랜치가 없어` };
+  if (out(root, "rev-parse", "--verify", "--quiet", `refs/heads/${base}`) === null) return { why: `There is no ${base} branch` };
   const branch = branchName(task, goal), dir = join(root, TREES, branch.slice("feat/".length));
   exclude(root);
   const r = run(root, ["worktree", "add", "--quiet", "-b", branch, dir, base], 120_000);
-  if (r.status !== 0) return { why: `가지 폴더를 만들지 못했어: ${(r.stderr ?? "").trim().split("\n").pop()?.slice(0, 160)}` };
+  if (r.status !== 0) return { why: `Could not create the branch folder: ${(r.stderr ?? "").trim().split("\n").pop()?.slice(0, 160)}` };
   // the same packages as main: a link, never a copy (a type check or a test runs in the branch folder as it does in main)
   if (existsSync(join(root, "node_modules")) && !existsSync(join(dir, "node_modules"))) { try { symlinkSync(join(root, "node_modules"), join(dir, "node_modules")); } catch {} }
   return { tree: real(dir), branch, made: true };
@@ -99,7 +99,7 @@ function locked(root, fn, waitMs = 300_000) {
     const pid = Number((() => { try { return readFileSync(f, "utf8"); } catch { return ""; } })());
     let alive = false; try { if (pid) { process.kill(pid, 0); alive = true; } } catch {}
     if (!alive) { try { unlinkSync(f); } catch {} continue; }
-    if (Date.now() - t0 > waitMs) return { status: "stopped", why: "다른 가지가 main에 들어가는 중이야. 조금 뒤에 다시 해" };
+    if (Date.now() - t0 > waitMs) return { status: "stopped", why: "Another branch is being merged into main. Try again in a moment" };
     sleep(500);
   }
   try { return fn(); } finally { try { unlinkSync(f); } catch {} }
@@ -113,35 +113,35 @@ function locked(root, fn, waitMs = 300_000) {
  */
 export async function merge(folder, o = {}) {
   const root = mainRoot(folder);
-  if (!root) return { status: "stopped", why: "git 저장소가 아니야" };
+  if (!root) return { status: "stopped", why: "Not a git repository" };
   const branch = o.branch ?? out(folder, "symbolic-ref", "--short", "HEAD");
-  if (!branch || branch === "main") return { status: "stopped", why: "main이 아닌 가지 폴더에서 해" };
+  if (!branch || branch === "main") return { status: "stopped", why: "Run this in the folder of a branch other than main" };
   const { qaMissing } = await import("./verify.mjs");
   const qa = o.qa ?? qaMissing;
   let pushFn = o.pushFn;
   if (o.push && !pushFn) pushFn = (await import("./autopush.mjs")).pushApproved;
   return locked(root, () => {
     const tree = trees(root).find((t) => t.branch === branch)?.path ?? null;
-    if (out(root, "symbolic-ref", "--short", "HEAD") !== "main") return { status: "stopped", why: "저장소의 본 폴더가 main이 아니야" };
+    if (out(root, "symbolic-ref", "--short", "HEAD") !== "main") return { status: "stopped", why: "The repository's main folder is not on main" };
     const before = out(root, "rev-parse", "main");
     // 1. catch up: main moved since the branch was made
     if (run(root, ["merge-base", "--is-ancestor", "main", branch]).status !== 0) {
-      if (!tree) return { status: "stopped", why: `${branch}의 폴더가 없어 따라잡지 못했어` };
-      if (out(tree, "status", "--porcelain", "--untracked-files=no")) return { status: "stopped", why: "가지 폴더에 커밋 안 한 변경이 있어" };
+      if (!tree) return { status: "stopped", why: `Could not catch up because ${branch} has no folder` };
+      if (out(tree, "status", "--porcelain", "--untracked-files=no")) return { status: "stopped", why: "The branch folder has uncommitted changes" };
       const r = run(tree, ["rebase", "--quiet", "main"], 120_000);
       if (r.status !== 0) {
         const files = (out(tree, "diff", "--name-only", "--diff-filter=U") ?? "").split("\n").filter(Boolean);
         run(tree, ["rebase", "--abort"]);
-        return { status: "conflict", files, tree, why: `main과 같은 줄을 고쳤어: ${files.join(", ") || "알 수 없음"}. 가지 폴더에서 main을 받아 고친 뒤 QA를 다시 받아` };
+        return { status: "conflict", files, tree, why: `The same lines were changed as on main: ${files.join(", ") || "unknown"}. In the branch folder, bring in main, fix it, then get QA again` };
       }
     }
     // 2. every commit of the branch has a QA pass (a rebased commit whose change is the same keeps its pass: patch-id)
     const miss = qa(root, { range: [`main..${branch}`], home: o.home });
-    if (miss.length) return { status: "qa", tree, miss, why: `QA 통과가 없는 commit ${miss.length}개: QA 확인 남음: commit ${miss.map((c) => c.sha.slice(0, 7)).join(", ")} (폴더 ${tree ?? root})` };
+    if (miss.length) return { status: "qa", tree, miss, why: `${miss.length} commit(s) without a QA pass: QA check still needed: commit ${miss.map((c) => c.sha.slice(0, 7)).join(", ")} (folder ${tree ?? root})` };
     // 3. main moves forward to the branch: fast-forward only
     const head = out(root, "rev-parse", branch);
     const ff = run(root, ["merge", "--ff-only", "--quiet", branch]);
-    if (ff.status !== 0) return { status: "stopped", why: `main을 앞으로 옮기지 못했어: ${(ff.stderr ?? "").trim().split("\n").pop()?.slice(0, 160)}` };
+    if (ff.status !== 0) return { status: "stopped", why: `Could not move main forward: ${(ff.stderr ?? "").trim().split("\n").pop()?.slice(0, 160)}` };
     const restart = runningCode(root, before, head);
     // 4. the folder and the branch go (the commits are on main now)
     if (!o.keep && tree) { run(root, ["worktree", "remove", "--force", tree]); run(root, ["branch", "-d", branch]); }
@@ -162,8 +162,8 @@ export async function list(repo, o = {}) {
 export function say(r) {
   if (r.status === "merged") {
     const p = r.pushed;
-    const pushLine = !p ? "push는 안 했어." : p.status === "pushed" ? `main을 올렸어 (commit ${p.n}개).` : p.status === "stopped" ? `main 올리기를 멈췄어: ${p.why}.` : "올릴 것이 없었어.";
-    return `${r.branch}을(를) main에 넣었어 (${r.head.slice(0, 7)}). ${pushLine}${r.restart.length ? ` 돌고 있는 에이드는 다시 켜야 새 코드를 써 (${r.restart.slice(0, 4).join(", ")}${r.restart.length > 4 ? " …" : ""}).` : ""}`;
+    const pushLine = !p ? "I didn't push." : p.status === "pushed" ? `I pushed main (commits: ${p.n}).` : p.status === "stopped" ? `Stopped pushing main: ${p.why}.` : "There was nothing to push.";
+    return `Merged ${r.branch} into main (${r.head.slice(0, 7)}). ${pushLine}${r.restart.length ? ` The running Aide has to be restarted to use the new code (${r.restart.slice(0, 4).join(", ")}${r.restart.length > 4 ? " …" : ""}).` : ""}`;
   }
   return r.why ?? r.status;
 }
@@ -175,11 +175,11 @@ if (startedDirectly(import.meta.url)) {
   for (let i = 0; i < rest.length; i++) rest[i].startsWith("--") ? (a[rest[i].slice(2)] = rest[++i] ?? "") : a._.push(rest[i]);
   if (cmd === "start") {
     const r = ensureTree(a.repo ?? ".", a.task, a.goal ?? "");
-    console.log(r.why ?? `${r.made ? "만들었어" : "이미 있어"}: 가지 ${r.branch}, 폴더 ${r.tree}`);
+    console.log(r.why ?? `${r.made ? "Created" : "Already exists"}: branch ${r.branch}, folder ${r.tree}`);
     if (r.why) process.exit(1);
   } else if (cmd === "list") {
     const l = await list(a.repo ?? ".");
-    console.log(l.length ? l.map((t) => `${t.branch} · ${t.path} · main보다 ${t.ahead}개 앞, ${t.behind}개 뒤 · QA 남음 ${t.qa.length}`).join("\n") : "가지 폴더 없음");
+    console.log(l.length ? l.map((t) => `${t.branch} · ${t.path} · ${t.ahead} ahead of main, ${t.behind} behind · QA remaining ${t.qa.length}`).join("\n") : "No branch folders");
   } else if (cmd === "merge" || cmd === "ship") {
     const r = await merge(a._[0] ?? ".", { push: cmd === "ship", branch: a.branch });
     console.log(say(r));

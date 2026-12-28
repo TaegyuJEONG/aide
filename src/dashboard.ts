@@ -1,13 +1,13 @@
-// 로컬 대시보드: http://127.0.0.1:8820
-//   /            화면 (실시간 + 설정)
-//   /events      실시간 이벤트 (Server-Sent Events)
-//   /shot/<id>   스크린샷
-//   POST /api/stop  지금 하던 일 멈추기
-//   POST /api/restart {force}  커맨드 센터의 "다시 켜기": 메인의 restart와 같은 길 (src/restart.ts press) → {restarting, asked?}
-//   POST /api/restart/cancel  오는 중인 다시 켜기 중단 (진행 상자의 빨간 버튼, 저장 전까지)
-//   POST /api/memory {pack,index,text}  메모 한 줄 고치기 (빈 글이면 지우기)
-//   POST /api/hear  {text}  말 대신 글자로 한마디 (리허설 자동 점검, 나중에 커맨드 센터 입력창)
-//   POST /api/reset  대화 상태·무대를 처음으로, 리허설 장부가 켜져 있으면 남긴 것(기록, 할 일, 보낸 답장)도 되돌린다
+// Local dashboard: http://127.0.0.1:8820
+//   /            screen (live + settings)
+//   /events      live events (Server-Sent Events)
+//   /shot/<id>   screenshot
+//   POST /api/stop  stop what is being done now
+//   POST /api/restart {force}  Command Center's "Restart": the same path as the main's restart (src/restart.ts press) → {restarting, asked?}
+//   POST /api/restart/cancel  abort a restart that is on its way (the red button in the progress box, until saving)
+//   POST /api/memory {pack,index,text}  fix one memo line (empty text deletes it)
+//   POST /api/hear  {text}  one remark as typed text instead of speech (automatic rehearsal check, later the Command Center input field)
+//   POST /api/reset  return conversation state and stage to the beginning; if the rehearsal ledger is on, also revert what was left behind (records, to-dos, sent replies)
 import { createServer } from "node:http";
 import { openCommandCenter } from "./open-cc.js";
 import { spawn } from "node:child_process";
@@ -26,11 +26,11 @@ const STARTED = Date.now();
 export const DASHBOARD_PORT = Number(process.env.VS_DASHBOARD_PORT ?? 8820);
 
 type Handlers = { onStop: () => boolean; onCancelRestart?: () => boolean; onStopTask?: (id: string) => boolean; onOpenTask?: (id: string) => Promise<boolean>; onUndoShortcut?: () => Promise<boolean>; onContinueOff?: () => boolean; onQuiet?: () => boolean; onRestart: (o: { force: boolean }) => { restarting: boolean; asked?: string }; restarting?: () => boolean; onHear: (text: string) => boolean; onSay?: (text: string) => boolean; onTour?: (id: string, state: string) => void; onDictated?: (prompt: string) => void; onReset: () => Promise<string[]>; onSpeed?: (speed: number) => void; onSettings?: (s: Settings) => void };
-// 자동 실행(LaunchAgent)으로 돌고 있으면 종료해도 바로 다시 켜진다
+// If running under auto-start (LaunchAgent), it comes right back up even after quitting
 export const SUPERVISED = process.env.VS_SUPERVISED === "1";
 
 export function startDashboard(h: Handlers) {
-  // 켤 때의 커밋 (src/running.ts). 시험용으로 다른 포트에 띄운 것은 켜진 에이드의 기록을 덮지 않는다
+  // The commit at startup (src/running.ts). One launched on another port for testing doesn't overwrite the running Aide's record
   if (DASHBOARD_PORT === 8820 || process.env.AIDE_RUNNING_FILE) recordRunning();
   const html = resolve("dashboard/index.html");
   const server = createServer((req, res) => {
@@ -41,7 +41,7 @@ export function startDashboard(h: Handlers) {
 
     if (url.pathname === "/") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      return res.end(readFileSync(html)); // 매번 읽어서 고치면 새로고침만으로 반영
+      return res.end(readFileSync(html)); // Read it every time, so that edits take effect with just a refresh
     }
 
     if (url.pathname === "/events") {
@@ -79,8 +79,8 @@ export function startDashboard(h: Handlers) {
       req.on("end", () => {
         try {
           const s = updateSettings(JSON.parse(body || "{}"));
-          h.onSettings?.(s); // 상자에 바로 반영 (히스토리 항상 보여주기)
-          // 줄인 값은 바로 적용해서 오래된 파일을 지운다
+          h.onSettings?.(s); // Apply to the box right away (always show history)
+          // A reduced value is applied right away, deleting old files
           keepNewest(PATHS.keepRecordings, s.keepRecordings, (f) => /^utt-.*\.(caf|wav)$/.test(f));
           keepNewest(PATHS.keepScreenshots, s.keepScreenshots, (f) => f.endsWith(".png"));
           if (live.events.length > s.keepHistory) live.events.splice(0, live.events.length - s.keepHistory);
@@ -90,20 +90,20 @@ export function startDashboard(h: Handlers) {
       return;
     }
 
-    // Finder에서 보기: 설정에 있는 경로만 연다 (아무 경로나 열지 않게)
+    // Show in Finder: open only paths that are in the settings (so that not just any path gets opened)
     if (url.pathname === "/api/reveal" && req.method === "POST") {
       const key = url.searchParams.get("key") as keyof typeof PATHS;
       const p = PATHS[key];
       if (!p) return res.writeHead(400).end();
       if (!existsSync(p) && !p.endsWith(".jsonl")) mkdirSync(p, { recursive: true });
-      // 폴더는 열고, 파일은 Finder에서 선택된 상태로 보여준다
+      // Open folders; show files as selected in Finder
       const isFile = existsSync(p) && statSync(p).isFile();
       spawn("open", isFile ? ["-R", p] : [existsSync(p) ? p : resolve(p, "..")], { stdio: "ignore" });
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({ opened: p }));
     }
 
-    // 프로젝트 기억: 보기 / 지우기 / 이름·별칭 바꾸기
+    // Project memory: view / delete / change name and aliases
     if (url.pathname === "/api/memory") {
       const send = () => {
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -163,7 +163,7 @@ export function startDashboard(h: Handlers) {
       return;
     }
 
-    // 지식 지도가 걸음을 틀 때 그 말을 에이드 목소리로 읽는다 (모델 없이, 2026-12-06). 커맨드 센터가 /api/aide/say로 넘겨준다.
+    // When the knowledge map plays a step, read those words in Aide's voice (without a model, 2026-12-06). Command Center passes it on via /api/aide/say.
     if (url.pathname === "/api/say" && req.method === "POST") {
       let body = "";
       req.on("data", (c) => (body += c));
@@ -196,7 +196,7 @@ export function startDashboard(h: Handlers) {
       return;
     }
 
-    // 활동 상자에서 메모 한 줄 고치기 {pack, index, text}. text가 비면 지운다.
+    // Fix one memo line from the activity box {pack, index, text}. If text is empty, delete it.
     if (url.pathname === "/api/memory" && req.method === "POST") {
       let body = "";
       req.on("data", (c) => (body += c));
@@ -205,7 +205,7 @@ export function startDashboard(h: Handlers) {
         try {
           const b = JSON.parse(body || "{}");
           const text = String(b.text ?? "").trim();
-          // 지원자 프로필의 한 항목: key(경로)로 고친다. 팩 메모: index로 고친다.
+          // One item of the applicant profile: fix by key (path). Pack memo: fix by index.
           ok = b.pack === "profile" && b.key ? editEntry(String(b.key), text) : editMemory(String(b.pack), Number(b.index), text ? text : null);
         } catch {}
         res.writeHead(ok ? 200 : 400, { "Content-Type": "application/json" });
@@ -214,7 +214,7 @@ export function startDashboard(h: Handlers) {
       return;
     }
 
-    // 말 속도: GET은 지금 배속, POST {speed}는 바꾸기
+    // Speech speed: GET returns the current multiplier, POST {speed} changes it
     if (url.pathname === "/api/voice") {
       const send = () => {
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -231,7 +231,7 @@ export function startDashboard(h: Handlers) {
       return;
     }
 
-    // Claude Code 받아쓰기: 숨은 Claude Code의 프롬프트 훅이 받아쓴 글을 여기로 보낸다 (cc/voice.ts)
+    // Claude Code dictation: the hidden Claude Code's prompt hook sends the transcribed text here (cc/voice.ts)
     if (url.pathname === "/api/dictated" && req.method === "POST") {
       let body = "";
       req.on("data", (c) => (body += c));
@@ -245,7 +245,7 @@ export function startDashboard(h: Handlers) {
       return;
     }
 
-    // the ↗ of Aide's box: Command Center's Aide › 지금 at this turn, in the tab already open (src/open-cc.ts). ?view=work: the work board ("확인 필요 N")
+    // the ↗ of Aide's box: Command Center's Aide › Now at this turn, in the tab already open (src/open-cc.ts). ?view=work: the work board ("N to check")
     if (url.pathname === "/api/cc/open" && req.method === "POST") {
       void openCommandCenter(Number(url.searchParams.get("turn")) || 0, url.searchParams.get("view") === "work" ? { view: "work", kept: url.searchParams.get("kept") === "1" } : {}).then((how) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ how })); });
       return;
@@ -257,7 +257,7 @@ export function startDashboard(h: Handlers) {
       return res.end(JSON.stringify({ quieted }));
     }
 
-    // 역할 상자의 버튼 (로그인하기, 탭 열기): 전용 크롬에서 미리 채우는 탭을 앞으로 띄운다 (2026-11-27)
+    // Buttons in the role box (Log in, Open tab): bring the tab being pre-filled in the dedicated Chrome to the front (2026-11-27)
     if (url.pathname === "/api/role/open" && req.method === "POST") {
       const task = String(url.searchParams.get("task") ?? "");
       let ok = false;
@@ -280,13 +280,13 @@ export function startDashboard(h: Handlers) {
       return res.end(JSON.stringify({ ok }));
     }
 
-    // the box's "이건 아니야" on a shortcut: undo it and let the main decide the same words (2026-12-04)
+    // the box's "Not this" on a shortcut: undo it and let the main decide the same words (2026-12-04)
     if (url.pathname === "/api/shortcut/undo" && req.method === "POST") {
       void (h.onUndoShortcut ? h.onUndoShortcut() : Promise.resolve(false)).catch(() => false).then((undone) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ undone })); });
       return;
     }
 
-    // ✕ on "이어서: …": the next words start fresh, not as an answer to Aide's last question (2026-12-04)
+    // ✕ on "Continuing: …": the next words start fresh, not as an answer to Aide's last question (2026-12-04)
     if (url.pathname === "/api/continue/off" && req.method === "POST") {
       const off = h.onContinueOff ? h.onContinueOff() : false;
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -294,7 +294,7 @@ export function startDashboard(h: Handlers) {
     }
 
     if (url.pathname === "/api/stop" && req.method === "POST") {
-      const task = url.searchParams.get("task"); // 역할 상자의 멈추기: 그 역할만
+      const task = url.searchParams.get("task"); // Stop in the role box: that role only
       const stopped = task ? !!h.onStopTask?.(task) : h.onStop();
       res.writeHead(200, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({ stopped }));

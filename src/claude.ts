@@ -1,6 +1,6 @@
-// 에이드의 뇌: 사용자 맥에 깔린 Claude Code를 그대로 실행한다 (구독 기본 사용량, 아키텍처 11절).
-//   ClaudeSession  한 번 띄워 두고 계속 말을 주고받는 세션 (stream-json). 앞단(Haiku)과 역할 세션(Sonnet/Opus)이 쓴다.
-//   claudeModel    Stagehand가 화면에서 요소를 찾을 때 부르는 generate() 어댑터 (한 번 실행, JSON 스키마).
+// Aide's brain: runs the Claude Code installed on the user's Mac as is (subscription's included usage, architecture section 11).
+//   ClaudeSession  a session launched once that keeps exchanging messages (stream-json). Used by the front agent (Haiku) and role sessions (Sonnet/Opus).
+//   claudeModel    generate() adapter that Stagehand calls when finding elements on screen (single run, JSON schema).
 import { L } from "./lang.mjs";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
@@ -51,7 +51,7 @@ export function claudeViaAide(cwd: string, args: string[], env: Record<string, s
       const left = aideLeft(tag);
       if (!left.length) return;
       for (const pid of left) try { process.kill(pid, "SIGKILL"); } catch {}
-      log?.(`  (Claude Code 세션 ${tag.slice(0, 8)}: TERM 뒤에도 남아 SIGKILL: ${left.join(", ")} → ${aideLeft(tag).length ? "아직 남음" : "끝남"})`);
+      log?.(`  (Claude Code session ${tag.slice(0, 8)}: still alive after TERM, sent SIGKILL: ${left.join(", ")} → ${aideLeft(tag).length ? "still alive" : "ended"})`);
     }, 3000).unref();
   };
   return { p, stdin, stdout, err, stop };
@@ -67,29 +67,29 @@ export function aideLeft(tag: string): number[] {
 export type SessionOpts = {
   model: string;
   cwd: string;
-  systemPrompt?: string; // 통째로 바꿈 (앞단)
-  appendSystemPrompt?: string; // 덧붙임 (역할 세션: Claude Code 기본 + 우리 겹)
-  tools?: string; // 기본 도구 목록. "" = 없음, "default" = 전부
+  systemPrompt?: string; // Replaces entirely (front agent)
+  appendSystemPrompt?: string; // Appends (role session: Claude Code default + our layer)
+  tools?: string; // Built-in tool list. "" = none, "default" = all
   allowedTools?: string[];
   disallowedTools?: string[];
   addDirs?: string[];
-  aideMcp?: boolean; // 에이드 도구(화면·손·기억) 연결
-  bare?: boolean; // 사용자 설정·MCP·플러그인을 읽지 않음 (앞단을 가볍게)
-  name?: string; // 세션 이름 (Claude in Chrome 탭 그룹 이름이 된다)
-  chrome?: boolean; // Claude in Chrome 연결 (사용자가 평소 쓰는 Chrome 탭을 읽고 채운다)
-  permissionMode?: string; // 기본 dontAsk (목록에 없는 도구는 조용히 거절). 작업 세션은 default + permissionPromptTool
-  permissionPromptTool?: string; // 허용 목록 밖의 도구를 쓰려 할 때 이 MCP 도구에 묻는다 (에이드가 사용자에게 묻는다)
-  viaAide?: boolean; // Aide.app의 자식으로 실행 (맥 폴더 권한을 Aide 것으로 받는다, 아키텍처 18절). sessionId가 있어야 한다
-  sessionId?: string; // 세션 id를 정해 둔다: 작업 세션을 나중에 claude --resume <id>로 이어서 연다
-  resume?: string; // 이 세션 id의 대화를 이어서 연다 (Aide를 다시 켜도 하던 일의 세션이 그대로)
-  mcpUrl?: string; // 에이드 도구를 이 주소의 도구 묶음으로 (v2: 세션마다 /mcp/<key>)
+  aideMcp?: boolean; // Connects Aide's tools (screen, hands, memory)
+  bare?: boolean; // Don't read user settings, MCP or plugins (keeps the front agent light)
+  name?: string; // Session name (becomes the Claude in Chrome tab group name)
+  chrome?: boolean; // Claude in Chrome connection (reads and fills the Chrome tab the user normally uses)
+  permissionMode?: string; // Default dontAsk (tools not on the list are silently refused). Work sessions use default + permissionPromptTool
+  permissionPromptTool?: string; // When trying to use a tool outside the allow list, ask this MCP tool (Aide asks the user)
+  viaAide?: boolean; // Run as a child of Aide.app (Mac folder permissions are received as Aide's, architecture section 18). sessionId is required
+  sessionId?: string; // Fix the session id in advance: the work session is later resumed with claude --resume <id>
+  resume?: string; // Resume the conversation of this session id (even after restarting Aide, the session for the ongoing task stays the same)
+  mcpUrl?: string; // Point Aide's tools to the tool set at this address (v2: /mcp/<key> per session)
   label?: string;
 };
 
 export type Content = string | ({ type: "text"; text: string } | { type: "image"; source: { type: "base64"; media_type: string; data: string } })[];
 export type TurnResult = { text: string; ms: number; firstMs: number; cost?: number; tokens?: { input: number; output: number }; error?: string };
 
-/** result 메시지의 usage → 화면 카운터용. 입력은 캐시로 읽고 쓴 것까지 합친다. */
+/** usage in the result message → for the on-screen counter. Input includes what was read from and written to the cache. */
 function tokensOf(u: any): TurnResult["tokens"] {
   if (!u) return undefined;
   const input = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
@@ -99,7 +99,7 @@ export type TurnHooks = { onDelta?: (t: string) => void; onTool?: (name: string,
 
 export class ClaudeSession {
   private p: ChildProcess | null = null;
-  private input: Writable | null = null; // claude의 stdin (viaAide면 FIFO)
+  private input: Writable | null = null; // claude's stdin (a FIFO if viaAide)
   private waiting: ((e: any) => void) | null = null;
   private hooks: TurnHooks = {};
   private queue: Promise<unknown> = Promise.resolve();
@@ -115,7 +115,7 @@ export class ClaudeSession {
     if (o.name) a.push("--name", o.name);
     if (o.bare) a.push("--setting-sources", "", "--strict-mcp-config");
     if (o.aideMcp || o.mcpUrl) a.push("--mcp-config", JSON.stringify({ mcpServers: { aide: { type: "http", url: o.mcpUrl ?? AIDE_MCP_URL } } }));
-    // 묻지 않는다: 허용 목록에 없는 도구는 조용히 거절된다 (사람이 없는 세션이라 멈추지 않게)
+    // Don't ask: tools not on the allow list are silently refused (so that a session with no person present doesn't stall)
     a.push("--permission-mode", o.permissionMode ?? "dontAsk");
     if (o.permissionPromptTool) a.push("--permission-prompt-tool", o.permissionPromptTool);
     if (o.allowedTools?.length) a.push("--allowedTools", ...o.allowedTools);
@@ -132,8 +132,8 @@ export class ClaudeSession {
     const env = { CLAUDE_CODE_ENTRYPOINT: "aide", MCP_TOOL_TIMEOUT: "900000", ENABLE_TOOL_SEARCH: "false" };
     let p: ChildProcess, input: Writable, output: Readable, errOf: () => string;
     if (this.opts.viaAide) {
-      // open으로 Aide.app을 켜고 Aide가 claude를 자식으로 띄운다: 맥이 권한의 주인을 Aide로 본다.
-      // open은 표준 입출력을 이을 수 없어서 이름 있는 파이프(FIFO) 둘로 주고받는다.
+      // Launch Aide.app with open, and Aide starts claude as a child: the Mac sees Aide as the owner of the permissions.
+      // open can't connect standard input and output, so they are exchanged through two named pipes (FIFOs).
       if (!this.opts.sessionId) throw new Error("viaAide needs sessionId");
       const pass: Record<string, string> = { PATH: process.env.PATH ?? "/usr/bin:/bin", LANG: process.env.LANG ?? "en_US.UTF-8", ...env };
       const c = claudeViaAide(this.opts.cwd, this.args(), pass, this.opts.sessionId);
@@ -173,7 +173,7 @@ export class ClaudeSession {
     });
   }
 
-  /** 한 턴: 보내고 결과(result)까지 기다린다. 턴은 하나씩 순서대로. */
+  /** One turn: send and wait until the result (result). Turns run one at a time, in order. */
   send(content: Content, hooks: TurnHooks = {}): Promise<TurnResult> {
     const run = async (): Promise<TurnResult> => {
       this.start();
@@ -204,7 +204,7 @@ export class ClaudeSession {
     return next;
   }
 
-  /** 하던 턴 멈추기 */
+  /** Stop the turn in progress */
   interrupt() {
     if (!this.p || !this.input) return;
     this.input.write(JSON.stringify({ type: "control_request", request_id: `int-${Date.now()}`, request: { subtype: "interrupt" } }) + "\n");
@@ -213,7 +213,7 @@ export class ClaudeSession {
   close() {
     this.input?.end();
     this.p?.kill();
-    // viaAide: open을 죽여도 Aide와 claude는 남는다. Aide에 TERM을 보내면 claude에게 넘긴다 (세션 id로 찾는다)
+    // viaAide: killing open leaves Aide and claude running. Sending TERM to Aide passes it on to claude (found by session id)
     if (this.opts.viaAide && this.opts.sessionId) {
       const tag = this.opts.sessionId;
       spawnSync("pkill", ["-TERM", "-f", `MacOS/Aide --claude .*${tag}`]);
@@ -224,7 +224,7 @@ export class ClaudeSession {
   }
 }
 
-/** 한 번 실행해서 JSON 스키마에 맞는 답을 받는다 (Stagehand용). */
+/** Runs once and receives an answer matching the JSON schema (for Stagehand). */
 export function claudeJson(system: string, prompt: Content, schema: object, model = "haiku", timeoutMs = 60_000): Promise<any> {
   return new Promise((resolve, reject) => {
     const p = spawn(
@@ -233,7 +233,7 @@ export function claudeJson(system: string, prompt: Content, schema: object, mode
       { stdio: ["pipe", "pipe", "pipe"], cwd: process.env.HOME },
     );
     const timer = setTimeout(() => p.kill(), timeoutMs);
-    p.on("error", () => {}); // claude를 못 띄우면 close에서 실패로 (처리 안 한 error는 프로세스를 죽인다)
+    p.on("error", () => {}); // If claude can't be launched, fail in close (an unhandled error kills the process)
     p.stdin!.on("error", () => {});
     let result: any = null;
     createInterface({ input: p.stdout! }).on("line", (l) => {
@@ -257,9 +257,9 @@ export function claudeJson(system: string, prompt: Content, schema: object, mode
   });
 }
 
-// Stagehand v4 generate() 어댑터. 메시지(글·그림)를 Claude 형식으로 바꿔 한 번 부른다.
+// Stagehand v4 generate() adapter. Converts messages (text, images) to Claude format and calls once.
 async function generate(params: any) {
-  if (params.tools?.length) throw new Error("tools가 있는 호출(agent 모드)은 지원하지 않아요.");
+  if (params.tools?.length) throw new Error("Calls with tools (agent mode) are not supported.");
   const parts: any[] = [];
   for (const m of params.messages ?? []) {
     for (const c of Array.isArray(m.content) ? m.content : [m.content]) {

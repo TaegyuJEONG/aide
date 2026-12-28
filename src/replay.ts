@@ -1,9 +1,9 @@
-// 스킬 녹화 3단계: 저장한 스킬(~/.aide/skills/*/steps.json)을 AI 없이 다시 한다.
-//   어디서: 자동화 Chrome에서 지금 보고 있는 탭 (커맨드 센터 탭 제외, 가장 최근 탭)
-//   찾기:   ① 녹화된 셀렉터(이름이 맞을 때만) ② 페이지 틀의 셀렉터 ③ 이름(aria-label·라벨·글자)으로 찾기
-//           찾으면 페이지 틀에 적는다 (셀렉터가 깨졌으면 새 셀렉터로 고침). 끝내 못 찾으면 멈추고 말한다.
-//   멈춤:   judge(판단)·confirm(직접 확인)·값을 모르는 입력칸은 멈추고 사용자에게 묻는다. "응/계속"이면 이어서.
-//   설계: command-center/docs/skill-recording-design.md 5장, 10장 3단계
+// Skill recording stage 3: replays a saved skill (~/.aide/skills/*/steps.json) without AI.
+//   Where: in the automation Chrome, the tab being viewed now (excluding the Command Center tab, the most recent tab)
+//   Finding: ① the recorded selector (only when the name matches) ② the page template's selector ③ search by name (aria-label, label, text)
+//           When found, it is written to the page template (a broken selector is fixed with the new one). If it still can't be found, stop and say so.
+//   Stops:   at judge (a judgment call), confirm (check it yourself) and input fields with unknown values, it stops and asks the user. On "yes/continue", it carries on.
+//   Design: command-center/docs/skill-recording-design.md chapter 5, chapter 10 stage 3
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AIDE_HOME } from "./aide-memory.js";
@@ -34,15 +34,15 @@ export function list(): SavedSkill[] {
 
 const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9가-힣]+/g, " ").split(" ").filter((w) => w.length > 1);
 
-// 대상이 없는 흔한 말: 이것만으로는 어느 스킬인지 알 수 없다
-// (2026-12-04: "지원해보자" ran a recorded LinkedIn skill instead of the '지원하자' shortcut, on any posting)
+// Common words with no object: these alone don't tell which skill is meant
+// (2026-12-04: "let's try applying" ran a recorded LinkedIn skill instead of the 'let's apply' shortcut, on any posting)
 const GENERIC = new Set(("이거 이것 저거 그거 여기 이걸 저걸 그걸 지원 지원해 지원해줘 지원할까 지원하자 지원하기 지원해보자 지원해볼까 지원해봐 지원할게 열어 열어줘 해줘 해 줘 눌러 눌러줘 좀 다시 계속 "
   + "apply to this that it job the should can open please").split(" "));
 
-// 부르는 말에 덧붙어도 같은 명령인 말. 이 밖의 말이 섞이면 부르는 말을 언급한 것이다 (D55)
+// Words that can be added to a trigger phrase and still leave it the same command. If any other words are mixed in, the trigger phrase is only being mentioned (D55)
 const EXTRA = /^(?:\s|좀|다시|한\s*번|지금|오늘(?:은)?|이거|스킬|을|를|으?로|해\s*줘|해\s*줄래|해\s*주세요|해\s*봐|해|하자|할게|줘|줄래|실행(?:해)?|돌려|시작(?:해)?|틀어|켜|요|please|run|do|the|skill|again|now)*$/i;
 
-/** 말이 어느 스킬의 부르는 말(또는 이름)과 맞는지. 낱말이 70% 이상 겹치거나, 말이 부르는 말에 명령 꼬리만 붙은 것이면. */
+/** Whether an utterance matches some skill's trigger phrase (or name): 70% or more of the words overlap, or the utterance is just the trigger phrase with a command ending added. */
 export function match(text: string): SavedSkill | null {
   const t = core(text).toLowerCase().replace(/[.?!]/g, "").trim();
   const tw = new Set(words(t));
@@ -52,7 +52,7 @@ export function match(text: string): SavedSkill | null {
     for (const p of [...s.triggers, s.name]) {
       const pl = p.toLowerCase().replace(/[.?!]/g, "").trim();
       const pw = new Set(words(pl));
-      // "이거 지원할까"처럼 무엇을 가리키는지 없는 말은 부르는 말로 치지 않는다 (아무 공고에서나 이 스킬이 돌았다)
+      // Words that don't say what they refer to, like "should I apply to this", don't count as a trigger phrase (this skill ran on any posting)
       const specific = [...pw].filter((w) => !GENERIC.has(w));
       if (!specific.length || !specific.some((w) => tw.has(w))) continue;
       const at = pl ? t.indexOf(pl) : -1;
@@ -66,7 +66,7 @@ export function match(text: string): SavedSkill | null {
   return score >= 0.7 ? best : null;
 }
 
-/** 지금 화면에 보이는 탭 (커맨드 센터 제외). 숨은 탭에서 몰래 하지 않도록, 보이는 탭이 없으면 null. */
+/** The tab visible on screen now (excluding the Command Center). null if no tab is visible, so that nothing is done secretly in a hidden tab. */
 export async function currentTab(): Promise<Target | null> {
   for (const t of (await targets()).filter((x) => !SKIP(x.url)).slice(0, 12)) {
     const vis = await evaluate<string>(t, "document.visibilityState").catch(() => "");
@@ -75,7 +75,7 @@ export async function currentTab(): Promise<Target | null> {
   return null;
 }
 
-// 페이지 안에서 요소를 찾아 표시(data-aide-target)를 달고, 어떻게 찾았는지와 새 셀렉터를 돌려준다.
+// Finds the element inside the page, marks it (data-aide-target), and returns how it was found and the new selector.
 const FIND_JS = (spec: { selector?: string; tplSelector?: string; name?: string; fill: boolean; mark: string }) => `(() => {
   const spec = ${JSON.stringify(spec)};
   const norm = (s) => String(s || '').replace(/\\s+/g, ' ').trim().toLowerCase();
@@ -100,7 +100,7 @@ const FIND_JS = (spec: { selector?: string; tplSelector?: string; name?: string;
   return { how, selector: sel, role: el.getAttribute('role') || el.tagName.toLowerCase() };
 })()`;
 
-// React 같은 화면도 값이 들어간 걸 알게: 원래 setter로 넣고 input·change를 보낸다
+// So that screens such as React also notice the value went in: set it with the native setter and send input and change
 const FILL_JS = (mark: string, value: string) => `(() => {
   const el = document.querySelector('[data-aide-target="${mark}"]'); if (!el) return false;
   el.focus();
@@ -113,7 +113,7 @@ const FILL_JS = (mark: string, value: string) => `(() => {
 
 export type StepOutcome = { ok: true; how?: string } | { ok: false; reason: string };
 
-/** 클릭·입력 한 단계. 요소가 늦게 나올 수 있어 8초까지 다시 찾는다. */
+/** One click or input step. The element may appear late, so keep looking for up to 8 seconds. */
 export async function doStep(t: Target, s: DraftStep, value?: string): Promise<StepOutcome> {
   const tab = (await targets()).find((x) => x.id === t.id) ?? t;
   const tpl = pages.load(tab.url);
@@ -128,11 +128,11 @@ export async function doStep(t: Target, s: DraftStep, value?: string): Promise<S
   if (s.kind === "click") await aideClick(tab, `document.querySelector('[data-aide-target="${mark}"]')`, "click");
   else if (!(await evaluate(tab, FILL_JS(mark, value ?? "")))) return { ok: false, reason: "not-found" };
   pages.learn(tab.url, s.target ?? "", found);
-  await wait(900); // 화면이 바뀔 틈
+  await wait(900); // time for the screen to change
   return { ok: true, how: found.how };
 }
 
-/** 파일 첨부: 입력칸을 찾아 CDP로 파일을 넣는다 (사람이 파일을 고른 것과 같다) */
+/** File attachment: finds the input field and puts the file in via CDP (same as a person choosing the file) */
 export async function doUpload(t: Target, s: DraftStep, path: string): Promise<StepOutcome> {
   const tab = (await targets()).find((x) => x.id === t.id) ?? t;
   const mark = `u${Date.now()}`;
@@ -150,7 +150,7 @@ export async function doUpload(t: Target, s: DraftStep, path: string): Promise<S
   return { ok: true, how: found.how };
 }
 
-/** open 단계: 지금 탭이 같은 페이지 틀이면 그대로 (다른 공고에서 다시 하는 경우), 아니면 그 주소로 간다. */
+/** open step: if the current tab has the same page template, stay (when redoing it on a different posting); otherwise go to that address. */
 export async function doOpen(t: Target, url: string): Promise<"same" | "went"> {
   if (pages.pageKey(t.url) === pages.pageKey(url) || new URL(t.url).host === new URL(url).host) return "same";
   await send(t, [{ method: "Page.navigate", params: { url } }]);

@@ -1,5 +1,5 @@
-// 브라우저를 쓰는 명령들을 함수로 모았다. 동료(brain)와 CLI 스크립트가 같은 함수를 쓴다.
-// 한 Chrome에는 Stagehand 연결을 하나만 둘 수 있어서, 이미 연결된 브라우저(b)를 받아서 쓴다.
+// The commands that use the browser, gathered as functions. The coworker (brain) and the CLI scripts use the same functions.
+// One Chrome can have only one Stagehand connection, so they take an already connected browser (b) and use it.
 import { mine, shipped } from "./my-config.js";
 import { readFile } from "node:fs/promises";
 import { step } from "./action-cache.js";
@@ -18,7 +18,7 @@ export async function focusTab(b: B, url: string, match: (u: string) => boolean)
   return tab;
 }
 
-// ---------- S2: 오늘 뭐부터 ----------
+// ---------- S2: what to start with today ----------
 const CC_URL = process.env.VS_COMMAND_CENTER ?? "http://127.0.0.1:8800";
 type Task = { title: string; next?: string; priority: string; area: string; due?: string; score: number };
 
@@ -40,13 +40,13 @@ export async function today(b: B): Promise<string> {
   return s;
 }
 
-// ---------- S3: GA 열기 ----------
+// ---------- S3: open GA ----------
 type Prop = { name: string; account: string; property: string; aliases: string[] };
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
 
 export async function findProperty(query: string): Promise<Prop | undefined> {
   if (!query.trim()) return undefined;
-  // ga-properties.json은 각자 만든다 (~/.aide/config): 없으면 맞는 속성이 없는 것으로 본다
+  // Each person makes their own ga-properties.json (~/.aide/config): if it is missing, treat it as having no matching property
   const raw = await readFile(mine("ga-properties.json"), "utf8").catch(() => readFile(shipped("ga-properties.json"), "utf8")).catch(() => "");
   const properties: Prop[] = raw ? (JSON.parse(raw).properties ?? []) : [];
   const q = norm(query);
@@ -74,13 +74,13 @@ export async function ga(b: B, query = ""): Promise<string> {
   throw new Error(`${L("GA 화면 도착을 확인하지 못했어요", "Could not confirm the GA screen opened")}: ${url}`);
 }
 
-// ---------- S1: 유튜브 재생 ----------
-const PLAYLIST_FILTER = "EgIQAw=="; // 유튜브 검색 필터: 재생목록만
+// ---------- S1: play YouTube ----------
+const PLAYLIST_FILTER = "EgIQAw=="; // YouTube search filter: playlists only
 
 export async function youtube(b: B, query = "music playlist"): Promise<string> {
   const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query || "music playlist")}&sp=${PLAYLIST_FILTER}`;
   const page = await focusTab(b, url, (u) => u.includes("youtube.com"));
-  await sleep(2000); // 검색 결과가 그려질 때까지
+  await sleep(2000); // Until the search results are rendered
   const onWatchPage = async () => {
     for (let i = 0; i < 8; i++) {
       if (String(await page.evaluate("location.href")).includes("/watch")) return true;

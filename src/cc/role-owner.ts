@@ -1,7 +1,7 @@
 // Whose tool is this (2026-12-10: the user asked why Aide's box kept showing it was thinking). After a restart Aide continued five research roles with
 // SendMessage. A continued role's tools name the call that first started it as their parent (measured 2026-12-04), a call
 // this Aide never saw; with five such roles cc/main.ts roleOf() could not guess, so their tools went out as the main's own
-// and every one of them turned Aide's box back to "생각 중" while the main was idle.
+// and every one of them turned Aide's box back to "thinking" while the main was idle.
 // Now the role's record (tasks.jsonl, kept through the restart with its pack and role) carries that first call, and a tool
 // of a role whose owner is still not found does not move Aide's box.
 
@@ -12,7 +12,7 @@ export function firstCall(had: { call?: string } | undefined, prev: { call?: str
   return prev ? prev.call : call;
 }
 
-/** Does this tool line move Aide's own box to "생각 중"? Only the main's own tools: not a role's (task), not a role's whose
+/** Does this tool line move Aide's own box to "thinking"? Only the main's own tools: not a role's (task), not a role's whose
  *  role was not found (sub), not a line brought back already done. */
 export function movesAide(e: { task?: unknown; sub?: unknown; done?: unknown }): boolean {
   return !e.task && !e.sub && !e.done;

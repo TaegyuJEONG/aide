@@ -406,7 +406,7 @@ h2 { font:400 19px/1.3 var(--sans); color:var(--ink); letter-spacing:-.02em; mar
 .pn span { font:12px var(--mono); color:var(--ink-5); }
 .pn b { display:block; font:500 14px var(--sans); color:var(--ink-black); margin:2px 0 4px; }
 .pn p { font:12px/1.45 var(--sans); color:var(--ink-4); margin:0; }
-/* 구조 탭: 케이스별 흐름 (코드가 답, 2026-12-06) */
+/* Structure tab: flow by case (the code is the answer, 2026-12-06) */
 .ax-route { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
 .ax-route .pn { position:relative; transition:all .2s var(--ease); }
 .ax-route .pn:not(:last-child)::after { content:"→"; position:absolute; right:-9px; top:50%; transform:translate(50%,-50%); font:13px var(--mono); color:var(--ink-5); z-index:1; }
@@ -500,11 +500,11 @@ h2 { font:400 19px/1.3 var(--sans); color:var(--ink); letter-spacing:-.02em; mar
   .two, .trace { grid-template-columns:1fr; } .tiers { grid-template-columns:1fr; } .mems { grid-template-columns:1fr; }
   .packs-wrap { overflow-x:auto; }
 }
-/* 에이드 = 에이드 상자와 같은 흑백 수묵 원 (2026-12-08 사용자). 그림과 움직임은 아래 스크립트 ensoOrb가 aide:helper/.../Look.swift를 그대로 옮긴 것.
-   캔버스는 번짐과 일렁임이 잘리지 않게 자리(44px)보다 크다. */
+/* Aide = the same black-and-white ink wash circle as in the Aide box (2026-12-08, user). The picture and motion come from the ensoOrb script below, carried over as is from aide:helper/.../Look.swift.
+   The canvas is larger than its slot (44px) so the bleed and the shimmer aren't clipped. */
 .orb { width:44px; height:44px; position:relative; }
 .orb canvas { position:absolute; left:-25%; top:-25%; width:150%; height:150%; pointer-events:none; }
-/* 역할 = 갓 쓴 혼불 (6차). 18px은 꼬리 없이 또렷한 혼 점. 일하는 중(.spin)이면 미리 구운 그림 띠를 넘겨 돈다(한 바퀴 9초). */
+/* Role = a spirit flame wearing a gat (6th round). At 18px it is a crisp spirit dot with no tail. While working (.spin), it spins by stepping through a pre-baked image strip (9 seconds per turn). */
 .gat { display:inline-block; width:18px; height:17px; flex:none; background-repeat:no-repeat; background-size:auto 100%; }
 .gat svg { display:block; width:18px; height:17px; }
 .gat.spin.ready svg { visibility:hidden; }
@@ -562,7 +562,7 @@ h2 { font:400 19px/1.3 var(--sans); color:var(--ink); letter-spacing:-.02em; mar
 .krow input { width:100%; font:15px var(--sans); padding:8px 10px; border:0; border-radius:10px; background:rgba(23,24,26,.05); color:var(--ink-black); text-align:right; font-variant-numeric:tabular-nums; }
 .krow .path { grid-column:1 / -1; display:flex; gap:8px; align-items:center; }
 .krow .path code { flex:1; min-width:0; overflow-wrap:anywhere; }
-/* 모드 · 연결 · 스위치 (2026-12-05): icons and state first, words only on hover */
+/* Modes · connections · switches (2026-12-05): icons and state first, words only on hover */
 .ico { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 .modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
 .modes button { position:relative; display:grid; justify-items:center; gap:8px; padding:20px 12px 16px; border:0; border-radius:18px; background:rgba(23,24,26,.04); color:var(--ink-4); transition:background .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease); }
@@ -688,14 +688,14 @@ a.cs-row:hover, a.cs-row:focus-visible { background:#f5f6f8; outline:none; }
 .td-role { display:inline-flex; gap:6px; align-items:center; font:600 12px var(--sans); color:var(--ink-2); padding:4px 10px; border-radius:999px; background:rgba(255,255,255,.7); box-shadow:inset 0 0 0 1px var(--hair); }
 .td-steps { margin:8px 0 0; padding-left:20px; display:grid; gap:6px; font:14px/1.5 var(--sans); color:var(--ink-2); }
 .td-ask { margin-top:20px; font:500 15px var(--sans); color:var(--ink-black); }
-/* Career Coach 판단 */
+/* Career Coach judgment */
 .fit-chip { flex:none; font:700 12px/1 var(--sans); padding:7px 11px; border-radius:999px; white-space:nowrap; }
 .fit-chip.recommend { background:rgba(52,168,103,.14); color:#1f7a4a; }
 .fit-chip.hold { background:rgba(230,160,40,.16); color:#94620c; }
 .fit-chip.skip { background:rgba(229,72,63,.12); color:#c23a32; }
 .fit-say { margin:12px 0 4px; font-size:15px; line-height:1.55; color:var(--ink); }
 .fit-list { margin:6px 0 0; padding-left:18px; display:grid; gap:4px; font-size:14px; line-height:1.5; color:var(--ink-2); }
-/* 녹화한 스킬 확인: 단계 목록 */
+/* Checking a recorded skill: list of steps */
 .rv-steps { list-style:none; counter-reset:rv; margin:8px 0 4px; padding:0; display:grid; gap:6px; }
 .rv-steps li { counter-increment:rv; display:grid; grid-template-columns:22px 74px 1fr; gap:8px; align-items:start; font-size:14px; line-height:1.45; }
 .rv-steps li::before { content:counter(rv); color:var(--ink-4); font:12px/1.9 var(--mono); text-align:right; }
@@ -769,7 +769,7 @@ a.cs-row:hover, a.cs-row:focus-visible { background:#f5f6f8; outline:none; }
 .rs .btn { margin-top:20px; text-decoration:none; color:#fff; }
 .rs .url { font:12px var(--mono); color:var(--ink-5); margin-top:10px; overflow-wrap:anywhere; }
 /* toast */
-/* 스킬 녹화 표시: 녹화하는 동안 계속 떠 있다 */
+/* Skill recording indicator: stays up the whole time recording is on */
 .rec-pill { position:fixed; bottom:24px; left:50%; z-index:46; display:none; align-items:center; gap:10px; max-width:min(560px,calc(100vw - 32px)); padding:8px 8px 8px 14px; border-radius:999px; background:#1b1c1f; color:#fff; font:500 13px/1.3 var(--sans); box-shadow:0 14px 34px -14px rgba(0,0,0,.55); transform:translateX(-50%); }
 .rec-pill.on { display:flex; }
 .rec-pill .dot { width:10px; height:10px; border-radius:50%; background:#ff453a; flex:none; animation:recPulse 1.2s ease-in-out infinite; }
@@ -853,7 +853,7 @@ h4.md-h{font-size:18px;margin-top:4px}
 @media (hover:none){#a-memory .note .mini{opacity:1}}
 .mpath{font:11px var(--mono, "Geist Mono", monospace);color:var(--ink-4, #8b95a1);margin:0 0 10px;word-break:break-all}
 .mtabs.sub3{gap:6px;margin:0 0 12px}
-/* 기억 화면 */
+/* Memory screen */
 .ladder{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin:0 0 14px;padding:12px;border-radius:var(--r);background:var(--glass);box-shadow:var(--glass-edge)}
 .ladder span{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:10px;background:#fff;font:12px/1.35 var(--sans);color:var(--ink-4);box-shadow:inset 0 0 0 1px var(--line-2)}
 .ladder span b{font-size:13px;color:var(--ink);font-weight:600}
@@ -912,7 +912,7 @@ h4.md-h{font-size:18px;margin-top:4px}
 .mm-stack .mm-big{height:30px;margin:0}
 .mm-stack .row p{grid-column:2;margin:0;font:12px/1.5 var(--sans);color:var(--ink-4)}
 @media (max-width: 980px){ .mm-stack .row{grid-template-columns:minmax(0,1fr)} .mm-stack .row p{grid-column:1} }
-/* 기억 지도 (시안 docs/aide-look/memory-wrapper-map.html) */
+/* Memory map (mockup docs/aide-look/memory-wrapper-map.html) */
 .vm{margin-top:6px}
 #vm .vm-h{text-transform:none;margin:6px 0;font:700 22px/1.3 var(--sans);letter-spacing:-.03em;color:var(--ink-black)}
 .vm-how{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 24px}
@@ -1061,7 +1061,7 @@ h4.md-h{font-size:18px;margin-top:4px}
 .vm-note{margin:0 0 10px;font:12.5px/1.5 var(--sans);color:var(--ink-4)}
 .vm-link{margin:0 0 4px;background:rgba(23,24,26,.05)}
 .vm-ok{margin-left:8px;font:12px var(--sans);color:var(--ink-4)}
-/* Claude Code 지침에서 온 제안 (aide docs/spec/15) */
+/* Suggestions from Claude Code instructions (aide docs/spec/15) */
 .vm-badge{order:1;grid-column:1 / -1;justify-self:start;font:600 11px var(--sans);color:#fff;background:var(--orange-dk);border-radius:999px;padding:2px 8px}
 .vm-prop{background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line-2);padding:12px 14px;margin:0 0 6px}
 .vm-prop .mact button:disabled{opacity:.5;cursor:default}
@@ -1074,7 +1074,7 @@ h4.md-h{font-size:18px;margin-top:4px}
 .vm-prop-more summary::-webkit-details-marker{display:none}
 .vm-prop-src{padding:8px 0 0;font:11.5px/1.5 var(--mono);color:var(--ink-4);word-break:break-all}
 .vm-prop-src pre{margin:6px 0 0}
-/* 프로젝트 칸: 규칙·자료, 실제 경로, 밖에 있는 것, 표 (D54) */
+/* Project section: rules and materials, actual paths, things that are outside, table (D54) */
 .vm-item{margin:0 0 8px}
 .vm-item .vm-row{margin:0}
 .vm-item.none .vm-row{opacity:.55}
@@ -1315,82 +1315,82 @@ button.vm-file:hover,button.vm-file:focus-visible{color:var(--ink-2);text-decora
 .at:not(:has(.at-card)) > .at-note { display:none }  /* nothing to explain while there is no work yet */
 </style>
 <style id="tone-ink-mist">
-/* 먹안개 톤 (2026-12-07, Designer, 사용자 승인). 되돌리기: 이 <style> 블록 하나만 지우면 이전 톤. 커맨드 센터 위에 덧입히는 것만: 배치·크기·기능은 그대로, 색 · 면 · 선 · 글자 느낌만.
-   생각: 수묵의 흰 여백과 먹, 안개, 흐린 해. 전통 문양이나 붓 장식은 쓰지 않는다.
-   - 바탕: 민트 · 복숭아 번짐 → 흰색에 가까운 밝은 안개 + 오른쪽 위 아주 흐린 해 한 점.
-   - 색: 청록 포인트 → 청묵(푸른 기 도는 먹). 상태 색(초록 · 주황 · 빨강)은 뜻은 두고 채도만 낮춤.
-   - 면: 흰 빛 테두리 유리판 → 종이 위 종이(머리카락 굵기 먹선 + 아주 낮은 그림자).
-   - 글자: 먹 단계를 푸른 회색 → 중성 먹으로. 작은 회색 글자는 대비를 올림. */
+/* Ink mist tone (2026-12-07, Designer, approved by the user). To revert: delete just this one <style> block to get the previous tone. Only what is layered over the command center: layout, size and function stay as they are; only the feel of color · surfaces · lines · type changes.
+   Idea: the white space and ink of ink wash painting, mist, a hazy sun. No traditional patterns or brush decorations.
+   - Background: mint · peach bleed → bright near-white mist + a single very hazy sun at the top right.
+   - Color: teal accent → blue ink (ink with a bluish cast). State colors (green · orange · red) keep their meaning, only with lower saturation.
+   - Surfaces: glass panels with a white light border → paper on paper (hairline ink line + very low shadow).
+   - Type: ink steps from bluish gray → neutral ink. Small gray text gets higher contrast. */
 :root {
   --ink-black:#141518;
   --ink:#1b1d21; --ink-2:#2f3237; --ink-3:#474b52; --ink-4:#5a5e66; --ink-5:#686c74;
   --hair:rgba(20,21,24,.085); --line:rgba(20,21,24,.14); --line-2:rgba(20,21,24,.07);
   --paper:#fcfcfc;
-  --chungmuk:#3d5466;           /* 청묵: 링크, 고른 것 */
+  --chungmuk:#3d5466;           /* Blue ink: links, selected items */
   --good:#3c7a5c; --warn:#a46b22; --bad:#b0463c;
 }
 body {
   background:
-    radial-gradient(70px 70px at 86% 70px, rgba(244,234,213,.7), rgba(244,234,213,0) 100%),      /* 흐린 해 */
-    radial-gradient(320px 220px at 86% 70px, rgba(244,234,213,.24), transparent 70%),            /* 해 둘레 번짐 */
-    linear-gradient(180deg, rgba(122,134,150,.055) 0, rgba(122,134,150,0) 420px),                /* 위에서 내려앉는 옅은 안개 */
-    radial-gradient(1100px 480px at 4% 104%, rgba(132,144,160,.08), transparent 60%),            /* 아래쪽 안개 */
+    radial-gradient(70px 70px at 86% 70px, rgba(244,234,213,.7), rgba(244,234,213,0) 100%),      /* Hazy sun */
+    radial-gradient(320px 220px at 86% 70px, rgba(244,234,213,.24), transparent 70%),            /* Bleed around the sun */
+    linear-gradient(180deg, rgba(122,134,150,.055) 0, rgba(122,134,150,0) 420px),                /* Faint mist settling from above */
+    radial-gradient(1100px 480px at 4% 104%, rgba(132,144,160,.08), transparent 60%),            /* Mist at the bottom */
     linear-gradient(180deg, #fefefe 0%, #fbfcfc 60%, #f7f8f9 100%);
   background-attachment:fixed;
 }
 a { color:var(--chungmuk); }
 a:visited { color:#4f5f6e; }
-:focus-visible, .sw:has(input:focus-visible) { outline-color:var(--chungmuk); }   /* 포커스 테두리도 청묵 */
+:focus-visible, .sw:has(input:focus-visible) { outline-color:var(--chungmuk); }   /* Focus outline is blue ink too */
 
-/* 머리 줄: 그림자 대신 먹선 한 줄 */
+/* Header row: a single ink line instead of a shadow */
 aside.side { background:rgba(255,255,255,.84); box-shadow:0 1px 0 var(--hair); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
 .mark { background:#fff; box-shadow:inset 0 0 0 1px var(--hair); }
 nav#tabs, .atabs { background:rgba(255,255,255,.5); box-shadow:inset 0 0 0 1px var(--hair); }
 nav#tabs button.on, .atabs button.on { background:var(--ink-black); box-shadow:none; }
 .btn { background:rgba(255,255,255,.62); box-shadow:inset 0 0 0 1px var(--hair); }
-.top h1 { font-weight:300; background:linear-gradient(180deg,#141518 30%,#5d626a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }   /* 먹 농담: 아래로 옅어짐 */
+.top h1 { font-weight:300; background:linear-gradient(180deg,#141518 30%,#5d626a 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }   /* Ink shading: fades toward the bottom */
 
-/* 면: 종이 위 종이 */
+/* Surfaces: paper on paper */
 .panel, .projects {
   background:rgba(255,255,255,.58);
   box-shadow:inset 0 0 0 1px var(--hair), 0 1px 0 rgba(255,255,255,.7), 0 28px 56px -44px rgba(20,21,24,.28);
 }
 .aide h3 { color:var(--ink-4); font-weight:400; }
 .aide h3:not(:has(*)) { display:flex; align-items:center; gap:14px; }
-.aide h3:not(:has(*))::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,var(--line),transparent); }   /* 제목 옆 먹선 한 줄 */
+.aide h3:not(:has(*))::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,var(--line),transparent); }   /* A single ink line beside the title */
 
-/* 흰 바탕에서도 칸이 보이게: 흰 테두리뿐이던 칸에 먹선 한 올 */
+/* So sections show even on a white background: a thread of ink line on sections that only had a white border */
 .icard, .ib-cap, .card, .vm-card, .vm-how span, .ladder, .seg, .searchbox input {
   box-shadow:inset 0 0 0 1px var(--hair), 0 1px 2px rgba(20,21,24,.04), 0 20px 36px -32px rgba(20,21,24,.26);
 }
 .col { background:rgba(20,21,24,.022); box-shadow:inset 0 0 0 1px var(--line-2); }
 
-/* 모드: 고른 칸은 먹선, 색은 뜻만 남기고 가라앉힘 */
+/* Modes: the selected section gets an ink line; colors are toned down, keeping only their meaning */
 .modes button { background:rgba(20,21,24,.035); }
 .modes button:hover { background:rgba(20,21,24,.06); }
 .modes [data-mode="trust"] { --mc:#9a6a32; } .modes [data-mode="normal"] { --mc:var(--chungmuk); } .modes [data-mode="plan"] { --mc:#5e5873; }
-.modes button.on { background:var(--ink-black); color:#fff; box-shadow:0 18px 36px -22px rgba(20,21,24,.55); }   /* 고른 모드 = 먹 면 */
+.modes button.on { background:var(--ink-black); color:#fff; box-shadow:0 18px 36px -22px rgba(20,21,24,.55); }   /* Selected mode = ink surface */
 .modes button.on b { color:#fff; } .modes button.on small { color:rgba(255,255,255,.62); }
 .modes button.on::after { background-color:rgba(255,255,255,.16); }
 
-/* 연결 칸 */
+/* Connections section */
 .cn { background:rgba(255,255,255,.72); box-shadow:inset 0 0 0 1px var(--hair); }
 .cn.auth, .cn.off { background:rgba(20,21,24,.028); }
 .cn .logo i { background:var(--chungmuk); }
-.cn.on .st, .dot-on { background:var(--ink-black); }   /* 연결됨 표시 = 먹 */
+.cn.on .st, .dot-on { background:var(--ink-black); }   /* Connected indicator = ink */
 .conn.up::before { background:var(--good); }
 
-/* 켜고 끄기: 켜짐은 초록 대신 먹 */
+/* On/off: on is ink instead of green */
 .sw { background:rgba(20,21,24,.035); }
 .sw .track { background:#d6d6d3; }
 .sw.on .track { background:var(--ink-black); }
 .sw.on > .ico { color:var(--ink-black); }
 
-/* 보관 개수 · 입력 칸 */
+/* Number kept · input field */
 .aide input[type=number], .aide input[type=text] { background:rgba(20,21,24,.04); }
 .aide .mini { background:rgba(20,21,24,.05); }
 
-/* 잡 지원 */
+/* Job applications */
 .pflow, .pstep.all { background:rgba(255,255,255,.5); box-shadow:inset 0 0 0 1px var(--hair); }
 .pstep.on, .pstep.all.on { background:var(--ink-black); }
 .pcard { background:rgba(255,255,255,.7); box-shadow:inset 0 0 0 1px var(--hair), 0 1px 2px rgba(20,21,24,.03); }
@@ -1404,9 +1404,9 @@ nav#tabs button.on, .atabs button.on { background:var(--ink-black); box-shadow:n
 .chip.on { background:var(--ink-black); }
 </style>
 <style id="workboard">
-/* 작업 보드 (2026-12-08, aide D56; 줄 셋 2026-12-09): 커맨드 센터 첫 화면. 에이드가 일하는 모습과 사람이 막고 있는 일.
-   줄 셋: 확인 필요(가장 진함) · 진행 중 · 멈춘 것. 위는 프로젝트. 실선 = 같은 파일에 둘 다 손대고 커밋 안 한 줄이 있음(사실),
-   점선 = 계획으로 짐작한 엮임. 순서를 기다리는 카드는 앞 카드 아래에 매달린다. */
+/* Work board (2026-12-08, aide D56; three rows 2026-12-09): the command center's first screen. Shows Aide at work and the things waiting on a person.
+   Three rows: needs checking (darkest) · in progress · stopped. Projects are on top. Solid line = both touched the same file and there are uncommitted lines (fact),
+   dotted line = a link guessed from plans. A card waiting its turn hangs below the card ahead of it. */
 #v-work { position:relative; }
 .wb-top { display:flex; align-items:center; gap:12px; margin:0 0 16px; flex-wrap:wrap; }
 .wb-tabs { display:flex; gap:4px; padding:4px; border-radius:14px; background:rgba(255,255,255,.55); box-shadow:inset 0 0 0 1px var(--hair); flex-wrap:wrap; }
@@ -1473,11 +1473,11 @@ nav#tabs button.on, .atabs button.on { background:var(--ink-black); box-shadow:n
 .bd-none { margin:4px 0 0; font-size:13px; line-height:1.45; color:var(--ink-4); }
 .bd-first { margin-top:8px; padding:14px 16px; border:1px dashed var(--line); border-radius:14px; font-size:14px; line-height:1.5; }
 .bd-first p { margin:0; }.bd-first p + p { margin-top:8px; }
-/* 로고: 에이드 상자의 붓 원(수묵 고리). --enso는 ensoOrb 스크립트가 같은 붓으로 한 번 그려 둔 그림이다. */
+/* Logo: the brush circle of the Aide box (ink wash ring). --enso is an image the ensoOrb script drew once with the same brush. */
 .brand .mark { font-size:0; }
 .brand .mark::before { content:""; width:100%; height:100%; background:var(--ink-black); -webkit-mask:var(--enso) center/100% no-repeat; mask:var(--enso) center/100% no-repeat; }
 
-/* 보드 (2026-12-09): 일 카드(상태 한 줄 · 단계 칩 · 버튼 하나)와 push 카드 */
+/* Board (2026-12-09): work cards (one status line · step chips · one button) and push cards */
 #wb-tabs[hidden] { display:none; }
 #wb-tabs button span { margin-left:6px; opacity:.6; }
 .wc.bd-commit { cursor:default; }
@@ -1487,8 +1487,8 @@ nav#tabs button.on, .atabs button.on { background:var(--ink-black); box-shadow:n
 .bd-h { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:0 0 18px; }
 .bd-h h2 { margin:0; font:400 30px/1.1 var(--display); letter-spacing:-.03em; }
 .bd-h .wb-today { margin-left:auto; }
-/* 네 칸 (2026-12-09, 사용자 승인 시안 docs/aide-look/board-4col.html): 확인 필요는 넓게, 진행 중 · 나중에 · 백로그는 같은 너비.
-   가로 스크롤 없음. 중간 폭은 확인 필요 왼쪽 + 세 칸 오른쪽 쌓기, 좁으면 한 줄. 카드 모양은 그대로. */
+/* Four columns (2026-12-09, user-approved mockup docs/aide-look/board-4col.html): needs checking is wide; in progress · later · backlog are the same width.
+   No horizontal scrolling. At medium widths, needs checking on the left + three columns stacked on the right; when narrow, a single column. Card shape is unchanged. */
 .bd-cols { display:grid; grid-template-columns:minmax(0,1.45fr) repeat(3,minmax(0,1fr)); gap:24px; align-items:start; }
 .bd-col h3 { margin:0 0 3px; font-size:14px; font-weight:600; color:var(--ink-2); display:flex; gap:8px; align-items:baseline; }
 .bd-col h3 span { font:12px var(--mono); color:var(--ink-5); font-weight:400; }
@@ -1531,7 +1531,7 @@ nav#tabs button.on, .atabs button.on { background:var(--ink-black); box-shadow:n
 .bd-fold li { display:flex; gap:8px; align-items:center; padding:5px 0; border-top:1px solid var(--line-2); font-size:13px; color:var(--ink-2); }
 .bd-fold li span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media (prefers-reduced-motion: reduce) { .bd-st.now i { animation:none; } }
-/* 일 카드: 합치기 전 신호등과 쉬운 말 요약 (2026-12-09, 사용자 승인 시안 docs/aide-look/card-steps.html) */
+/* Work card: pre-merge traffic light and plain-language summary (2026-12-09, user-approved mockup docs/aide-look/card-steps.html) */
 .wc .lts, .wc .sum { margin-top:10px; padding-top:9px; border-top:1px solid var(--line-2); }
 .wc .lts em, .wc .sum em { display:block; font-style:normal; font-size:11px; color:var(--ink-5); margin-bottom:5px; }
 .wc .lts > div { display:flex; flex-wrap:wrap; gap:5px; }
@@ -1546,7 +1546,7 @@ nav#tabs button.on, .atabs button.on { background:var(--ink-black); box-shadow:n
 .wc .bd-st { padding:2px 5px 2px 4px; gap:3px; white-space:nowrap; }
 .wc .bd-ar { margin:0; }
 .bd-wait { margin-top:10px; }
-/* 상자에서 보관한 물음 (2026-12-09): 확인 필요 칸 맨 위에 따로 묶는다 */
+/* Questions saved from the box (2026-12-09): grouped separately at the very top of the needs-checking column */
 .bd-kept { margin:0 0 18px; padding:10px; border-radius:16px; background:#f4f4f4; }
 .bd-kept { scroll-margin-top:84px; margin-top:18px !important; }
 .bd-kept.hl { box-shadow:0 0 0 2px var(--ink-black); }
@@ -1582,11 +1582,11 @@ nav#tabs button.on, .atabs button.on { background:var(--ink-black); box-shadow:n
 .wb-side .wbs-tr.t { font:11px var(--mono); color:var(--ink-5); }
 </style>
 <style id="tone-hanji">
-/* 청묵 한지 톤 (2026-12-09, Designer). 목표: 한지 같은 질감과 분위기, 푸른빛 먹색은 포인트로만, 흰 카드의 강한 대비는 줄이기.
-   되돌리기: 이 <style> 블록 하나만 지우면 먹안개 톤. 색 · 면 · 선만 바꾸고 배치와 기능은 그대로.
-   - 바탕: 닥 섬유와 얼룩이 보이는 한지 (상단바까지 한 장). 
-   - 카드 · 칸: 흰색 없이 한 겹 덧댄 반투명 한지라 결이 비친다.
-   - 청묵: 고른 탭, 주 버튼, 점, 먹선에만. */
+/* Blue ink hanji tone (2026-12-09, Designer). Goal: hanji-like texture and mood, bluish ink color only as an accent, and less of the harsh contrast of white cards.
+   To revert: delete just this one <style> block to get the ink mist tone. Only color · surfaces · lines change; layout and function stay as they are.
+   - Background: hanji showing mulberry fibers and mottling (one sheet, up through the top bar).
+   - Cards · sections: no white; a layer of translucent hanji pasted on, so the grain shows through.
+   - Blue ink: only on the selected tab, primary button, dots and ink lines. */
 :root {
   --hj:#e5e6e1; --hj-sheet:rgba(246,246,241,.46); --hj-sheet-2:rgba(246,246,241,.30);
   --ink-black:#2c4050; --chungmuk:#37536a; --paper:#ecece7;
@@ -1600,7 +1600,7 @@ body {
     radial-gradient(1200px 800px at 50% 30%, rgba(250,250,245,.55), rgba(250,250,245,0) 70%);
   background-attachment:fixed;
 }
-/* 상단바: 면을 칠하지 않고 먹선 한 줄 */
+/* Top bar: no surface fill, a single ink line */
 aside.side { background:rgba(229,230,225,.78) var(--hj-fiber); box-shadow:0 1px 0 var(--line); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); gap:22px; }
 .mark { background:var(--hj-sheet); box-shadow:inset 0 0 0 1px var(--hair); }
 nav#tabs { flex:1; min-width:0; margin:0; padding:0; background:none; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; align-items:center; gap:10px; }
@@ -1614,7 +1614,7 @@ nav#tabs .t-plug { min-height:32px; padding:5px 13px; border-radius:10px; font-s
 nav#tabs .t-set { margin-left:auto; min-height:34px; padding:6px 14px 6px 11px; font-size:13px; letter-spacing:0; gap:7px; }
 nav#tabs .t-set .ico { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .atabs { background:var(--hj-sheet-2); }
-/* 면과 칸: 흰색 없이, 결이 비치는 한 겹 */
+/* Surfaces and sections: no white, one layer the grain shows through */
 .panel, .projects, .card, .icard, .ib-cap, .vm-card, .pcard, .cn, .pflow, .pstep.all, .ladder, .seg, .searchbox input { background:var(--hj-sheet); box-shadow:inset 0 0 0 1px var(--hair); backdrop-filter:none; -webkit-backdrop-filter:none; }
 .pstep.on, .pstep.all.on, .chip.on { background:var(--ink-black); }
 .btn, .chip, .modes button { background:var(--hj-sheet); }
@@ -1631,7 +1631,7 @@ nav#tabs .t-set .ico { width:16px; height:16px; fill:none; stroke:currentColor; 
 .wb-lbl { background:var(--paper); }
 .cs-l { background:var(--paper); box-shadow:0 0 0 2px var(--paper), inset 0 0 0 1px var(--hair); }
 .aide .gen-v .btn, .aide .gen-v .btn:hover { background:var(--hj-sheet); color:var(--chungmuk); box-shadow:inset 0 0 0 1px rgba(55,83,106,.24); display:inline-flex; align-items:center; }
-/* 설정 맨 위 '일반' */
+/* 'General' at the very top of Settings */
 .gen-rows { display:flex; flex-direction:column; }
 .gen-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 0; border-top:1px solid var(--line-2); }
 .gen-row:first-child { border-top:0; padding-top:2px; }
@@ -1646,11 +1646,11 @@ nav#tabs .t-set .ico { width:16px; height:16px; fill:none; stroke:currentColor; 
 }
 </style>
 <style id="tone-fog">
-/* 안개 톤 (2026-12-09, Designer). 시안 네 안 중 '안개'를 골랐다: 명조 글자는 살리고, 세로쓰기는 빼고, 글로벌 사용자를 먼저.
-   위 한지 블록의 배치(탭, 일반 설정)는 그대로 두고 면·색·글꼴만 덮는다. 되돌리기: 이 <style> 블록만 지우면 한지 톤.
-   - 바탕: 순백. 닥 섬유와 얼룩은 걷었다.
-   - 제목 글꼴: 영어는 Newsreader, 한글은 고운바탕(명조). 한 줄의 글꼴 목록이라 언어를 바꿔도 같은 자리에 같은 무게로 선다.
-   - 흐림: 도는 일 카드 위쪽 띠에만 번진다. 글 위에는 흐림이 없다. */
+/* Mist tone (2026-12-09, Designer). 'Mist' was chosen out of four mockups: keep the Myeongjo type, drop vertical writing, and put global users first.
+   The layout of the hanji block above (tabs, general settings) stays as is; only surfaces, colors and fonts are overridden. To revert: delete just this <style> block to get the hanji tone.
+   - Background: pure white. The mulberry fibers and mottling are cleared away.
+   - Title font: Newsreader for English, Gowun Batang (Myeongjo) for Korean. It is a single-line font list, so changing the language leaves the text in the same place with the same weight.
+   - Blur: bleeds only on the top band of running work cards. There is no blur over text. */
 :root {
   --serif:"Newsreader","Gowun Batang","AppleMyungjo",serif;
   --display:var(--serif);
@@ -1681,12 +1681,12 @@ nav#tabs .t-set { margin-top:4px; }
   nav#tabs .t-plug { padding:5px 10px; }
   nav#tabs .t-set { padding:6px 9px; }
 }
-/* 제목만 명조. 본문, 버튼, 숫자는 그대로 */
+/* Only titles are in Myeongjo. Body text, buttons and numbers are unchanged */
 .top h1, .bd-h h2 { font:400 34px/1.15 var(--serif); letter-spacing:-.015em; }
 .bd-col h3, .ph h3, .panel > h3 { font-family:var(--serif); font-weight:500; letter-spacing:-.005em; }
 .bd-col.mine h3 { font-size:17px; }
 :lang(ko) .bd-col h3, :lang(ko) .ph h3, :lang(ko) .panel > h3 { font-weight:700; }
-/* 면: 흰 위에 선 한 줄 */
+/* Surfaces: a single line on white */
 .panel, .projects, .card, .icard, .ib-cap, .vm-card, .pcard, .cn, .pflow, .pstep.all, .ladder, .seg, .searchbox input { background:#fff; box-shadow:inset 0 0 0 1px var(--hair); }
 .atabs, .bd-fold { background:#fafafa; box-shadow:inset 0 0 0 1px var(--line-2); }
 .btn:hover { background:#ececec; }
@@ -1700,7 +1700,7 @@ nav#tabs .t-set { margin-top:4px; }
 .wb-lbl, .cs-l { background:#fff; }
 .cs-l { box-shadow:0 0 0 2px #fff, inset 0 0 0 1px var(--hair); }
 .aide .gen-v .btn, .aide .gen-v .btn:hover { background:#fff; color:#111214; box-shadow:inset 0 0 0 1px var(--line); }
-/* 안 끝난 일: 카드 위쪽 띠만 안개처럼 번지고 천천히 흐른다. 글은 그 아래, 흐림 없이 */
+/* Unfinished work: only the top band of the card bleeds like mist and drifts slowly. The text sits below it, with no blur */
 .wc.running.doing { padding-top:34px; overflow:hidden; }
 .wc.running.doing::before { content:""; position:absolute; left:0; right:0; top:0; height:26px; z-index:0; pointer-events:none;
   background:radial-gradient(60px 18px at 22% 60%, var(--fog-2), transparent 70%), radial-gradient(160px 22px at 40% 40%, var(--fog-1), transparent 72%), radial-gradient(140px 16px at 78% 70%, var(--fog-3), transparent 70%), #eef1f5;
@@ -1788,7 +1788,7 @@ button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
   <div class="projnav" id="projnav"></div>
 </aside>
 <div class="content">
-<!-- 옛 버전으로 켜져 있을 때만 (cc/running.py, /api/stale) -->
+<!-- Only when an old version is running (cc/running.py, /api/stale) -->
 <div class="stale" id="stale" role="status" hidden><button id="stale-text" type="button" aria-expanded="false" aria-controls="stale-list"></button><button class="btn sm" id="stale-go" type="button"></button><div id="stale-list" hidden></div></div>
 <div class="top">
   <div><div class="date" id="today"></div><h1 id="pagetitle" hidden></h1></div>
@@ -1796,7 +1796,7 @@ button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
 </div>
 <main>
   <div class="atabs" id="viewtabs" role="tablist" aria-label="Views"></div>
-  <!-- 작업 보드 (2026-12-08, aide D56): 커맨드 센터 첫 화면. 데이터는 /api/work-board (aide src/cc/workboard.mjs). -->
+  <!-- Work board (2026-12-08, aide D56): the command center's first screen. Data comes from /api/work-board (aide src/cc/workboard.mjs). -->
   <section class="view on" id="v-work">
     <p class="wb-err" id="wb-err" hidden></p>
     <div class="bd-h"><div class="atabs" id="wb-tabs" role="tablist" aria-label="프로젝트" hidden></div><button class="wb-today" id="wb-today" type="button"></button></div>
@@ -1836,10 +1836,10 @@ button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
 
   <section class="view" id="v-aide">
   <div class="aide" id="aide">
-    <!-- 구조: 말 한마디가 실제로 지나가는 길 (코드에서 읽음, 2026-12-06). 케이스 데이터는 아래 스크립트의 AX_CASES -->
+    <!-- Structure: the path a single utterance actually takes (read from the code, 2026-12-06). The case data is AX_CASES in the script below -->
     <div class="apane on" data-a="arch">
     <p class="lede" data-en="Aide is &lt;b&gt;one open Claude Code session&lt;/b&gt; (the main, Sonnet) with each project's roles as its subagents. A few exact phrases are routed by &lt;b&gt;code&lt;/b&gt; with no model. Everything below is read from the code; a box that the code does not confirm says so.">에이드는 <b>열려 있는 Claude Code 세션 하나</b>(메인, Sonnet)이고, 프로젝트의 역할은 그 세션의 서브에이전트예요. 정해진 몇 마디만 <b>코드가</b> 모델 없이 바로 처리해요. 아래는 모두 코드에서 읽은 것이고, 코드로 확인 못 한 칸은 그렇다고 적었어요.</p>
-    <!-- 에이드가 일하는 법 (2026-12-09): 사다리와 숏컷, 개념만. 숏컷 목록은 스킬 탭의 '바로 가는 말'과 같다 -->
+    <!-- How Aide works (2026-12-09): the ladder and shortcuts, concepts only. The shortcut list is the same as 'Direct phrases' in the Skills tab -->
     <div class="panel" id="a-how">
       <h3 data-en="How Aide works">에이드가 일하는 법</h3>
       <p class="sub" data-en="&lt;b&gt;The ladder:&lt;/b&gt; on the web, Aide starts with the cheapest way and climbs only when one is blocked. 1) read it directly (API, command line, plain fetch) 2) open it in Aide's own Chrome, in a back tab, and read the page as a person does 3) computer use: look at a screenshot and click by position 4) hand the same job to a stronger model (Opus). It never connects to your own Chrome: when a site needs a sign-in, it asks you to sign in once in Aide's Chrome. It says what it tried and where it stopped."><b>사다리:</b> 웹에서 일할 때 에이드는 가장 싼 방법부터 쓰고, 막히면 한 칸씩 올라가요. 1) 바로 읽기(API, 명령, 웹 읽기) 2) 에이드 크롬 뒤 탭에서 사람처럼 읽고 누르기 3) 컴퓨터 사용: 화면 사진을 보고 자리를 눌러요 4) 더 센 모델(Opus)에게 같은 일 맡기기. 내 크롬에는 붙지 않고, 로그인이 필요하면 에이드 크롬에서 한 번 로그인해 달라고 부탁해요. 무엇을 해 봤고 어디서 막혔는지 말해 줘요.</p>
@@ -1899,14 +1899,14 @@ button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
       </table>
     </div>
 
-    <!-- 기억이 감싸는 모양 (2026-12-07): 메인·역할·Claude Code 직접이 실제로 받는 글을 막대 하나씩으로. 데이터는 cc/memmap.py -->
+    <!-- The shape of what memory wraps around (2026-12-07): one bar for each text that main, a role, and direct Claude Code actually receive. Data is cc/memmap.py -->
     <div class="panel" id="mm-arch">
       <h3 data-en="How Aide's memory wraps Claude Code's">에이드 기억이 Claude Code 기억을 감싸는 모양</h3>
       <div id="mm-arch-body"><p class="pending">…</p></div>
     </div>
     </div>
 
-    <!-- 에이전트 트리 (cc/agenttree.js, cc/agenttree.py) -->
+    <!-- Agent tree (cc/agenttree.js, cc/agenttree.py) -->
     <div class="apane" data-a="tree">
       <div class="at" id="at">
         <h2 class="mw-t" data-en="Agent tree">에이전트 트리</h2>
@@ -1921,7 +1921,7 @@ button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
       </div>
     </div>
 
-    <!-- 기억 -->
+    <!-- Memory -->
     <div class="apane" data-a="memory">
       <div class="mw-crumb" id="mu-crumb"><button type="button" data-mu-view="store">‹ <span data-en="Memory">기억</span></button></div>
       <h2 class="mw-t" data-en="Memory">기억</h2>
@@ -1932,14 +1932,14 @@ button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
       <div id="mu-use" hidden></div>
     </div>
 
-    <!-- 스킬 -->
+    <!-- Skills -->
     <div class="apane" data-a="skills">
       <h2 class="mw-t" data-en="Skills">스킬</h2>
       <p class="mw-sub" data-en="Say the words, and Aide starts these steps right away.">이 말을 하면 에이드가 이 단계를 바로 시작해요.</p>
       <div id="a-fast"></div>
     </div>
 
-    <!-- 설정 -->
+    <!-- Settings -->
     <div class="apane" data-a="settings">
       <div class="st" id="st-general">
         <h2 class="mw-t" data-en="Data sources">데이터 출처</h2>
@@ -2102,7 +2102,7 @@ function applyLanguage() {
   try { staleRender(); } catch (_) {}
   try { if (AIDE.lastMemory && $("#a-memory .mw")) mwRender(AIDE.lastMemory); } catch (_) {}
 }
-// "새 버전이 있어요 · 다시 켜기": 에이드나 커맨드 센터 서버가 옛 코드로 켜져 있을 때만
+// "There's a new version · Restart": only when Aide or the command center server is running old code
 const STALE = { list: [], changes: null, open: false, busy: false, note: "" };
 function staleRender() {
   const names = { aide: tr("에이드", "Aide"), cc: tr("커맨드 센터", "Command Center") };
@@ -2112,11 +2112,11 @@ function staleRender() {
   $("#stale-go").disabled = STALE.busy;
   $("#stale-text").setAttribute("aria-expanded", STALE.open);
   $("#stale-list").hidden = !STALE.open;
-  // 옛 서버는 changes를 주지 않는다 (다시 켜야 생긴다)
+  // An old server does not give changes (they appear only after a restart)
   $("#stale-list").innerHTML = !STALE.changes ? `<p>${tr("바뀌는 내용은 커맨드 센터를 다시 켠 뒤부터 여기에 보여요.", "The list of changes shows after Command Center restarts once.")}</p>`
     : STALE.list.map(n => `<h4>${esc(names[n] || n)}</h4>${(STALE.changes[n] || []).length ? `<ul>${STALE.changes[n].map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : `<p>${tr("설명이 남은 변경이 없어요.", "No described changes.")}</p>`}`).join("");
 }
-// 띠를 누르면 펼치고 접는다 ('다시 켜기'와 펼친 목록 안은 빼고)
+// Pressing the banner expands and collapses it (except on 'Restart' and inside the expanded list)
 $("#stale").addEventListener("click", e => { if (e.target.closest("#stale-go, #stale-list")) return; STALE.open = !STALE.open; staleRender(); });
 async function staleCheck() {
   if (document.hidden) return;
@@ -2125,10 +2125,10 @@ async function staleCheck() {
     STALE.list = r.stale || []; STALE.changes = r.changes || null;
     if (!STALE.list.length) { STALE.busy = false; STALE.note = ""; }
     staleRender();
-  } catch (_) {}  // 서버가 꺼졌거나 이 주소를 모르는 옛 서버
+  } catch (_) {}  // The server is off, or it is an old server that does not know this address
 }
-// "다시 켜기" 단추들이 함께 쓰는 길: 에이드는 말로 시켰을 때와 같은 절차로 켠다 (일 마무리, 상자의 단계 표시, 이어 하기).
-// 끊으면 잃는 일이 있으면 에이드가 켜지 않고 asked를 돌려준다: 여기서도 같은 것을 묻고, 그래도라면 force.
+// The path the "Restart" buttons share: Aide restarts by the same procedure as when told by voice (wrapping up work, step display in the box, resuming).
+// If some work would be lost by cutting it off, Aide does not restart and returns asked: ask the same thing here too, and if the answer is still to go ahead, force.
 async function aideRestart() {
   const post = body => api("/api/aide/restart", { method: "POST", body }).catch(() => ({}));
   let r = await post({});
@@ -2141,7 +2141,7 @@ async function aideRestart() {
 $("#stale-go").onclick = async () => {
   STALE.busy = true; STALE.note = ""; staleRender();
   let ok = true;
-  // 에이드를 먼저: 커맨드 센터가 먼저 꺼지면 에이드에게 전할 길이 없다
+  // Aide first: if the command center goes down first, there is no way to reach Aide
   if (STALE.list.includes("aide")) {
     const r = await aideRestart();
     if (r.declined) { STALE.busy = false; return staleRender(); }
@@ -2652,12 +2652,12 @@ document.addEventListener("drop", async e => {
   load();
 });
 
-/* ---------------- 작업 보드 (2026-12-08, aide D56; 줄 셋 2026-12-09) ---------------- */
-// 에이드가 일하는 모습과 사람이 막고 있는 일을 본다. 줄 셋: 확인 필요(답하거나 확인할 일) · 진행 중(동시에 도는 일은 나란히, 순서를
-// 기다리는 일은 앞 일 아래) · 멈춘 것(오래 조용함, 끊김). 끝난 일은 카드로 안 보이고 '오늘 끝난 일 N'만. 데이터는 /api/work-board 하나
-// (aide src/cc/workboard.mjs의 lane). 버튼은 /api/work-board/act → 에이드 상자의 버튼과 같은 길 (aide src/cc/main.ts boardPress).
+/* ---------------- Work board (2026-12-08, aide D56; three lanes 2026-12-09) ---------------- */
+// Shows Aide at work and the work a person is blocking. Three lanes: Needs you (work to answer or check) · In progress (work running at the same time side by side, work waiting
+// its turn below the work ahead of it) · Stopped (quiet for a long time, cut off). Finished work is not shown as cards, only as 'Finished today N'. The data is a single /api/work-board
+// (the lane in aide src/cc/workboard.mjs). Buttons go /api/work-board/act → the same path as the buttons in Aide's box (boardPress in aide src/cc/main.ts).
 const WB = { data: null, extra: null, raw: "", open: null, timer: null, tr: null, busy: {}, said: {}, cardAsk: "", fail: {}, tab: "", follow: false, today: false, todayTop: 0, toKept: /[#&]kept=1/.test(location.hash) };
-// 상자의 "보관 N개"(#…&kept=1)로 들어오면 확인 필요 맨 아래의 보관 묶음으로 간다 (주소는 화면이 곧 고쳐 써서 여기서 먼저 읽는다)
+// Coming in from the box's "N kept" (#…&kept=1) goes to the kept group at the bottom of Needs you (the screen soon rewrites the address, so it is read here first)
 window.addEventListener("hashchange", e => { if (/[#&]kept=1/.test(e.newURL)) { WB.toKept = true; if (WB.data) wbRender(); } });
 function wbGoKept() {
   const box = $("#bd-cols .bd-kept"); if (!box) return;
@@ -2665,8 +2665,8 @@ function wbGoKept() {
   setTimeout(() => $("#bd-cols .bd-kept")?.classList.remove("hl"), 4000);
 }
 try { WB.tab = EMBED ? "demo-command-center" : localStorage.getItem("cc-wb-tab") || ""; } catch (_) {}
-// 프로젝트 탭: 목록은 보드의 projects(에이드의 프로젝트 설정). 카드는 일의 프로젝트, 없으면 고친 파일의 저장소, 그것도 없으면 첫 탭.
-// 저장소가 겹치면 앞 프로젝트의 것. 개발 역할이 있는 프로젝트는 늘 탭이 있고, 나머지는 그 프로젝트에 보일 것이 있을 때만.
+// Project tabs: the list is the board's projects (Aide's project settings). A card goes by the work's project, else the repository of the files it changed, else the first tab.
+// If repositories overlap, the earlier project gets it. A project with a development role always has a tab; the others only when there is something to show for that project.
 function wbTabs(d, ex) {
   const all = d.projects || [], first = (all[0] || {}).id || "";
   const ofRepo = repo => (all.find(p => (p.repos || []).includes(repo)) || {}).id || "";
@@ -2689,7 +2689,7 @@ function wbSetTab(id) {
   if (!EMBED) try { localStorage.setItem("cc-wb-tab", id); } catch (_) {}
 }
 const wbTabName = p => (lang === "ko" ? p.name_ko : p.name_en) || p.name;
-// '확인 필요' 칸의 수: 칸 이름 옆과 탭 이름 옆에 같은 셈
+// The count of the 'Needs you' column: the same count next to the column name and next to the tab name
 const wbNeeds = cards => cards.filter(c => c.hear || (c.lane === "mine")).length;
 const WB_STEPS = [["계획", "Plan"], ["만들기", "Build"], ["확인", "Check"], ["commit", "Save"], ["push", "Upload"], ["켜짐", "Live"]];
 // what each stage means, in the card's side panel
@@ -2719,7 +2719,7 @@ const wbDemo = c => c.project === "demo-command-center" || /^demo-/.test(String(
 const wbDone = d => (d.done_ids || []).filter(id => !wbDemo({ id }));
 const wbSaid = c => c.words && c.words.length ? c.words.map(w => `“${esc(w)}”`).join(" ") : esc(c.title || c.goal || "");
 const wbFirst = c => String(c.summary || c.chip || "").split("§")[0].split("\n")[0].trim();
-// 카드의 버튼: 확인 필요는 답(네·아니요, 역할이 준 이름) 또는 보기·넘기기/확인했어요, 멈춘 것은 이어 하기·그만두기
+// Card buttons: for Needs you, an answer (yes·no, or names the role gave) or View·Skip/Got it; for stopped work, Resume·Drop
 function wbBtnSet(c, noLook) {
   const b = (what, ko, en, main) => `<button class="wb-b${main ? " main" : ""}" type="button" data-wbact="${what}" data-wid="${esc(c.id)}">${esc(tr(ko, en))}</button>`;
   const look = noLook ? "" : b("look", "보기", "View");
@@ -2738,12 +2738,12 @@ function wbButtons(c) {
   const set = wbBtnSet(c);
   return set ? `<div class="wc-act">${set}</div>` : "";
 }
-// 확인 필요의 카드는 나중에나 백로그로 보낼 수 있다
+// Cards in Needs you can be sent to Later or the backlog
 const wbMove = c => WB.busy[c.id] ? "" : ["later", "backlog"].map(to => wbBtn(`data-bd="to-${to}" data-wid="${esc(c.id)}"`, to === "later" ? "나중에" : "백로그", to === "later" ? "Later" : "Backlog")).join("");
-// 일 하나에 카드 하나 (2026-12-09, PM 기획): 제목, 상태 한 줄, 단계 칩 여섯, 버튼은 많아야 하나.
-// 단계는 한 줄이고 기록에서 읽을 수 있는 만큼만 판정한다. 확인의 통과·실패는 기록이 없으면 "?"(unk)다.
-// 그 아래에 신호등, 쉬운 말 요약 (시안 card-steps.html). commit·push·켜짐은 서버가 기록에서 읽은 c.ship(cc/cardsteps.py)에서 온다.
-// 시험은 올리기 전 사본 검사의 기록(c.ship.tests). 합치기 대기줄·자동 리뷰는 아직 없어 자동 리뷰는 늘 "없음"이다.
+// One card per piece of work (2026-12-09, PM plan): title, one status line, six step chips, at most one button.
+// The steps are one row, and each is judged only as far as the records can tell. Without a record, a check's pass or fail is "?" (unk).
+// Below that, a traffic light and a plain-language summary (mockup card-steps.html). commit·push·running come from c.ship (cc/cardsteps.py), which the server read from the records.
+// Tests are the record of the copy check before pushing (c.ship.tests). There is no merge queue or auto review yet, so auto review is always "none".
 function wbState(c) {
   const files = c.files || [], dirty = files.some(f => f.dirty), kept = files.some(f => !f.dirty) || c.files_more > 0;
   const checked = (c.checks || []).length > 0;
@@ -2778,7 +2778,7 @@ function wbLights(c) {
   const none = tr("없음", "None");
   // only what is known is shown: a check with no record says nothing about the work
   const lt = (cls, name, said, why) => cls === "wait" && (said === none || said === tr("기록 없음", "No record")) ? "" : `<span class="lt ${cls}"${why ? ` title="${esc(why)}"` : ""}><i></i>${esc(name)} <b>${esc(said)}</b></span>`;
-  const hand = c.status === "doing" && String(c.role || "").toLowerCase() === "coder";  // 끝날 때 보드 훅이 commit을 넘기는 일
+  const hand = c.status === "doing" && String(c.role || "").toLowerCase() === "coder";  // Work whose commit the board hook hands over when it ends
   const clash = sh.overlap === true && hand ? lt("wait", tr("겹침", "Same file"), tr("끝날 때 commit", "saved at the end"), tr("같은 파일을 고친 다른 일이 끝났으면 이 Coder가 commit해요", "Another job changes the same file. This one is saved when that job has finished"))
     : sh.overlap === true ? lt("bad", tr("겹침", "Same file"), tr("같은 파일", "also changed by another job"), tr("다른 일도 같은 파일에 commit 안 한 줄이 있어요", "Another job has changes in the same file that are not saved yet"))
     : sh.overlap === false ? lt("ok", tr("겹침", "Same file"), tr("통과", "no clash"), tr("같은 파일에 commit 안 한 줄을 가진 다른 일이 없어요", "No other job is changing these files"))
@@ -2800,7 +2800,7 @@ function wbSay(key, text, ms = 15000) {
   if (text) setTimeout(() => { if (WB.said[key] === text) { delete WB.said[key]; wbRender(); } }, ms);
 }
 const wbBtn = (attr, ko, en, main) => `<button class="wb-b${main ? " main" : ""}" type="button" ${attr}>${esc(tr(ko, en))}</button>`;
-// 카드의 버튼 하나: 물음이면 답하기(옆 칸에 답 버튼), 멈춘 일이면 이어 하기. 나머지 선택은 옆 칸에.
+// The card's one button: Answer for a question (answer buttons in the side panel), Resume for stopped work. The other choices are in the side panel.
 function wbOne(c) {
   if (WB.busy[c.id]) return `<span class="wc-sent">${esc(WB.busy[c.id])}</span>`;
   const act = (what, ko, en) => wbBtn(`data-wbact="${what}" data-wid="${esc(c.id)}"`, ko, en, true);
@@ -2810,7 +2810,7 @@ function wbOne(c) {
   if (c.status !== "doing" && c.kind === "task") return wbBtn(`data-bd="defer" data-wid="${esc(c.id)}"`, "나중에", "Later");
   return "";
 }
-// view: '오늘 끝난 일' 목록의 카드. 같은 모양이고 버튼 없이 보기만 한다
+// view: a card in the 'Finished today' list. Same shape, no buttons, view only
 // an app or a page Aide worked on: Open brings it to the front (the press is taken in cc/first-bar.js)
 const wbAppBtn = c => c.page && c.project && c.status === "done" ? wbBtn(`data-own-open="${esc(c.project)}"`, "열기", "Open") : "";
 function wbCard(c, view) {
@@ -2819,7 +2819,7 @@ function wbCard(c, view) {
   const over = view && c.lane === "done";
   const st = c.kind === "task" ? wbState(over ? { ...c, status: "done" } : c) : null;
   if (st && over) st.text = st.text.replace(/ · (확인해 주세요|please check)$/, "");
-  const k = c.parked;  // 상자에서 보관한 물음: 물음과 사정을 다 보이고 여기서 바로 답한다
+  const k = c.parked;  // A question kept from the box: show the whole question and its circumstances, and answer it right here
   const q = c.lane === "mine" && c.need === "answer" && c.ask ? c.ask.question : k ? k.question : "";
   const ctx = k ? k.context || (c.ask || {}).context || "" : "";
   const one = (view || k || c.lane === "done" ? "" : wbOne(c)) + wbAppBtn(c);
@@ -2831,7 +2831,7 @@ function wbCard(c, view) {
     ${st ? `<p class="bd-state${st.bad ? " bad" : ""}">${esc(st.text)}</p>${wbForm(c) ? "" : wbFlow(st)}${wbLights(c)}${wbSum(c)}` : ""}${!view && (c.lane === "mine" || c.parked || c.hear) ? `<div class="wc-act">${one}${wbMove(c)}</div>` : one ? `<div class="wc-act">${one}</div>` : ""}${kept}
   </div>`;
 }
-// 합쳐졌는데 아직 안 켠 일 (시안의 "켜면 반영"). 단추는 에이드가 켜야 하는 것에만: 커맨드 센터는 여기서 다시 켜는 길이 없다.
+// Work that is merged but not yet running (the mockup's "applies on restart"). A button only for what Aide has to restart: there is no way to restart the command center from here.
 function wbWaitCard(c) {
   const st = wbState({ ...c, lane: "done" }), aide = c.ship.wait.includes("aide");
   const p = c.unpushed ? wbPushActs(c.id, c.unpushed.repos) : { acts: "", warn: "" };
@@ -2857,8 +2857,8 @@ function wbLaterCard(i) {
   return `<div class="wc later" data-lid="${esc(i.id)}"><div class="wc-h"><b>${esc(i.role || tr("에이드", "Aide"))}</b></div><p class="wc-w">${esc(i.title)}</p>${i.est ? `<p class="wc-w sm">${esc(i.est)}</p>` : ""}
     <div class="wc-act">${wbBtn(`data-bd="now" data-lid="${esc(i.id)}"`, "지금", "Now", true)}${wbBtn(`data-bd="drop" data-lid="${esc(i.id)}"`, "빼기", "Remove")}${wbSaidAt(i.id)}</div></div>`;
 }
-// push에서 멈춘 일은 확인 필요의 보통 카드다. 일과 이어지지 않는 commit도 commit 제목을 단 같은 모양의 카드 하나씩.
-// push는 저장소의 안 된 commit 전부라 두 번째 누름 전에 몇 개인지 적는다. Push는 사용자만: 에이드와 역할은 push하지 않는다.
+// Work stopped at push is an ordinary card in Needs you. A commit not linked to any work also gets one card each, in the same shape, titled with the commit title.
+// A push sends all of the repository's unpushed commits, so write how many before the second press. Push is for the user only: Aide and the roles do not push.
 const wbAhead = () => (((WB.extra || {}).gaps || {}).repos) || [];
 const wbStopped = c => !!(c.unpushed && c.status === "done" && c.lane === "done" && !c.parked && !c.hear);
 function wbPushActs(key, repos) {
@@ -2881,7 +2881,7 @@ function wbPushCard(c) {
     <p class="wc-w">${esc(c.goal || c.title || (c.words || [])[0] || "")}</p><p class="bd-state">${tr("push에서 멈췄어요", "Saved · not uploaded yet")}</p>${wbFlow(st)}${wbLights(c)}${wbSum(c)}<div class="wc-act">${p.acts}${wbMove(c)}</div>${p.warn}
   </div>`;
 }
-// 일 카드가 없는 commit: 아는 것은 commit했고 push가 남았다는 것뿐이라 나머지 단계는 모름(?)
+// A commit with no work card: all that is known is that it was committed and the push remains, so the other steps are unknown (?)
 function wbCommitCard(x) {
   const key = x.repo + ":" + x.h, p = wbPushActs(key, [x.repo]);
   const tags = x.tags.includes("Secret") ? `<span class="bd-warn">${esc(tr("키처럼 보이는 글이 들어 있어요", "May hold a password or a key"))}</span>` : "";
@@ -2901,23 +2901,23 @@ function wbPushed(list) {
 }
 function wbRender() {
   const d = WB.data || {}, ex = WB.extra || { later: [] };
-  const open = WB.follow && (d.cards || []).find(c => c.id === WB.open);  // 주소로 카드를 열었으면 그 카드의 탭으로
+  const open = WB.follow && (d.cards || []).find(c => c.id === WB.open);  // If a card was opened by address, go to that card's tab
   if (open) { WB.follow = false; wbSetTab(wbTabs(d, ex).ofCard(open)); }
   let t = wbTabs(d, ex);
-  if (WB.toKept) {  // 보관 묶음이 다른 탭에만 있으면 그 탭으로
+  if (WB.toKept) {  // If the kept group is only in another tab, go to that tab
     const kept = (d.cards || []).filter(c => c.parked && !c.hear);
     if (kept.length && !kept.some(c => t.ofCard(c) === t.cur)) { wbSetTab(t.ofCard(kept[0])); t = wbTabs(d, ex); }
   }
   const here = c => !t.cur || t.ofCard(c) === t.cur;
-  // 나중에·백로그로 보낸 일(항목의 source)은 확인 필요에서 빠진다. 그 일의 commit은 옛 commit 카드에 남는다
+  // Work sent to Later·backlog (the item's source) is left out of Needs you. That work's commit stays on an old commit card
   const moved = new Set((ex.later || []).concat(ex.backlog || []).map(i => i.source).filter(Boolean));
   const every = (d.cards || []).filter(c => !moved.has(c.id) || c.lane === "running" || c.lane === "stuck"), mineHere = every.filter(here);
   const cards = mineHere.filter(c => c.lane && c.lane !== "done");
   $("#wb-err").hidden = !d.error; $("#wb-err").textContent = d.error ? tr(d.error_ko || d.error, d.error_en || d.error) : "";
   $("#wb-today").textContent = d.done_today != null ? tr(`오늘 끝난 일 ${wbDone(d).length}`, `${wbDone(d).length} done today`) : "";
   for (const id of Object.keys(WB.busy)) if (id !== "restart" && !id.startsWith("push:") && !every.some(c => c.id === id && c.lane && c.lane !== "done")) delete WB.busy[id];
-  // 칸: 확인 필요(먼저 기다린 것이 앞) · 진행 중(멈춘 것도 여기서 막힌 단계로) · Later
-  // 확인 필요의 순서: 상자에서 "지금 듣기"를 기다리는 것 → 나머지 최신순 → 켜면 반영 → 상자에서 보관한 물음(맨 뒤 묶음)
+  // Columns: Needs you (longest waiting first) · In progress (stopped work too, here, at the step where it is stuck) · Later
+  // Order of Needs you: waiting for "Listen now" in the box → the rest, newest first → applies on restart → questions kept from the box (a group at the very end)
   const latest = (a, b) => b.at.localeCompare(a.at);
   const hearList = mineHere.filter(c => c.hear).sort((a, b) => b.hear - a.hear);
   const keptList = mineHere.filter(c => c.parked && !c.hear).sort((a, b) => b.parked.at.localeCompare(a.parked.at));
@@ -2939,8 +2939,8 @@ function wbRender() {
   const first = `<div class="bd-first"><p>${esc(tr("에이드에게 맡긴 일은 모두 여기에 올라와요. 끝난 일은 확인할 때까지 여기서 기다려요.", "Every job you give Aide shows up on this board. Finished work waits here until you check it."))}</p><p><b>${esc(tr("다음에 해 볼 것: 에이드에게 “내 최근 프로젝트를 보고 다음에 고칠 것 하나를 알려 줘”라고 해 보세요.", "One to try next: tell Aide “Look at my latest project and tell me one thing to fix next.”"))}</b></p></div>`;
   const waiting = mineHere.filter(c => c.lane === "done" && !c.parked && !c.hear && c.ship && c.ship.waiting).sort((a, b) => b.at.localeCompare(a.at));
   if (!every.some(c => c.lane === "done" && c.ship && c.ship.waiting)) delete WB.busy.restart;
-  const pushed = mineHere.filter(c => wbStopped(c) && !(c.ship || {}).waiting).sort(latest);  // 고친 파일 기록이 없는 카드는 ship이 없다
-  // 카드에 이어진 commit을 뺀 나머지는 commit 카드 (새것부터, 일 카드 뒤)
+  const pushed = mineHere.filter(c => wbStopped(c) && !(c.ship || {}).waiting).sort(latest);  // A card with no record of changed files has no ship
+  // Apart from the commits linked to cards, the rest are commit cards (newest first, after the work cards)
   const linked = new Set(every.filter(c => wbStopped(c) || (c.unpushed && (c.ship || {}).waiting)).flatMap(c => c.unpushed.commits.map(h => h.slice(0, 7))));
   const loose = wbAhead().filter(r => !t.cur || t.ofRepo(r.repo) === t.cur)
     .flatMap(r => (r.commits || []).filter(x => ![...linked].some(h => x.h.startsWith(h) || h.startsWith(x.h))).map(x => ({ ...x, repo: r.repo, name: r.name })))
@@ -2960,7 +2960,7 @@ function wbRender() {
   if (WB.open) wbSide(WB.open, true);
   else if (WB.today) wbToday(true);
 }
-// 오늘 끝난 일: 옆 칸에 카드로, 최신순. 위의 숫자와 같은 목록(done_ids)이라 프로젝트 탭과 상관없이 전체
+// Finished today: as cards in the side panel, newest first. The same list (done_ids) as the number above, so it is everything regardless of project tab
 function wbToday(keep) {
   const d = WB.data || {}, side = $("#wb-side"), ids = new Set(wbDone(d));
   const list = (d.cards || []).filter(c => ids.has(c.id)).sort((a, b) => b.at.localeCompare(a.at));
@@ -2972,7 +2972,7 @@ function wbToday(keep) {
   wbHi("", false);
   svcHash();
 }
-// 버튼: 보기는 옆 칸, 나머지는 에이드에게 (답, 넘기기·확인했어요는 보드 기록에도)
+// Buttons: View is the side panel, the rest go to Aide (answers; Skip·Got it also go into the board record)
 async function wbAct(id, what) {
   if (what === "look") return wbSide(id);
   if (what === "demo-tour") return void parent.postMessage({ source: "aide-demo", type: "tour", id }, location.origin);  // the welcome page opens the example form's tour
@@ -2986,11 +2986,11 @@ async function wbAct(id, what) {
 function wbHi(id, on) {
   document.querySelectorAll("#wb-ink path").forEach(p => p.classList.toggle("hl", on && (p.dataset.ea === id || p.dataset.eb === id)));
 }
-// 옆에서 깊이 보기: 한 말 전체, 계획과 끝 기준, 엮임, 고친 파일, 확인, 끝 보고, 대화
+// Looking deeper in the side panel: everything said, plan and done criteria, connections, changed files, checks, final report, conversation
 function wbSide(id, keep) {
   const d = WB.data || {}, c = (d.cards || []).find(x => x.id === id), side = $("#wb-side");
   if (!c) { if (!keep) wbSideClose(); return; }
-  if (WB.today && !WB.open) WB.todayTop = side.scrollTop;  // 목록에서 카드를 열면 돌아올 자리
+  if (WB.today && !WB.open) WB.todayTop = side.scrollTop;  // Where to return to when a card is opened from the list
   const scroll = keep && WB.open === id ? side.scrollTop : 0, trOpen = keep && WB.open === id ? WB.tr : null;
   WB.open = id;
   svcHash();
@@ -3024,7 +3024,7 @@ function wbSide(id, keep) {
   wbHi(id, true);
 }
 function wbSideClose() { WB.open = null; WB.tr = null; WB.today = false; WB.todayTop = 0; $("#wb-side").hidden = true; wbHi("", false); svcHash(); }
-// 닫기·Esc: 오늘 끝난 일 목록에서 연 카드는 목록으로 돌아간다
+// Close·Esc: a card opened from the Finished today list goes back to the list
 const wbSideBack = () => WB.today && WB.open ? wbToday() : wbSideClose();
 async function wbTranscript(c, quiet) {
   WB.tr = c.id;
@@ -3067,7 +3067,7 @@ async function wbBd(what, el) {
   const lid = el && el.dataset.lid, wid = el && el.dataset.wid;
   if (what === "card-ask") { WB.cardAsk = el.dataset.key; delete WB.fail[el.dataset.key]; return wbRender(); }
   if (what === "card-no") { WB.cardAsk = ""; return wbRender(); }
-  if (what === "card-go") {  // 두 번째 누름. 공개 저장소는 서버가 올리기 직전에 한 번 더 확인한다 (public_ok는 경고 옆에서 눌렀다는 뜻)
+  if (what === "card-go") {  // The second press. For a public repository the server checks once more right before pushing (public_ok means it was pressed next to the warning)
     const key = el.dataset.key, repos = el.dataset.repos.split("|"); WB.cardAsk = ""; WB.busy["push:" + key] = tr("push하는 중…", "Uploading…"); wbRender();
     const r = await wbPost("/api/work-board/push", { repos, public_ok: repos, confirm: true }, { "X-CC-Press": "push" });
     const done = r.results || [], bad = done.filter(x => !x.ok);
@@ -3098,7 +3098,7 @@ async function wbBd(what, el) {
   }
   if (what === "defer") { const c = (WB.data.cards || []).find(x => x.id === wid); if (!c) return; WB.busy[wid] = tr("옮기는 중…", "Moving…"); wbRender(); const r = await wbPost("/api/work-board/later", { op: "defer", task: wid, title: c.goal || c.title || c.chip, project: wbTabs(WB.data, WB.extra || {}).ofCard(c) }); if (!r.ok) return wbCant(wid, r); delete WB.busy[wid]; return wbRefresh(); }
   if (what === "now" || what === "all") {
-    const t = wbTabs(WB.data || {}, WB.extra || {});  // 다 돌리기는 보고 있는 탭의 것만
+    const t = wbTabs(WB.data || {}, WB.extra || {});  // Run all covers only those in the tab being viewed
     const ids = ((WB.extra || {}).later || []).filter(i => !t.cur || t.ofItem(i) === t.cur).map(i => i.id);
     const at = what === "all" ? "all" : lid;
     WB.said = {}; wbSay(at, tr("보내는 중…", "Sending…"));
@@ -3124,7 +3124,7 @@ $("#wb-side").addEventListener("toggle", e => { if (e.target.matches(".wbs-steps
 $("#wb-side").addEventListener("click", e => {
   if (e.target.closest("#wb-back")) return wbSideBack();
   if (e.target.closest("#wb-close")) return wbSideClose();
-  const card = e.target.closest(".wc[data-wid]"); if (card) { e.stopPropagation(); return wbSide(card.dataset.wid); }  // 카드가 바뀌어 사라진 뒤 #v-work가 보드 카드로 알지 않게
+  const card = e.target.closest(".wc[data-wid]"); if (card) { e.stopPropagation(); return wbSide(card.dataset.wid); }  // So that #v-work does not take it for a board card after the card has changed and disappeared
   const b = e.target.closest("[data-wbact]"); if (b) { e.stopPropagation(); return wbAct(b.dataset.wid, b.dataset.wbact); }  // once: the panel is drawn again and #v-work would take it for the board's
   const g = e.target.closest("[data-wbgo]"); if (g) return wbSide(g.dataset.wbgo);
   if (e.target.closest("#wb-tr")) { const c = (WB.data.cards || []).find(x => x.id === WB.open); if (c) wbTranscript(c); }
@@ -3151,7 +3151,7 @@ const svcNow = () => { const s = svcOf(SVC.cur); return [s, viewOf(s, SVC.view[S
 function svcRenderNav() {
   if (SVC.failed) { $("#tabs").innerHTML = `<button disabled>${tr("서비스 목록을 읽지 못했어요. 서버를 다시 시작해 주세요.", "Couldn't read the service list. Restart the server.")}</button>`; return; }
   const [s, cur] = svcNow(); if (!s) return;
-  // 위쪽은 차등을 둔다 (2026-12-09): 커맨드 센터는 본체(큰 알약), 잡 지원 · 지식 지도 같은 프로젝트는 나중에 꽂히는 작은 칸, 설정은 오른쪽 끝 톱니.
+  // The top bar is tiered (2026-12-09): the command center is the main body (a large pill), projects like job application · knowledge map are small slots plugged in later, and settings is the gear at the far right.
   const tabBtn = (x, cls, inner) => `<button data-s="${esc(x.id)}" class="${cls}${x === s ? " on" : ""}" title="${esc([svcName(x), tr(x.summary_ko, x.summary_en)].filter(Boolean).join(": "))}">${inner}</button>`;
   const homeS = SVC.list.filter(x => x.id === "cc"), setS = SVC.list.filter(x => x.id === "aide");
   const plugS = SVC.list.filter(x => x.id !== "cc" && x.id !== "aide");
@@ -3166,7 +3166,7 @@ function svcRenderNav() {
   // Settings (the Aide service) has a side panel instead of the pill row, and no date or big title above it (2026-12-15)
   document.body.classList.toggle("set-side", s.id === "aide");
   $("#viewtabs").dataset.h = s.id === "aide" ? tr("설정", "Settings") : "";
-  const home = s.id === "cc" && (cur.id === "today" || cur.id === "work");  // 커맨드 센터 탭 이름이 곧 제목
+  const home = s.id === "cc" && (cur.id === "today" || cur.id === "work");  // The command center tab name is the title itself
   $("#pagetitle").hidden = home || !!s.side_nav;
   $("#pagetitle").textContent = home ? "" : s.id === "cc" ? tr(cur.title_ko, cur.title_en) : svcName(s);
   $(".top .actions").hidden = s.id !== "cc" || cur.id === "work";  // Radar and New task belong to the old board
@@ -3192,7 +3192,7 @@ function svcGo(sid, vid) {
 // opens the same place. Before 2026-12-07 a link's hash (#svc=jobapply/material&entry=…) stayed in the address after the
 // user moved on, and every reload went back to it.
 // Back goes to the screen seen just before (2026-12-08): a place the user moved to by hand gets its own history entry.
-// Until then every write was a replaceState, so Back left the whole app, for whatever page came before it (문서).
+// Until then every write was a replaceState, so Back left the whole app, for whatever page came before it (Docs).
 // What the code does by itself (restoring, a list that finished loading, a refresh) only rewrites the current entry,
 // and one press makes at most one entry, however many times it writes. popstate: navApply below.
 const NAV = { hand: 0, applying: false };
@@ -3558,7 +3558,7 @@ $("#lang-toggle").onchange = e => {
   applyLanguage();
 };
 
-// ---------- Aide: 8820 대시보드를 커맨드 센터 안으로 ----------
+// ---------- Aide: the 8820 dashboard inside the command center ----------
 const AIDE = { state: { mode: "idle", tool: null, turn: { calls: 0, input: 0, output: 0, started: 0 } }, events: [], lastAt: 0, es: null, up: false, retry: null };
 const A_MODES = { idle: ["대기 중", "Idle"], listening: ["듣는 중", "Listening"], thinking: ["생각 중", "Thinking"], tool: ["작업 중", "Working"], speaking: ["말하는 중", "Speaking"] };
 const aGet = p => fetch(`/api/aide/${p}`).then(r => r.json());
@@ -3612,12 +3612,12 @@ async function aLoadFiles() {
   aRenderLive();
 }
 
-// 탭끼리 나눠 쓰는 실시간 연결 (2026-12-08). Chrome은 한 주소에 HTTP/1.1 연결을 6개까지만 열고, 이 페이지는 탭마다 둘
-// (/api/aide/events, /api/live)을 오래 열어 둔다. 커맨드 센터 탭이 셋이면 6개가 다 차서 그 뒤 요청(보드, 스킬 목록 …)이
-// 끝없이 기다렸고, 화면이 비어 보였다 (사용자 크롬에서 8800으로 ESTABLISHED 정확히 6개). 그래서 주소마다 실제 연결은 한 탭만
-// 연다: 브라우저 잠금(navigator.locks)을 잡은 탭이 열고, 받은 것을 BroadcastChannel로 다른 탭에 넘긴다. 그 탭이 닫히면 다음 탭이
-// 잠금을 받아 연다. 새 탭이 들어오면 잡은 탭이 서버가 처음 보낸 것(snapshot, hello)의 마지막 것을 다시 넘긴다.
-// EventSource와 같은 꼴(addEventListener, onerror, close)이라 부르는 쪽은 그대로다. 잠금이 없는 브라우저는 그냥 EventSource.
+// A live connection shared between tabs (2026-12-08). Chrome opens only up to 6 HTTP/1.1 connections to one address, and this page keeps two per tab
+// (/api/aide/events, /api/live) open for a long time. With three command center tabs all 6 were taken, so later requests (board, skill list …)
+// waited forever and the screen looked empty (exactly 6 ESTABLISHED to 8800 from the user's Chrome). So only one tab opens the actual connection
+// for each address: the tab that holds the browser lock (navigator.locks) opens it and passes what it receives to the other tabs over BroadcastChannel. When that tab closes, the next tab
+// gets the lock and opens it. When a new tab comes in, the holding tab passes on again the latest of what the server sends first (snapshot, hello).
+// It has the same shape as EventSource (addEventListener, onerror, close), so callers stay as they are. A browser without locks just uses EventSource.
 class SharedES {
   constructor(url) {
     this.url = url; this.fns = new Map(); this.first = new Map(); this.onerror = null; this.closed = false; this.es = null;
@@ -3690,8 +3690,8 @@ function aConnect() {
 $("#a-stop").onclick = async () => { $("#a-stop").disabled = true; const r = await aPost("stop").catch(() => ({ ok: false })); if (!r.ok) { $("#a-stop").disabled = false; $("#a-mode").textContent = tr("에이드에 닿지 못해 멈추지 못했어요", "Couldn't reach Aide, so nothing was stopped"); } };
 $("#a-zoom").onclick = () => $("#a-zoom").classList.remove("on");
 
-// ---------- 기억 ----------
-// 지원 자료의 마크다운(어필 색인)을 간단히 그린다: 제목, 표, 목록, 굵게. 내용은 사용자가 쓴 원문 그대로.
+// ---------- Memory ----------
+// Draws the application material's markdown (appeal index) simply: headings, tables, lists, bold. The content is the original text as the user wrote it.
 function mdLite(md) {
   const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
   const out = []; let table = null, list = false;
@@ -3727,7 +3727,7 @@ function entryGo(box) {
 function aRenderApply(ap) {
   if (!ap) return "";
   const kv = (o, skip = []) => Object.entries(o || {}).filter(([k]) => !skip.includes(k)).map(([k, v]) => `<div class="note"><span class="d">${esc(k)}</span><span>${esc(typeof v === "object" ? JSON.stringify(v) : String(v))}</span><span></span></div>`).join("");
-  // 쓴 답: 확인한 답만 다음 지원서에 다시 쓰인다. AI 초안은 읽기용 기록.
+  // Answers used: only confirmed answers are reused in the next application. AI drafts are a read-only record.
   const qaCard = (q, mine) => `<div class="mcard qa" data-at="${esc(String(q.at))}" data-q="${esc(q.q)}"><p class="mq">${esc(q.q)}</p><p class="mtext">${esc(q.a)}</p>
     <div class="mmeta"><span>${esc(fmtAt(q.at ? q.at * 1000 : ""))}</span><span class="msrc">${esc([q.title, q.company].filter(Boolean).join(" · "))}</span>${q.instruction ? `<span class="msrc">${tr("지시", "Instruction")}: ${esc(q.instruction)}</span>` : ""}
     <span class="mact">${mine ? "" : `<button data-qa="confirm">${tr("확인한 답으로", "Mark as confirmed")}</button>`}<button data-qa="delete" class="del">${tr("지우기", "Delete")}</button></span></div></div>`;
@@ -3763,7 +3763,7 @@ function aRenderProgram(r) {
   return `<div class="panel"><p class="sub">${tr("액셀러레이터·프리시드 지원서를 쓸 때 읽는 자료예요.", "Read when writing accelerator and pre-seed applications.")}</p>
     <div class="mtabs sub2">${tabs.map(([k, l]) => `<button data-progtab="${k}" class="${k === at ? "on" : ""}">${esc(l)}</button>`).join("")}</div>${body}</div>`;
 }
-// 지원자 프로필: 지원 판단과 지원서가 함께 읽는 하나의 기억 (~/.aide/projects/jobsearch/shared/profile.json). 칸 이름은 데이터 그대로, 묶음 이름만 옮긴다.
+// Applicant profile: one memory read by both the apply-or-not decision and the application (~/.aide/projects/jobsearch/shared/profile.json). Field names stay as in the data; only group names are translated.
 function apProfile(ap) {
   const SECTION = {
     identity: tr("신상·연락처", "Identity & contact"), work_authorization: tr("근무 허가·비자", "Work authorization"), languages: tr("언어", "Languages"),
@@ -3781,11 +3781,11 @@ function apProfile(ap) {
     + ((ap.history || []).length ? `<h4>${tr("최근 바뀐 것", "Recent changes")}</h4>${ap.history.map(h => row(h.at, `${h.path} ← ${h.said}`)).join("")}` : "");
   return profile;
 }
-// 기억 화면의 서브탭 (마지막으로 본 탭을 기억)
+// Subtabs of the Memory screen (remembers the last tab viewed)
 function memTab(scope, fallback) { try { return localStorage.getItem("cc-memtab-" + scope) || fallback; } catch (_) { return fallback; } }
 function setMemTab(scope, v) { try { localStorage.setItem("cc-memtab-" + scope, v); } catch (_) {} }
-// 기억 화면: 비개발자도 "어디에 무엇이 적혀 있고, 언제 읽히는지" 한눈에 보게.
-// 칸은 셋: 모든 일 → 팩 공통 → 역할. 에이드는 일할 때 위에서부터 필요한 칸만 꺼내 읽는다.
+// Memory screen: lets even non-developers see at a glance "what is written where, and when it is read".
+// There are three slots: all work → pack common → role. When Aide works, it takes out and reads only the slots it needs, from the top down.
 const ROLE_USE = {
   "career coach": ["지원할지 판단할 때 읽어요", "Read when deciding whether to apply"],
   "application writer": ["지원서를 채우고 서술형을 쓸 때 읽어요", "Read when filling applications and writing answers"],
@@ -3796,7 +3796,7 @@ const ROLE_USE = {
   bd: ["협업·제휴를 다룰 때 읽어요", "Read when handling partnerships"],
 };
 const roleUse = r => tr(...(ROLE_USE[String(r).toLowerCase()] || ["이 역할로 일할 때만 읽어요", "Read only when working in this role"]));
-// A project's name in the page's language: name_ko / name_en in its project.json (Aide → 에이드), else its one name.
+// A project's name in the page's language: name_ko / name_en in its project.json (Aide → "Aide" in Korean), else its one name.
 const packLabel = p => p ? tr(p.name_ko || p.name || p.id, p.name_en || p.name || p.id) : "";
 // The pack on a journal, task or recipe line: the server gives the project's current name (an old line may say CCAIDE)
 const linePack = x => x && x.pack ? tr(x.pack_ko || x.pack, x.pack_en || x.pack) : "";
@@ -3811,8 +3811,8 @@ function memCard(packId, m, i, moveTargets) {
       <button data-act="del" class="del">${tr("지우기", "Delete")}</button>
       ${opts ? `<details class="mmore"><summary aria-label="${tr("더 보기", "More")}">⋯</summary><label class="mmove"><span>${tr("다른 칸으로 옮기기", "Move to another shelf")}</span><select data-act="move" aria-label="${tr("다른 칸으로 옮기기", "Move to another shelf")}"><option value="">${tr("옮기기…", "Move…")}</option>${opts}</select></label></details>` : ""}</span></div></div>`;
 }
-// '나' 패널의 기억 한 줄 (2026-12-10): 문장만 보이고 번호·날짜·출처·고치기·지우기·옮기기는 '⋯' 안에 (출처는 지우지 않는다).
-// 카드와 같은 .mcard / .mact라 고치기·지우기·옮기기는 memClick·memChange가 그대로 한다
+// One memory line in the 'Me' panel (2026-12-10): only the sentence shows; number, date, source, edit, delete and move are inside '⋯' (the source is not deleted).
+// It is the same .mcard / .mact as the card, so memClick·memChange handle edit, delete and move as they are
 function memLine(packId, m, i, moveTargets, textHtml) {
   const opts = moveTargets.map(t => `<option value="${esc(t.v)}">${esc(t.l)}</option>`).join("");
   return `<div class="mcard mline" data-pack="${esc(packId)}" data-i="${i}">
@@ -3853,7 +3853,7 @@ function memFolder(p) {
 }
 // ---------- Aide › Packs: what a pack brings, read from its folder (step 1: a copy nothing reads yet) ----------
 // The user sees one card per pack (what it does, what to say, my data, what I press). The full lists are for developers:
-// Aide › Settings › 개발자 보기 (kept in this browser). The pack's own developer notes: its README; the format: aide docs/packs.md.
+// Aide › Settings › Developer view (kept in this browser). The pack's own developer notes: its README; the format: aide docs/packs.md.
 const devView = () => { if (!ADVANCED_SETTINGS) return false; try { return localStorage.getItem("cc-dev") === "1"; } catch (_) { return false; } };
 function packsPage(r) {
   const list = r.packs || [];
@@ -3865,7 +3865,7 @@ function packCard(p) {
   const ko = tr("ko", "en") === "ko", name = (ko ? p.name_ko : p.name_en) || p.name_ko || p.id;
   const line = (ko ? p.line_ko : p.line_en) || p.line_ko || "";
   const says = (p.shortcuts || []).map(x => `<span class="pc-say">${esc(x.say_ko)}</span>`).join("");
-  // a path question shows the file or folder name and a 바꾸기 button (pack split step 2: the user's own Mac paths)
+  // a path question shows the file or folder name and a "Change" button (pack split step 2: the user's own Mac paths)
   const path = x => x.type === "file" || x.type === "directory";
   const mine = (p.setup || []).map(x => `<li><span>${esc(x.short_ko || x.ko)}</span>${path(x)
     ? `<span class="pc-path">${x.value ? `<span class="pc-val" title="${esc(x.value)}">${esc(x.value.split("/").pop())}</span>` : `<span class="pc-no">${tr("비어 있음", "empty")}</span>`}<button class="pc-set" data-pack="${esc(p.id)}" data-id="${esc(x.id)}" data-kind="${esc(x.type)}" data-now="${esc(x.value || "")}">${tr("바꾸기", "Change")}</button></span>`
@@ -3880,7 +3880,7 @@ function packCard(p) {
     <div class="pc-part pc-p-press"><h4>${tr("직접 누르는 것", "You press these")}</h4><div class="pc-tags">${press}</div>${never ? `<p class="pc-never">${tr("절대 안 해요", "Never")}: ${esc(never)}</p>` : ""}</div>
   </div>`;
 }
-// 바꾸기: the full path, typed or pasted (Finder: right-click with Option, "Copy as Pathname"). Empty: back to the old place.
+// Change: the full path, typed or pasted (Finder: right-click with Option, "Copy as Pathname"). Empty: back to the old place.
 document.addEventListener("click", async e => {
   const b = e.target.closest && e.target.closest(".pc-set");
   if (!b) return;
@@ -3982,8 +3982,8 @@ document.addEventListener("click", async e => {
     if (v && v.kind === "render" && SVC_RENDER[v.render]) SVC_RENDER[v.render]($("#svc-body"), v, m); else aRenderMemory(m);
   }
 });
-// Aide › Memory is the map only (everything can be seen inside the map). What the old tabs (모든 일, one per
-// project, 일지) had is in the map's side panel: memory cards (edit, move, delete), Claude Code files (edit, the every-repo
+// Aide › Memory is the map only (everything can be seen inside the map). What the old tabs (all work, one per
+// project, journal) had is in the map's side panel: memory cards (edit, move, delete), Claude Code files (edit, the every-repo
 // CLAUDE.md made there), folders no project lists, music taste, the journal's source links, a project's service.
 function aRenderMemory(r) {
   AIDE.lastMemory = r;
@@ -4036,7 +4036,7 @@ async function memClick(e, redraw) {
   const b = e.target.closest("button[data-act]"); if (!b) return;
   const card = b.closest(".mcard"); const body = { pack: card.dataset.pack, index: Number(card.dataset.i) };
   if (b.dataset.act === "edit") {
-    // 그 자리에서 고친다: 글 칸 + 저장/취소
+    // Edit in place: text field + Save/Cancel
     const t = card.querySelector(".mtext"), old = t.dataset.text != null ? t.dataset.text : t.textContent;
     card.classList.add("editing");
     t.outerHTML = `<textarea class="medit" rows="3">${esc(old)}</textarea>`;
@@ -4049,7 +4049,7 @@ async function memClick(e, redraw) {
     const v = card.querySelector(".medit").value.trim(); if (!v) return;
     body.text = v;
   } else if (b.dataset.act === "del") {
-    // 두 번 눌러야 지운다 (실수 방지, 팝업 없이)
+    // Deletes only on the second press (prevents mistakes, without a popup)
     if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = tr("한 번 더 누르면 지워요", "Click again to delete"); setTimeout(() => { if (b.isConnected) { b.classList.remove("sure"); b.textContent = tr("지우기", "Delete"); } }, 3000); return; }
   }
   const r = await aPost("memory", body);
@@ -4068,11 +4068,11 @@ async function memChange(e, redraw) {
 $("#a-memory").onclick = e => memClick(e, aRenderMemory);
 $("#a-memory").onchange = e => memChange(e, aRenderMemory);
 
-// ---------- 기억 지도 (2026-12-07, 시안 docs/aide-look/memory-wrapper-map.html) ----------
-// 두 동그라미: Claude Code만(에이드는 안 씀) · 겹치는 곳(Claude Code 것을 에이드가 가져다 씀) · 에이드만. 카드의 '열어 보기'는
-// 오른쪽 옆 패널을 열어 안의 내용을 보인다 (읽기: cc/memview.py, 에이드 칸은 /api/aide/memory로 고치기까지).
-// 세션 기록 → 지난 대화 화살표는 aide src/v2/sessions.ts와 src/cc/main.ts closeWork가 하는 일.
-// MM은 에이드 › 구조 탭의 막대(아래 mmArchRender)가 쓰는 cc/memmap.py 데이터.
+// ---------- Memory map (2026-12-07, mockup docs/aide-look/memory-wrapper-map.html) ----------
+// Two circles: Claude Code only (Aide does not use it) · the overlap (Aide borrows and uses what is Claude Code's) · Aide only. A card's 'Open' button
+// opens the right side panel and shows the contents (reading: cc/memview.py; Aide's slots can also be edited, through /api/aide/memory).
+// The session record → past conversations arrow is what aide src/v2/sessions.ts and closeWork in src/cc/main.ts do.
+// MM is the cc/memmap.py data used by the bar on the Aide › Structure tab (mmArchRender below).
 const MM = { data: {}, project: null };
 try { MM.project = localStorage.getItem("cc-mm-project") || null; } catch (_) {}
 const mmN = n => Number(n || 0).toLocaleString(lang === "ko" ? "ko-KR" : "en-US");
@@ -4080,7 +4080,7 @@ const mmChars = n => tr(`${mmN(n)}자`, `${mmN(n)} chars`);
 const mmHome = s => String(s || "").replace(/^\/Users\/[^/]+/, "~");
 const mmSeg = p => `l-${p.layer}${p.layer === "cc" && p.by === "aide" ? " copy" : ""}`;
 const mmPart = p => tr(p.label_ko, p.label_en);
-// 은/는, 이/가: by the last syllable (Hangul), or the Korean reading of a short acronym ending in L, M, N, R (PM → PM이)
+// 은/는, 이/가 (Korean topic and subject particles): by the last syllable (Hangul), or the Korean reading of a short acronym ending in L, M, N, R (PM → PM이)
 const mmJosa = (w, a, b) => { const t = String(w || "").trim(), c = t.charCodeAt(t.length - 1); if (c >= 0xAC00 && c <= 0xD7A3) return (c - 0xAC00) % 28 ? a : b; return /^[A-Z]{1,4}$/.test(t.split(/\s+/).pop()) && /[LMNR]$/.test(t) ? a : b; };
 const VM_TITLE = {
   docs: ["CLAUDE.md · AGENTS.md", "Instructions"], settings: ["내 Claude Code 설정", "My Claude Code settings"],
@@ -4159,7 +4159,7 @@ function vmDraw() {
 function vmAfter() { requestAnimationFrame(vmDraw); document.fonts && document.fonts.ready.then(vmDraw); }
 window.addEventListener("resize", () => requestAnimationFrame(vmDraw));
 
-// ----- 옆 패널 -----
+// ----- Side panel -----
 const VM = { stack: [], seq: 0, from: null, places: [] };
 const vmGet = (kind, a, b) => fetch(`/api/aide/memview?kind=${encodeURIComponent(kind)}&a=${encodeURIComponent(a || "")}&b=${encodeURIComponent(b || "")}`).then(r => r.json());
 function vmPanel() {
@@ -4191,7 +4191,7 @@ function vmPanel() {
     if (e.target.closest("[data-vm-brain]")) return vmBrainEdit(e.target.closest("[data-vm-brain]"));
     if (e.target.closest("[data-vm-brain-save]")) return vmBrainSave(e.target.closest(".vm-brain"));
     if (e.target.closest("[data-vm-brain-close]")) return vmShow(true);
-    // 에이드 칸의 고치기·지우기는 기억 탭과 같은 코드
+    // Editing and deleting in Aide's slots uses the same code as the Memory tab
     if (e.target.closest(".mcard")) memClick(e, vmRedrawEdit);
   });
   el.addEventListener("change", async e => {
@@ -4240,8 +4240,8 @@ async function vmReveal(btn) {
   btn.insertAdjacentHTML("afterend", `<span class="vm-ok">${say}</span>`);
   setTimeout(() => btn.nextElementSibling?.classList.contains("vm-ok") && btn.nextElementSibling.remove(), 2000);
 }
-// Claude Code 지침에서 온 제안 (aide docs/spec/15): 에이드가 CLAUDE.md·AGENTS.md의 바뀐 문단에서 고른 줄. 받으면 그 서랍에 적혀요.
-// 파일 자리와 원본 문단은 '⋯' 안에. 에이드는 먼저 말하지 않고 여기에만 보여요.
+// Suggestions that came from Claude Code instructions (aide docs/spec/15): lines Aide picked from changed paragraphs of CLAUDE.md·AGENTS.md. If accepted, they are written into that drawer.
+// The file location and the original paragraph are inside '⋯'. Aide does not bring them up first; they only show here.
 const VM_INSTR_KIND = { add: ["더하기", "Add"], update: ["고치기", "Change"], delete: ["지우기", "Delete"] };
 function vmInstrBadge() {
   const n = (AIDE.lastMemory || {}).instrOpen || 0;
@@ -4273,7 +4273,7 @@ async function vmInstrDecide(btn) {
   if (r.memory) AIDE.lastMemory = r.memory;
   vmShow(true);
 }
-// 역할 카드 고치기: project.json role_cards (POST /api/aide/role-card). 다음 역할 대화부터 그 글을 받아요.
+// Editing a role card: project.json role_cards (POST /api/aide/role-card). The role receives that text from its next conversation.
 function vmRcEdit(box) {
   const now = box.querySelector("p").dataset.card;
   box.innerHTML = `<textarea maxlength="600" aria-label="${tr("역할 카드", "Role card")}">${esc(now)}</textarea>
@@ -4318,12 +4318,12 @@ function vmTalk(d) {
   return (d.total > (d.entries || []).length ? vmNote(`마지막 ${d.entries.length}줄 (전체 ${mmN(d.total)}줄)`, `Last ${d.entries.length} of ${mmN(d.total)} lines`) : "")
     + ((d.entries || []).map(e => `<div class="vm-ev w-${esc(e.who)}"><i>${esc(who[e.who] || e.who)}</i><p>${esc(e.text)}</p></div>`).join("") || vmNone());
 }
-// Claude Code 파일을 가리키는 한 줄을 에이드 칸에 거는 것 (파일은 그대로)
+// Hooking one line that points to a Claude Code file into Aide's slot (the file stays as it is)
 function vmLink(path) {
   const opts = memTargets(AIDE.lastMemory || {}).map(t => `<option value="${esc(t.v)}">${esc(t.l)}</option>`).join("");
   return opts ? `<label class="mmove vm-link"><span>${tr("에이드 칸에 걸기", "Let Aide use this note")}</span><select data-vm-link="${esc(path)}" aria-label="${tr("에이드 칸에 걸기", "Let Aide use this note")}"><option value="">${tr("어느 칸에…", "For which project…")}</option>${opts}</select></label>` : "";
 }
-// 에이드 칸: 이미 받은 /api/aide/memory로 그리고, 카드는 기억 탭의 것과 같아 여기서 고칠 수 있다
+// Aide's slot: drawn from the already received /api/aide/memory, and the cards are the same as the Memory tab's, so they can be edited here
 function vmShelf(at) {
   const r = AIDE.lastMemory || {}, packs = r.packs || [], ps = packs.filter(p => p.id !== "me"), targets = memTargets(r);
   const cards = (p, role) => p.memories.map((m, i) => [m, i]).filter(([m]) => p.id === "me" || (role ? m.role === role : !m.role))
@@ -4340,8 +4340,8 @@ function vmShelf(at) {
   if (at.kind === "words") return muWordsHtml(r); // cc/memuse.js
   return vmNone();
 }
-// 프로젝트 칸 (D54): 실제 폴더 그대로. 규칙은 기억 탭과 같은 카드(고칠 수 있음), 자료는 보기 전용이고 누르면 내용까지 파고든다.
-// 목록은 코드가 아니라 설정에서 온다: 팩 설명서 memory.files + project.json memory_files (cc/memview.py project_files)
+// Project slot (D54): the actual folder as it is. Rules are the same cards as the Memory tab (editable); materials are view-only, and clicking digs down to the contents.
+// The list comes from settings, not code: pack manifest memory.files + project.json memory_files (cc/memview.py project_files)
 // the gray path: a click shows it in Finder (a file selected in its folder, a folder opened). ref says which map entry it is
 // ({pack, item, sub} | {pack, place} | {pack, role}); the server opens only what the map lists (cc/memview.py reveal)
 const vmFile = (p, ref) => p ? `<button class="vm-file" data-vm-reveal="${esc(JSON.stringify(ref || {}))}" title="${esc(tr("누르면 Finder에서 보여요", "Click to show it in Finder"))}">${tr("Finder에서 보기", "Show in Finder")}</button>` : "";
@@ -4401,7 +4401,7 @@ function vmTable(d) {
   const head = `<tr>${cols.map(c => `<th>${esc(tr(c[1], c[2]))}</th>`).join("")}</tr>`;
   const lab = (d.labels || {}), show = (v, i) => { const m = lab[(cols[i] || [])[0]]; return m && m[v] ? tr(...m[v]) : v; };
   const body = (d.rows || []).map(r => `<tr>${r.map((v, i) => `<td title="${esc(show(v, i))}"><div class="c">${esc(show(v, i))}</div></td>`).join("")}</tr>`).join("");
-  // merged: one row per application, joined as the 잡 지원 screen joins them (cc/services.py pipeline); the original file stays below
+  // merged: one row per application, joined as the Job applications screen joins them (cc/services.py pipeline); the original file stays below
   const unit = d.merged ? ["건", " items"] : ["줄", " rows"];
   return (d.merged ? vmNote("기록 줄을 건마다 한 줄로 합쳐 잡 지원 화면과 같게 보여요. 줄 그대로는 원본 보기에 있어요.", "The record lines are joined into one row per application, as the Job apply screen shows them. The lines as they are: Original, below.") : "")
     + ((d.total || 0) > (d.rows || []).length ? vmNote(`최근 ${mmN(d.rows.length)}${unit[0]} (전체 ${mmN(d.total)}${unit[0]})`, `Newest ${mmN(d.rows.length)} of ${mmN(d.total)}${unit[1]}`) : vmNote(`${mmN(d.total || 0)}${unit[0]}, 최근 것부터`, `${mmN(d.total || 0)}${unit[1]}, newest first`))
@@ -4505,7 +4505,7 @@ async function vmShow(keep) {
   }
   VM.places = [];
   put(vmShelf(at));
-  // 받아쓰기 교정 and 나: their files are on the '나' list; the folder icon shows where they are
+  // Dictation corrections and Me: their files are on the 'Me' list; the folder icon shows where they are
   if (at.kind === "words") vmGet("project", "me", "").then(d => {
     const words = (d.items || []).find(x => x.id === "vocab");
     if (seq !== VM.seq || !words) return;
@@ -4531,7 +4531,7 @@ $("#a-memory").addEventListener("click", e => {
 document.addEventListener("click", e => { if (!e.target.closest("#vm-panel, [data-vm]")) vmClose(); }, true);
 new MutationObserver(() => vmClose()).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
 
-// ---------- 에이드 › 구조의 막대 (cc/memmap.py) ----------
+// ---------- Bar on Aide › Structure (cc/memmap.py) ----------
 // What Claude Code itself loads when opened in a repo (no Aide): its MEMORY.md (first 200 lines · 25KB) and CLAUDE.md / AGENTS.md
 function mmDirectParts(d, r) {
   const out = [];
@@ -4599,7 +4599,7 @@ async function mmArch() {
     if (!MM.data[MM.project || ""]) await mmFetch(MM.project);
   } catch (_) { $("#mm-arch-body").innerHTML = `<p class="pending">${tr("기억 지도를 불러오지 못했어요.", "Couldn't load the memory map.")}</p>`; return; }
   mmArchRender();
-  // 역할이 불린 횟수는 서버가 대화 기록을 다 읽은 뒤에 맞는다: 한 번 더 받는다
+  // The number of times a role was called is correct only after the server has read all the conversation records: fetch once more
   setTimeout(() => mmFetch(MM.project).then(mmArchRender).catch(() => {}), 5000);
 }
 document.addEventListener("click", e => {
@@ -4609,7 +4609,7 @@ document.addEventListener("click", e => {
 // the panel on Structure is drawn by script: draw it again in the other language
 new MutationObserver(() => { mmArchRender(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
 
-// ---------- 스킬 ----------
+// ---------- Skills ----------
 // Skills (2026-12-27): the words that start each skill and its few set steps. All of it comes from the skill's own card
 // (aide skills-real/<id>/card.json, a project's aide-pack.json); aide scripts/test-skill-steps.mts runs every skill and fails
 // when a card is not what the code does. Nothing about a skill is written here.
@@ -4662,7 +4662,7 @@ $("#a-fast").addEventListener("click", e => {
   if (go) { skOpen(go.dataset.skGo); $(`[data-sk="${go.dataset.skGo}"]`).focus(); }
 });
 
-// ---------- 설정 ----------
+// ---------- Settings ----------
 const A_KEEP = [
   ["keepRecordings", ["목소리 녹음", "Voice recordings"], ["말할 때마다 하나씩 생겨요", "One per request"]],
   ["keepScreenshots", ["스크린샷", "Screenshots"], ["말할 때와 에이드가 화면을 조작할 때 생겨요", "Taken when you speak and when Aide acts on the screen"]],
@@ -4672,7 +4672,7 @@ const ST = { open: new Set() };
 function aRenderSettings(r) {
   AIDE.lastSettings = r;
   const rows = [...A_KEEP.map(([k, label, hint]) => ({ k, label, hint, v: Number(r.values[k]), def: r.defaults[k], show: `${Number(r.values[k])}`, dflt: `${r.defaults[k]}` })),
-    // 일지 기간 (2026-12-04): 새 세션의 에이드가 처음에 읽는 지난 일. 길수록 더 많이 기억하고, 첫 대답이 조금 늦어요
+    // Journal period (2026-12-04): the past work that Aide in a new session reads first. The longer it is, the more it remembers, and the first answer is a little slower
     { k: "journalDays", label: ["에이드가 읽는 일지 기간", "Journal Aide reads"], hint: ["새 일을 시작할 때 지난 며칠의 일지를 읽고 시작해요. 그보다 오래된 일은 찾아서 읽어요", "When new work starts, Aide reads this many days of its journal; older work it looks up"], v: Number(r.values.journalDays ?? 7), max: 30,
       show: tr(`${Number(r.values.journalDays ?? 7)}일`, `${Number(r.values.journalDays ?? 7)} days`), dflt: tr(`${r.defaults.journalDays ?? 7}일`, `${r.defaults.journalDays ?? 7} days`) }];
   $("#a-keep").innerHTML = rows.map(x => { const open = ST.open.has(x.k); return `<div class="st-keep"><button type="button" class="mw-row mw-p" data-keep="${x.k}" aria-expanded="${open}"><span class="mw-l"><b>${tr(...x.label)}</b></span><span class="mw-k">${esc(x.show)}</span><span class="mw-k" aria-hidden="true">›</span></button>
@@ -4686,7 +4686,7 @@ function aRenderSettings(r) {
   $("#a-save").disabled = !r.live;
   $("#a-saved").textContent = r.live ? "" : tr("에이드가 꺼져 있어서 읽기만 돼요", "Aide is off, so this is read-only");
 }
-// 아이콘 (stroke, 24 grid). Words stay on hover (title); what you see is the icon and its state.
+// Icons (stroke, 24 grid). Words stay on hover (title); what you see is the icon and its state.
 const ICO = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
@@ -4706,8 +4706,8 @@ const ICO = {
 };
 const ico = (k, cls = "") => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>`;
 
-// 모드 (2026-12-05): chosen here, not by voice; kept until changed. Aide reads it when a session opens (and on the next turn
-// of an open one). Saying "계획 모드로 해 줘" makes Aide change this same setting.
+// Mode (2026-12-05): chosen here, not by voice; kept until changed. Aide reads it when a session opens (and on the next turn
+// of an open one). Saying "switch to plan mode" makes Aide change this same setting.
 const MODES = [
   ["trust", "bolt", ["맡김", "Trust"], ["바로 해요", "Just does it"], ["짧은 말도 바로 하고, 한 뒤에 말해요. 되돌릴 수 없는 일만 먼저 물어요.", "Acts on short words right away and tells you after. Asks first only for what can't be undone."]],
   ["normal", "chat", ["보통", "Normal"], ["지금처럼", "As now"], ["애매한 짧은 말만 한 번 되물어요. 기본이에요.", "Asks back only when short words are unclear. The default."]],
@@ -4720,7 +4720,7 @@ function aRenderModes(m) {
   const cur = MODES.find(x => x[0] === A_MODE); $("#a-mode-desc").textContent = cur ? tr(...cur[4]) : "";
   aRenderGuard();
 }
-// 막는 것 (2026-12-07): read only. Only what code refuses (aide docs/spec/03: v2/bin/ab, v2/sendguard.mjs, cc/sidedoor.mjs) and
+// What blocks (2026-12-07): read only. Only what code refuses (aide docs/spec/03: v2/bin/ab, v2/sendguard.mjs, cc/sidedoor.mjs) and
 // what it does not yet. A_TAB "off" = the running Chrome connection is older than the in-tab guard (/api/aide/guard).
 let A_TAB = "";
 function aRenderGuard() {
@@ -4749,8 +4749,8 @@ $("#a-modes").onclick = async e => {
   $("#a-mode-saved").textContent = tr("저장했어요", "Saved"); setTimeout(() => ($("#a-mode-saved").textContent = ""), 1600);
 };
 
-// 화면이 바뀐 일 보고 (2026-12-09, aide 12.26a): three, not on/off, because asking every time tires some people (they pick
-// "바로 둘러보기") and others never look at the screen ("말로만"). Written to Aide's settings file; read when a role ends.
+// Reporting work where the screen changed (2026-12-09, aide 12.26a): three, not on/off, because asking every time tires some people (they pick
+// "look around right away") and others never look at the screen ("words only"). Written to Aide's settings file; read when a role ends.
 const TOUR_HOW = [
   ["ask", "chat", ["물어보기", "Ask me"], ["기본", "Default"], ["둘러보기가 준비되면 '지금 둘러볼까요, 말로 설명할까요?'만 먼저 묻고, 고른 쪽으로 해요. 말로를 고르면 그때 보고를 읽어요.", "When a tour is ready, Aide only asks 'Take the tour, or hear it?' and does what you pick. The report is read only if you pick hearing it."]],
   ["show", "play", ["바로 둘러보기", "Show right away"], ["묻지 않아요", "No question"], ["둘러보기가 준비돼 있으면 묻지 않고 바로 화면에서 보여 주며 설명해요. 준비가 안 됐으면 물어봐요.", "If a tour is ready, Aide plays it on screen without asking. If not, it asks."]],
@@ -4775,7 +4775,7 @@ $("#a-tour").onchange = async e => {
   $("#a-tour-saved").textContent = tr("저장했어요", "Saved"); setTimeout(() => ($("#a-tour-saved").textContent = ""), 1600);
 };
 
-// 연결 (2026-12-05): the claude.ai connectors Claude Code (and so Aide) can use, as logos with a state badge.
+// Connections (2026-12-05): the claude.ai connectors Claude Code (and so Aide) can use, as logos with a state badge.
 const CONN_ORDER = ["Gmail", "Google Calendar", "Google Drive", "GitHub", "Notion", "Google Docs", "Google Sheets", "Google Slides", "Figma", "Linear"];
 const CONN_LOGO = name => {
   const base = name.replace(/\s*\(\d+\)$/, "");
@@ -4784,7 +4784,7 @@ const CONN_LOGO = name => {
 };
 const NO_LOGO = new Set(["firecrawl", "pitch", "jobsandcareers"]);
 
-// 데이터 출처 탭 (2026-12-27): the connected services are listed on the page itself; the last line opens the full Data sources dialog.
+// Data sources tab (2026-12-27): the connected services are listed on the page itself; the last line opens the full Data sources dialog.
 const CS = { all: [], at: 0, running: false, loaded: false, q: "" };
 function csLogo(c, cls = "") {
   const L = CONN_LOGO(c.name);
@@ -4846,7 +4846,7 @@ $("#cs-manage").addEventListener("click", () => { CS.went = true; });
 window.addEventListener("focus", () => { if (CS.went) { CS.went = false; $("#cs-recheck").click(); } });
 csLoad(); setInterval(csLoad, 5 * 60 * 1000);
 
-// 켜고 끄기: one tap saves (no Save button), the switch shows the state; the long explanation is on hover.
+// Turn on and off: one tap saves (no Save button), the switch shows the state; the long explanation is on hover.
 const SW_SHORT = { showHistory: ["도구 줄이 에이드 상자에 늘 보여요", "Tool lines stay visible in Aide's box"], repeatCut: ["내가 끊은 뒤 역할의 보고를 다시 읽어요", "Reads a role's report again after you interrupt"],
   applyInUserChrome: ["지원서를 내가 쓰는 크롬의 뒤 탭에서 채워요", "Fills applications in background tabs of your own Chrome"], applyBackground: ["옛 방식이에요, 지금은 켤 필요 없어요", "The old way; not needed today"] };
 const SWITCHES = [
@@ -4899,7 +4899,7 @@ $("#a-restart").onclick = async () => {
   const wait = async () => {
     const n = await aGet("status").catch(() => ({}));
     if (n.up && n.pid !== s.pid) { reset(); if (AIDE.es) { AIDE.es.close(); AIDE.es = null; } return aConnect(); }
-    if (n.up && n.restarting === false) return reset();  // 중단했거나, 바꾸는 중인 일이 있어 켜지 않았다
+    if (n.up && n.restarting === false) return reset();  // Not turned on because there is work that was stopped or is being changed
     setTimeout(wait, 1000);
   };
   setTimeout(wait, 2000);
@@ -4913,101 +4913,101 @@ function aLoadPane(a) {
   if (a === "settings") { csLoad(); aLoadGuard(); aGet("settings").then(aRenderSettings).catch(() => {}); aGet("status").then(s => aSetUp(s.up)).catch(() => {}); }
 }
 
-// 구조 탭: 말 한마디가 실제로 지나가는 길, 케이스별 (코드에서 읽음: aide/src)
-// 칸: 입력 → 처음 받는 것 → 읽는 기억 → 쓰는 도구 → 기록 → 말하기. 확인 못 한 칸은 unk:true로 "확인 못 함".
+// Structure tab: the path a single utterance actually travels, case by case (read from the code: aide/src)
+// Slots: input → what receives it first → memory read → tools used → record → speaking. A slot that could not be verified is unk:true and shows "could not verify".
 const AX_MEM = [
-  { k: "me", name: "나", at: "me/me.json · me/memories.json", c: ["●", "", "", ""], src: "context.ts:24 · main.ts:980" },
-  { k: "packs", name: "프로젝트 목록", at: "projects/*/project.json 한 줄씩", c: ["●", "", "", ""], src: "context.ts:31" },
-  { k: "journal", name: "일지", at: "me/journal.jsonl", c: ["● 최근 7일 전부", "", "", "○ recall · read_entry"], src: "context.ts:77-109" },
-  { k: "ccmem", name: "Claude Code 메모리", at: "~/.claude/projects/<main-folder>/memory", c: ["● 색인 (Claude Code가)", "", "", "○ 파일은 Read"], src: "main.ts:245 · settings mainCwd", note: "재시작(--resume) 뒤 다시 붙는지는 확인 못 함" },
-  { k: "screen", name: "화면", at: "누른 순간의 사진 + 앞 탭·앱 글", c: ["", "●", "", "○ look"], src: "main.ts:966-984" },
-  { k: "convo", name: "세션 대화", at: "열린 Claude Code 세션 그 자체", c: ["", "● 지금까지 전부", "", ""], src: "main.ts:253 · prompts.ts:26,33" },
-  { k: "pack", name: "프로젝트·역할 기억", at: "projects/<프로젝트>/shared · roles/<역할>", c: ["", "", "● 역할 카드에", ""], src: "packs.ts:38-60 · context.ts:151", note: "카드는 세션을 열 때(재시작 포함) 만들어요" },
-  { k: "repomem", name: "저장소 Claude Code 메모리", at: "프로젝트 저장소마다 MEMORY.md 색인", c: ["", "", "● 역할 카드에", "○ 파일은 Read"], src: "packs.ts:27-35" },
-  { k: "profile", name: "지원자 프로필", at: "projects/jobsearch/shared/profile.json", c: ["", "", "", "○ read_posting · ats_map · 판단 빠른 길"], src: "main.ts:519-557 · judge.ts:68" },
-  { k: "past", name: "지난 일의 대화", at: "me/sessions/<날짜-id>", c: ["", "", "", "○ read_session"], src: "context.ts:140" },
-  { k: "board", name: "지식 지도 보드", at: "~/.aide/services/knowmap/map.json", c: ["", "", "", "○ Tutor가 show"], src: "knowmap project.json places" },
+  { k: "me", name: "Me", at: "me/me.json · me/memories.json", c: ["●", "", "", ""], src: "context.ts:24 · main.ts:980" },
+  { k: "packs", name: "Project list", at: "one line each from projects/*/project.json", c: ["●", "", "", ""], src: "context.ts:31" },
+  { k: "journal", name: "Journal", at: "me/journal.jsonl", c: ["● all of the last 7 days", "", "", "○ recall · read_entry"], src: "context.ts:77-109" },
+  { k: "ccmem", name: "Claude Code memory", at: "~/.claude/projects/<main-folder>/memory", c: ["● Index (by Claude Code)", "", "", "○ Files via Read"], src: "main.ts:245 · settings mainCwd", note: "Not verified whether it reattaches after a restart (--resume)" },
+  { k: "screen", name: "Screen", at: "Screenshot at the moment of the press + front tab/app text", c: ["", "●", "", "○ look"], src: "main.ts:966-984" },
+  { k: "convo", name: "Session conversation", at: "The open Claude Code session itself", c: ["", "● Everything so far", "", ""], src: "main.ts:253 · prompts.ts:26,33" },
+  { k: "pack", name: "Project and role memory", at: "projects/<project>/shared · roles/<role>", c: ["", "", "● In the role card", ""], src: "packs.ts:38-60 · context.ts:151", note: "The card is built when a session is opened (including restarts)" },
+  { k: "repomem", name: "Repository Claude Code memory", at: "MEMORY.md index in each project repository", c: ["", "", "● In the role card", "○ Files via Read"], src: "packs.ts:27-35" },
+  { k: "profile", name: "Applicant profile", at: "projects/jobsearch/shared/profile.json", c: ["", "", "", "○ read_posting · ats_map · fast judgment path"], src: "main.ts:519-557 · judge.ts:68" },
+  { k: "past", name: "Past work conversations", at: "me/sessions/<date-id>", c: ["", "", "", "○ read_session"], src: "context.ts:140" },
+  { k: "board", name: "Knowledge map board", at: "~/.aide/services/knowmap/map.json", c: ["", "", "", "○ Tutor, via show"], src: "knowmap project.json places" },
 ];
 const AX_WRITE = [
-  { name: "세션 대화", when: "말할 때마다, Claude Code가", at: "~/.claude/projects/…/<세션>.jsonl (사진 포함)", src: "Claude Code" },
-  { name: "일지 한 줄 + 대화 경로", when: "메인이 new_work로 세션을 닫을 때만", at: "me/journal.jsonl · me/sessions (사진 뺀 사본, 원본과 사진은 지움)", src: "main.ts:494-497, 1000-1026" },
-  { name: "일지 '판단' 줄", when: "'지원할까?' 빠른 길이 끝날 때", at: "me/journal.jsonl (aide:judge)", src: "judge.ts:153" },
-  { name: "일지 '보냄' 줄", when: "채운 지원서 탭에서 보내기를 볼 때", at: "me/journal.jsonl (sent · send-pressed)", src: "main.ts:667-706" },
-  { name: "맡긴 일", when: "역할이 시작하고 끝날 때마다", at: "~/.aide/tasks.jsonl → 커맨드 센터 '작업'", src: "main.ts:323-329, 579" },
-  { name: "기억", when: "remember를 부르는 즉시", at: "me/memories.json · projects/… · JobSearch는 profile.json", src: "main.ts:848-859" },
-  { name: "화면용 사건", when: "사건마다, 최근 100개만", at: "aide/data/history.jsonl", src: "events.ts:21, 71" },
+  { name: "Session conversation", when: "Every time you speak, by Claude Code", at: "~/.claude/projects/…/<session>.jsonl (with pictures)", src: "Claude Code" },
+  { name: "One journal line + conversation path", when: "Only when the main agent closes the session with new_work", at: "me/journal.jsonl · me/sessions (copy without pictures; original and pictures deleted)", src: "main.ts:494-497, 1000-1026" },
+  { name: "Journal 'judgment' line", when: "When the 'Should I apply?' quick path ends", at: "me/journal.jsonl (aide:judge)", src: "judge.ts:153" },
+  { name: "'Sent' line in the journal", when: "When a send is seen in a filled application tab", at: "me/journal.jsonl (sent · send-pressed)", src: "main.ts:667-706" },
+  { name: "Delegated tasks", when: "Each time a role starts and finishes", at: "~/.aide/tasks.jsonl → Command Center 'Tasks'", src: "main.ts:323-329, 579" },
+  { name: "Memory", when: "As soon as remember is called", at: "me/memories.json · projects/… · profile.json for JobSearch", src: "main.ts:848-859" },
+  { name: "Events for the screen", when: "On every event, latest 100 only", at: "aide/data/history.jsonl", src: "events.ts:21, 71" },
 ];
 const AX_CASES = [
-  { t: "음악 틀기", sub: "단축어 · 스킬", said: "로파이 틀어줘", route: ["press", "stt", "code", "main", "say"], mem: ["me", "convo"],
-    cells: [["\"로파이 틀어줘\"", "'음악·피아노·재즈 … 틀어 줘'처럼 장르 낱말이 있으면 코드가 바로 받아요"],
-      ["코드의 스킬 맞추기. '로파이'는 안 걸려 메인(Sonnet)으로", "시험: '로파이 틀어줘' → 없음, '피아노 틀어 줘' → 음악 스킬"],
-      ["나 · 취향 (이름, 별칭, 저장된 주소)", "세션을 열 때 받은 [나]에도 있어요"],
-      ["메인이 skill(music, 로파이) → 음악 스킬 코드가 저장된 유튜브 주소를 뒤에서 열어요", ""],
-      ["세션 대화에만. 일지에는 안 남아요", ""],
-      ["\"로파이 틀게요.\" (스킬) + 메인 한 문장", ""]],
-    log: "\"로파이 틀어줘\" → 메인이 skill(music, 로파이) → \"로파이를 틀었어요.\"",
-    warn: "옛 구조 탭은 '취향 이름 → 스킬, 모델 0번'이라 했지만, 취향 이름은 '시작하자' 목록이 떠 있을 때만 코드가 받아요. 평소엔 메인을 한 번 거쳐요.",
+  { t: "Playing music", sub: "Shortcuts · skills", said: "Play some lo-fi", route: ["press", "stt", "code", "main", "say"], mem: ["me", "convo"],
+    cells: [["\"Play some lo-fi\"", "If there's a genre word, as in 'play … music, piano, jazz', the code takes it directly"],
+      ["The code's skill matching. 'lo-fi' isn't caught, so it goes to the main session (Sonnet)", "Test: 'play some lo-fi' → none, 'play some piano' → music skill"],
+      ["Me · preferences (name, aliases, saved address)", "Also in the [Me] block received when the session opened"],
+      ["The main session calls skill(music, lo-fi) → the music skill code opens the saved YouTube address in the background", ""],
+      ["Only in the session conversation. Nothing is left in the journal", ""],
+      ["\"Playing lo-fi.\" (skill) + one sentence from the main session", ""]],
+    log: "\"Play some lo-fi\" → main calls skill(music, lo-fi) → \"I put on some lo-fi.\"",
+    warn: "The old Structure tab said 'taste name → skill, no model call', but code takes a taste name only while the 'let's start' list is showing. Normally it goes through the main agent once.",
     src: ["aide/skills-real/music/SKILL.md:6", "aide/src/skills/basics.ts:29-39", "aide/src/coworker.ts:574-595", "aide/src/brain.ts:840-847"] },
-  { t: "지원할까?", sub: "단축어 · Career Coach 판단", said: "이거 지원할까?", route: ["press", "stt", "code", "say"], mem: ["profile", "screen"],
-    cells: [["\"지원할까?\"", "발동 말은 applicant.py의 SKILL_MEMORY"],
-      ["코드 (판단 빠른 길). 앞 탭이 공고가 아니면 메인으로", "메인 세션은 이번엔 안 거쳐요"],
-      ["지원자 프로필 + 이력서 조각 + 커맨드 센터 지원 이력", "누른 순간의 탭 글과 사진"],
-      ["코드 확인(지원 이력, 못 하는 언어) → 걸리면 모델 없이 끝. 아니면 Sonnet 한 번 (도구 없음, 사진 함께)", ""],
-      ["일지에 '판단' 줄 바로", "다음 말 때 메인에게 '세션 밖에서 한 일'로 알려요"],
-      ["Career Coach 상자에서 문장마다 바로 읽고 \"지원할까요?\"로 끝", ""]],
-    log: "일지에 aide:judge 줄이 매번 쌓여요 (예: Example Co Product Designer → 추천).",
-    note: "사진과 받은 글이 다르면 판단하지 않고(LOOK) 메인에게 넘겨요: 메인이 Career Coach 역할을 불러 look으로 다시 봐요.",
+  { t: "Should I apply?", sub: "Shortcut phrase · Career Coach judgment", said: "Should I apply to this?", route: ["press", "stt", "code", "say"], mem: ["profile", "screen"],
+    cells: [["\"Should I apply?\"", "The trigger phrases are in SKILL_MEMORY in applicant.py"],
+      ["Code (fast judgment path). If the front tab isn't a job posting, it goes to the main session", "The main session is skipped this time"],
+      ["Applicant profile + resume excerpts + Command Center application history", "Tab text and screenshot from the moment of the key press"],
+      ["Code checks (application history, languages you can't work in) → if one hits, it ends with no model. Otherwise one Sonnet call (no tools, screenshot included)", ""],
+      ["A 'judgment' line goes straight into the journal", "Told to the main agent as 'done outside the session' the next time you speak"],
+      ["Read aloud sentence by sentence in the Career Coach box, ending with \"Should we apply?\"", ""]],
+    log: "An aide:judge line is added to the journal every time (e.g. Example Co Product Designer → recommended).",
+    note: "If the screenshot and the text differ, it does not judge (LOOK) and passes it to the main agent, which calls the Career Coach role to look again.",
     src: ["aide/src/cc/main.ts:932-942", "aide/src/cc/judge.ts:57-154", "command-center/aide/applicant.py (judge-fast)"] },
-  { t: "지원하자", sub: "단축어 → Application Writer", said: "지원하자", route: ["press", "stt", "code", "main", "role", "say"], mem: ["profile", "convo", "screen"],
-    cells: [["\"지원하자\"", "판단의 \"지원할까요?\" 뒤 3분 안의 \"응\"도"],
-      ["코드: 이미 보냈나·채우는 중인가 → 사용자 크롬에 뒤 탭과 손을 열고 → 메인", "메인이 Writer에게 맡겨요"],
-      ["지원자 프로필의 사실, 이력서 파일, 이 사이트에서 배운 지도", "판단 때 주고받은 말"],
-      ["Agent(JobSearch:Application Writer) → ats_map, 손(ab fields·fill·pick), salary(근거 쓰고 넣기), company", ""],
-      ["맡긴 일 시작·끝, 보내기를 보면 일지 '보냄' 줄", "세션이 닫힐 때 일지 한 줄"],
-      ["\"뒤에서 채울게요.\" → 끝나면 남은 것만 + 상자에 '열어서 보기'", "보내기는 사용자가 눌러요"]],
-    log: "일지: \"Example Co … 지원서 채움 (연봉 칸은 근거와 함께 채움, 보내기는 사용자 몫)\"",
-    note: "연봉은 묻지 않아요. 근거를 먼저 써 두고 넣어요. 연봉 칸을 누르면 근거가 보여요.",
+  { t: "Let's apply", sub: "Shortcut phrase → Application Writer", said: "Let's apply", route: ["press", "stt", "code", "main", "role", "say"], mem: ["profile", "convo", "screen"],
+    cells: [["\"Let's apply\"", "Also a \"yes\" within 3 minutes after the judgment's \"Should we apply?\""],
+      ["Code: already sent, or being filled in? → opens a background tab and hands in the user's Chrome → main agent", "The main agent hands it to Writer"],
+      ["Facts from the applicant profile, resume file, the map learned for this site", "What was said during the judgment"],
+      ["Agent(JobSearch:Application Writer) → ats_map, hands (ab fields·fill·pick), salary (write the rationale, then enter it), company", ""],
+      ["Start and end of the delegated task; a 'Sent' journal line when a submission is seen", "One journal line when the session closes"],
+      ["\"I'll fill it in the background.\" → when done, only what's left + 'Open and view' in the box", "The user presses submit"]],
+    log: "Journal: \"Example Co … application filled in (salary field filled with its reasoning, sending is up to the user)\"",
+    note: "It doesn't ask about salary. It writes down the reasoning first, then enters it. Click the salary field to see the reasoning.",
     src: ["aide/src/cc/main.ts:945-961", "aide/src/cc/apply.ts:47-88", "aide/src/cc/main.ts:533-557, 753-784", "aide/src/cc/prompts.ts:172-186"] },
-  { t: "지식 지도", sub: "메인 → 버튼 → Tutor → 보드", said: "MCP가 뭐야?", route: ["press", "stt", "code", "main", "role", "say"], mem: ["board", "convo", "screen"],
-    cells: [["\"MCP가 뭐야?\" → 버튼 '더 깊이' 또는 말로 \"네\"", ""],
-      ["메인: 한 문장 답 + 버튼 둘(§버튼)", "\"네\"·\"더 깊이\"는 코드가 버튼 누름으로 바꾸고 보드를 앞에 띄워요"],
-      ["Knowledge Map 프로젝트 카드(Tutor 규칙), 보드의 지금 그림", "프로젝트 기억은 지금 비어 있어요"],
-      ["Agent(Knowledge Map:Tutor) → python3 -m cc.knowmap show · draw", "보드 띄우기는 코드가 JXA로"],
-      ["보드 파일(map.json), 맡긴 일", "일지는 세션이 닫힐 때만"],
-      ["보드가 스텝마다 에이드 목소리로 읽어요 (모델 없이)", "'다음'·'응'은 코드가 다음 스텝을 틀어요"]],
-    log: "\"MCP가 뭐야?\" → 한 문장 + 버튼 → \"네\"가 \"[버튼] Aide: 더 깊이\"로 바뀌어 메인에게 → Tutor",
+  { t: "Knowledge map", sub: "Main → button → Tutor → board", said: "What is MCP?", route: ["press", "stt", "code", "main", "role", "say"], mem: ["board", "convo", "screen"],
+    cells: [["\"What is MCP?\" → 'Go deeper' button or say \"yes\"", ""],
+      ["Main agent: one-sentence answer + two buttons (§버튼, buttons)", "Code turns \"yes\" and \"go deeper\" into a button press and brings the board to the front"],
+      ["Knowledge Map project card (Tutor rules), the board's current diagram", "Project memory is empty for now"],
+      ["Agent(Knowledge Map:Tutor) → python3 -m cc.knowmap show · draw", "Code brings up the board with JXA"],
+      ["Board file (map.json), delegated task", "Journal only when the session closes"],
+      ["The board reads each step aloud in Aide's voice (no model)", "On '다음' (next) or '응' (yes), the code plays the next step"]],
+    log: "\"What is MCP?\" → one sentence + button → \"Yes\" becomes \"[button] Aide: go deeper\" and goes to Main → Tutor",
     src: ["aide/src/cc/prompts.ts:37-40", "aide/src/cc/main.ts:874-914, 926-929", "command-center/cc/server.py:193 (/api/aide/say)"] },
-  { t: "창 배치", sub: "메인이 직접 · mac_script", said: "왼쪽에 브라우저, 오른쪽에 Claude, 오른쪽 위에 에이드", route: ["press", "stt", "main", "say"], mem: ["ccmem", "screen", "convo"],
-    cells: [["창·레이아웃을 옮겨 달라는 말", "'커맨드 센터 열어 줘'만 코드가 정해진 배치로 해요"],
-      ["코드 스킬에 안 걸려 메인으로", ""],
-      ["Claude Code 메모리 (맥 권한은 Aide.app에 있다는 것)", "메인 지시문의 '이 맥에서 손쓰기'"],
-      ["mac_script: JXA를 Aide.app 이름으로 (System Events로 창 옮기기)", "확인은 look"],
-      ["세션 대화에만", ""],
-      ["어디로 옮겼는지 한 문장", ""]],
-    log: "메인이 skill('창 배치')를 먼저 불렀지만 그런 스킬이 없어 오류 → mac_script로 배치 → \"사진으로 확인하지는 않았어요\"",
-    warn: "skill 도구 설명에는 '창 배치'가 있지만 실사용 스킬은 음악·시작·커맨드 센터 열기·녹화·다시 하기뿐이에요. 한 번 헛걸음해요.",
+  { t: "Window layout", sub: "Main does it itself · mac_script", said: "Browser on the left, Claude on the right, Aide at the top right", route: ["press", "stt", "main", "say"], mem: ["ccmem", "screen", "convo"],
+    cells: [["A request to move windows or change the layout", "Only '커맨드 센터 열어 줘' (open the command center) is done by code, in a fixed layout"],
+      ["Matches no code skill, so it goes to the main agent", ""],
+      ["Claude Code memory (that the Mac permissions belong to Aide.app)", "'Hands on this Mac' in the main instructions"],
+      ["mac_script: JXA under Aide.app's name (moves windows with System Events)", "Checked with look"],
+      ["Only in the session conversation", ""],
+      ["One sentence on where things were moved", ""]],
+    log: "Main first called skill('window layout'), but there is no such skill, so it errored → arranged with mac_script → \"I didn't check it with a screenshot\"",
+    warn: "The skill tool description lists 'window layout', but the only skills actually in use are music, start, open command center, record, and redo. It wastes one attempt.",
     src: ["aide/src/cc/prompts.ts:69-73, 111-112", "aide/src/cc/main.ts:457-482", "aide/src/brain.ts:845-847"] },
-  { t: "역할에게 맡기기", sub: "코드·조사·기획", said: "로그인 버그 고쳐 줘 · 기획은 오퍼스로", route: ["press", "stt", "main", "role", "say"], mem: ["pack", "repomem", "convo", "past"],
-    cells: [["프로젝트의 일: 고치기, 조사, 기획", ""],
-      ["메인이 프로젝트와 역할을 골라요", "같은 일을 이어 하면 SendMessage로 같은 역할을"],
-      ["역할 카드: 프로젝트 공통 기억 + 그 역할 기억 + 저장소 Claude Code 메모리 색인", "역할은 메인 대화를 못 보고 지시만 받아요"],
-      ["Agent(프로젝트:역할, 뒤에서). model: opus / haiku, 비우면 Sonnet", "역할: 셸·파일·웹, look, mac_script, read_session"],
-      ["맡긴 일 시작·끝 (끝 보고 요약)", "일지는 세션이 닫힐 때만"],
-      ["맡길 때 한 문장. 끝 보고는 메인에게만 가고 메인이 새것만", "§버튼 → 상자의 둘러보기·실측"]],
-    note: "짧은 말(\"그렇게 해\")이 앞 제안인지 화면인지 애매하면 되묻게 돼 있어요 (보통 모드). 맡김 모드면 바로 해요.",
+  { t: "Handing work to a role", sub: "Code, research, planning", said: "Fix the login bug · use Opus for planning", route: ["press", "stt", "main", "role", "say"], mem: ["pack", "repomem", "convo", "past"],
+    cells: [["Project work: fixes, research, planning", ""],
+      ["The main agent picks the project and role", "To continue the same work, it uses SendMessage to reach the same role"],
+      ["Role card: shared project memory + that role's memory + the repo's Claude Code memory index", "The role can't see the main conversation and gets only the instructions"],
+      ["Agent(project:role, in the background). model: opus / haiku, Sonnet if left empty", "Role: shell, files, web, look, mac_script, read_session"],
+      ["Start and end of delegated work (summary of the final report)", "Journal only when the session closes"],
+      ["One sentence when delegating. The final report goes only to the main agent, which says only what's new", "§버튼 (buttons) → the box's look-around and hands-on check"]],
+    note: "If it's unclear whether a short remark (\"do that\") refers to the earlier suggestion or to the screen, it is set to ask back (normal mode). In delegate mode it just does it.",
     src: ["aide/src/cc/prompts.ts:16-47", "aide/src/cc/packs.ts:38-64", "aide/src/cc/main.ts:300-366, 404-421", "aide/src/tasks.ts:33"] },
-  { t: "기억해 · 지난 일", sub: "remember · recall", said: "이거 기억해 줘 · 지난번에 뭐라고 했지?", route: ["press", "stt", "main", "say"], mem: ["me", "pack", "profile", "journal", "past", "convo"],
-    cells: [["기억해 달라는 말, 지난 일을 묻는 말", ""],
-      ["메인", "단 \"지금부터 기억해 줘\"는 녹화 스킬이 코드로 받아요 (녹화 시작)"],
-      ["쓰기: 서랍(나 / 프로젝트 / 프로젝트·역할)", "읽기: 세션 열 때 받은 [나]·일지 7일, 그 전은 recall → read_entry → read_session"],
+  { t: "Remember this · Past events", sub: "remember · recall", said: "Remember this for me · What did I say last time?", route: ["press", "stt", "main", "say"], mem: ["me", "pack", "profile", "journal", "past", "convo"],
+    cells: [["A request to remember something, or a question about the past", ""],
+      ["Main", "However, the recording skill catches \"지금부터 기억해 줘\" (\"remember from now on\") in code (starts recording)"],
+      ["Write: drawer (me / project / project·role)", "Read: [me] and 7 days of journal, received when the session opens; anything older via recall → read_entry → read_session"],
       ["remember, recall, read_entry, read_session", ""],
-      ["나 → me/memories.json, 프로젝트 → projects/…, JobSearch → profile.json (모델이 뒤에서 정리)", "Claude Code 메모리 폴더엔 쓰지 않아요"],
-      ["\"○○에 기억했어요.\" 한 문장 + 상자에 '기억함' 칩", ""]],
-    log: "remember(나: \"답은 짧게\"), remember(JobSearch: \"리모트 공고만 추천할 것\")",
-    note: "남긴 기억이 다시 읽히는 때: 나 → 다음 세션을 열 때, 프로젝트 → 역할 카드를 다시 만들 때(새 세션·재시작), JobSearch 프로필 → 다음 판단·지원서부터 바로. 그 전까지는 메인이 이 세션의 대화로 기억해요.",
+      ["Me → me/memories.json, project → projects/…, JobSearch → profile.json (a model tidies it up in the background)", "Nothing is written to the Claude Code memory folder"],
+      ["One sentence, \"Saved to ○○.\", + a 'Remembered' chip in the box", ""]],
+    log: "remember(me: \"keep answers short\"), remember(JobSearch: \"only recommend remote postings\")",
+    note: "When saved memories are read again: Me → when the next session opens; project → when the role card is rebuilt (new session or restart); JobSearch profile → right away, from the next judgment or application. Until then, the main session remembers it through this session's conversation.",
     src: ["aide/src/cc/prompts.ts:55-65", "aide/src/cc/main.ts:848-859", "aide/src/aide-memory.ts:117-124", "aide/src/skills/record.ts:23-31"] },
 ];
-const AX_K = ["입력", "처음 받는 것", "읽는 기억", "쓰는 도구", "기록", "말하기"];
+const AX_K = ["Input", "Received first", "Memory read", "Tools used", "Records", "Speech"];
 let axCur = 0;
 function axRender(i = axCur) {
   axCur = i;
@@ -5045,7 +5045,7 @@ $("#add").onclick = () => openDialog(null);
 /* ---------------- Sources: what each project reads, and refreshing one or all ---------------- */
 const SRC = { data: null, timer: null, running: false };
 const when = iso => !iso ? "" : (Date.now() - new Date(iso)) < 60000 ? tr("방금", "just now") : tr(`${ago(iso)} 전`, `${ago(iso)} ago`);
-const secs = n => n == null ? "" : tr(`${n}초`, `${n}s`);
+const secs = n => n == null ? "" : tr(`${n}s`, `${n}s`);
 const srcBusy = d => d.running.length > 0 || d.services.some(s => s.views.some(v => v.sync && v.sync.running));
 function srcLine(name, detail, what, meta, cls = "", act = "") {
   return `<li class="${cls}"><div class="src-name"><b>${esc(name)}</b>${detail ? `<code>${esc(detail)}</code>` : ""}</div>
@@ -5220,7 +5220,7 @@ const SHOW_VIEWS = {
       ${r && (r.text || r.drawer) ? `<div class="receipt"><span>${tr("쓴 기억", "Memory used")}</span>${r.drawer ? `<b>${esc(r.drawer)}</b>` : ""}${r.text ? ` ${esc(r.text)}` : ""}</div>` : ""}
       ${url ? `<div class="vf-foot"><a class="vf-link" href="${esc(url)}" target="_blank" rel="noopener">${tr("원문 공고 열기", "Open original posting")} ↗ ${esc(hostOf(url))}</a></div>` : ""}`;
   },
-  // Career Coach 판단: 추천 / 보류 / 비추천. 회사·직무 이름과 공고 주소는 원문 그대로.
+  // Career Coach verdict: recommend / hold / not recommended. Company and role names and the job posting address stay as in the original.
   fit: d => {
     const v = FIT_LABEL[d.verdict] ? d.verdict : "hold", url = safeUrl(d.url);
     const list = (k, items) => items.length ? `<div class="sh-label">${k}</div><ul class="fit-list">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -5266,10 +5266,10 @@ const SHOW_VIEWS = {
 const ROLE_SHOWN = { "application writer": "Applier" };
 function roleName(role) { const r = String(role || ""); return ROLE_SHOWN[r.toLowerCase()] || r; }
 function roleNamesIn(s) { return String(s || "").replace(/\bApplication Writer\b/g, "Applier"); }
-// 서브 에이전트(역할)의 모양: 갓 쓴 혼불 (2026-12-06 사용자 확정, 6차 시안).
-// 출처: command-center/docs/aide-look/gat5.js(입체 모형) + gat6.js(움직임). 앱에 넣으려고 필요한 것만 옮겼다.
-// 바꾼 것: 움직임이 한 바퀴마다 정확히 이어지게(미리 구운 그림을 되풀이해 돌리므로) 꼬리 흔들림과 도는 빠르기를 한 바퀴 길이에 맞췄다.
-// 원본: helper/assets/gat.js (Aide.app은 이걸로 그림을 미리 굽는다). 하나를 고치면 다른 쪽도 같이 고친다.
+// Shape of a sub-agent (role): a spirit flame wearing a gat (confirmed by the user 2026-12-06, 6th mockup).
+// Source: command-center/docs/aide-look/gat5.js (3D model) + gat6.js (motion). Only what was needed to put it in the app was carried over.
+// Changed: so that the motion joins exactly on each loop (pre-baked images are played repeatedly), the tail sway and spin speed were fitted to the loop length.
+// Original: helper/assets/gat.js (Aide.app pre-bakes its images with this). If you fix one, fix the other too.
 const GAT = (() => {
   const K5 = "#121317";
   const SOUL = { pm: "#e2b23c", coder: "#3fa9c9", designer: "#de6f9c", bd: "#e88f4c", "career coach": "#6f8fe0", applier: "#3bb58c", other: "#8f9bb3" };
@@ -5318,11 +5318,11 @@ const GAT = (() => {
     return `<defs><radialGradient id="${id}s"><stop offset="0" stop-color="#fff" stop-opacity="${core}"/><stop offset=".28" stop-color="${c}" stop-opacity="${op + .25}"/><stop offset=".7" stop-color="${c}" stop-opacity="${op * .45}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient><filter id="${id}b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="3.2"/></filter></defs><ellipse cx="${x}" cy="${y}" rx="${s * 2.1}" ry="${s * 2.1}" fill="url(#${id}s)" filter="url(#${id}b)"/>`;
   }
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  // 한 장 그리기. st: { elev, roll, yaw, glow, amp, tail, time, loop }. size <= 30이면 꼬리 없이 혼을 또렷한 점으로.
-  // box: 그림 영역(viewBox). 기본은 시안과 같고, 구울 때는 꼬리까지 담기게 넓힌다.
+  // Draw one frame. st: { elev, roll, yaw, glow, amp, tail, time, loop }. If size <= 30, no tail, and the soul is a crisp dot.
+  // box: drawing area (viewBox). The default is the same as the mockup; when baking, it is widened so the tail fits too.
   function svg(color, size, st, id, box = [-58, -50, 116, 110]) {
     const sm = size <= 30, pr = cam(st), sh = SH;
-    // 갓도 역할 색 (2026-12-06 사용자: 갓 자체를 롤 색으로). 불투명한 먹빛은 그대로, 색조만 그 역할 색: 먹에 역할 색을 섞는다.
+    // The gat takes the role color too (user, 2026-12-06: make the gat itself the role color). The opaque ink tone stays, only the hue is that role's color: the role color is mixed into the ink.
     const K = mix(color, K5, .6), Ktop = mix(color, K5, .38), Khi = mix(color, K5, .48), Kcap = mix(color, K5, .25);
     const u = clamp((8 - st.elev) / 22, 0, 1);
     const top = t => mix(Ktop, K, Math.min(1, t * 1.25));
@@ -5342,7 +5342,7 @@ const GAT = (() => {
     const [bx, by, bw, bh] = box;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bx} ${by} ${bw} ${bh}" width="${size}" height="${(size * bh / bw).toFixed(1)}" aria-hidden="true" style="overflow:visible">${body}</svg>`;
   }
-  // 상태별 움직임 (t = 초). 쉼은 멈춘 한 장. 생각은 한 바퀴 9초, 대답은 12초: 정확히 되풀이된다.
+  // Motion per state (t = seconds). Rest is a single still frame. Thinking loops every 9 seconds, answering every 12: they repeat exactly.
   const STATE = {
     rest:  { loop: 0, f: () => ({ elev: 24, roll: -8, yaw: 0, glow: .55, amp: .9, tail: .45, time: 0 }) },
     think: { loop: 9, f: t => ({ elev: 7 + 20 * Math.sin(t * 2 * Math.PI / 9), roll: -10, yaw: t * 40, glow: .9, amp: 1, tail: 1, time: t, loop: 9 }) },
@@ -5350,8 +5350,8 @@ const GAT = (() => {
   };
   return { SOUL, key, svg, STATE };
 })();
-// 역할 그림 18px. 멈춘 그림은 혼 점이 챙 밑으로 보이는 각도(돌 때의 첫 장: 쉼 자세는 18px에서 혼이 챙에 가려 역할 색이 안 보여서).
-// spin(일하는 중)이면 한 바퀴 9초 그림 108장을 한 줄 띠로 한 번만 구워 두고 CSS로 넘긴다(.gat.spin.ready).
+// Role image, 18px. The still image uses an angle where the soul dot shows below the brim (the first frame of the spin: in the rest pose, at 18px the brim hides the soul and the role color can't be seen).
+// If spin (working), the 108 frames of the 9-second loop are baked just once into a single-row strip and stepped through with CSS (.gat.spin.ready).
 let GAT_N = 0;
 const GAT_SPRITE = {};
 function gatSprite(k) {
@@ -5373,10 +5373,10 @@ function hatSvg(role, spin) {
   if (spin) gatSprite(k);
   return `<span class="hat gat${spin ? " spin" + (GAT_SPRITE[k] === 2 ? " ready" : "") : ""}" data-gk="${k}">${GAT.svg(GAT.SOUL[k], 18, GAT.STATE.think.f(0), "h" + (GAT_N++))}</span>`;
 }
-// 에이드의 수묵 원: 에이드 상자(aide:helper/Sources/fnhelper/Look.swift의 Enso · EnsoLayerView)와 같은 붓, 같은 시간표. 한쪽을 바꾸면 같이 바꾼다.
-// 대기 = 스며드는 고리(번짐 7초, 긁힘 55초에 한 바퀴, 돌지 않음) · 듣는 중 = 숨 쉬며 굵어짐, 번짐 3.5초 · 생각/작업 = 번짐 4.5초
-// 말하는 중 = 꼬리부터 붓길이 열리고 안쪽 먹이 차오르며 14초에 한 바퀴 돌고 일렁인다. 목소리 크기는 이 화면에 오지 않아 뺐다.
-// 시각 y는 캔버스 방향(아래)이라 +각이 시계 방향이다 (Swift와 부호가 반대).
+// Aide's ink wash circle: same brush and same timetable as the Aide box (Enso · EnsoLayerView in aide:helper/Sources/fnhelper/Look.swift). If you change one side, change the other too.
+// Idle = a ring soaking in (bleed 7 s, scratches go around once in 55 s, no rotation) · Listening = breathes and thickens, bleed 3.5 s · Thinking/working = bleed 4.5 s
+// Speaking = the brush path opens from the tail, the inner ink fills up, and it turns once in 14 s while rippling. Voice volume doesn't reach this screen, so it was left out.
+// The y of the angle follows the canvas direction (down), so a + angle is clockwise (the sign is opposite to Swift).
 (function ensoOrb() {
   const TAU = Math.PI * 2, TEX = 440, C = TEX / 2, HEAD = -1.9, SWEEP = TAU * .9, RING = .32;
   const SIZE = 44, dpr = Math.max(2, window.devicePixelRatio || 1), px = Math.round(SIZE * dpr);
@@ -5384,7 +5384,7 @@ function hatSvg(role, spin) {
   const rng = seed => { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   const noise = seed => { const r = rng(seed), v = Array.from({ length: 64 }, r); return x0 => { const x = ((x0 % 64) + 64) % 64, i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f); return v[i % 64] * (1 - s) + v[(i + 1) % 64] * s; }; };
   const steps = Math.max(90, Math.min(300, Math.floor(px * 1.4)));
-  // 한 획의 붓털들: 털마다 먹이 다르고, 먹이 모자라면 끊겨서 흰 긁힘이 남는다
+  // Bristles of a single stroke: each hair carries different ink, and where the ink runs short it breaks off, leaving white scratches
   function arc(c, { cx = C, cy = C, R, W, a0, sweep, n = 46, seed = 1, dry = .55, alpha = 1, rough = 1, wob = .05 }) {
     const r = rng(seed), hand = noise(seed * 977), hand2 = noise(seed * 331);
     for (let i = 0; i < n; i++) {
@@ -5419,16 +5419,16 @@ function hatSvg(role, spin) {
     c.globalCompositeOperation = "destination-out";
     for (let i = 0; i < 26; i++) { const R2 = R * (.15 + .85 * r()), W = R * (.03 + .07 * r()), a0 = r() * TAU, sweep = TAU * (.15 + .35 * r()); arc(c, { R: R2, W, a0, sweep, n: 6, seed: seed + 300 + i, dry: 1.4, alpha: .9, rough: 1.8 }); }
   });
-  const pupil = tex(c => { c.fillStyle = "rgba(0,0,0,.4)"; for (let i = 0; i < 8; i++) blob(c, TEX * .25 * (1.08 - .03 * i), 17, .14); }); // 이만큼을 도려낸다
+  const pupil = tex(c => { c.fillStyle = "rgba(0,0,0,.4)"; for (let i = 0; i < 8; i++) blob(c, TEX * .25 * (1.08 - .03 * i), 17, .14); }); // Cut out this much
 
-  // 가운데를 축으로 키우고 돌려 얹기
+  // Scale and rotate around the center, then lay it on
   function put(c, img, scale = 1, rot = 0, alpha = 1) {
     if (alpha <= 0) return;
     c.save(); c.globalAlpha *= alpha; c.rotate(rot); c.scale(scale, scale); c.drawImage(img, -px / 2, -px / 2, px, px); c.restore();
   }
   const off = [mk(px), mk(px), mk(px)];
   function fresh(i) { const c = off[i].getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; c.clearRect(0, 0, px, px); c.translate(px / 2, px / 2); return c; }
-  // 가림판(긁힘, 동공)은 그 자리를 도려내는 것과 같다
+  // A mask (scratches, pupil) is the same as cutting out that spot
   function cut(i, img, mask, rot, hole) {
     const c = fresh(i); put(c, img);
     c.globalCompositeOperation = "destination-out"; put(c, mask, 1, rot);
@@ -5445,7 +5445,7 @@ function hatSvg(role, spin) {
 
   function step(t, next) {
     if (next !== state) {
-      if (state === "speaking") { spinFrom = spin; spoke = true; } // 멈춘 자리를 기억해 다음에 이어 돈다
+      if (state === "speaking") { spinFrom = spin; spoke = true; } // Remember where it stopped and continue turning from there next time
       else if (next === "speaking") { spinFrom = spin; spoke = false; }
       else spoke = false;
       from = { ...now }; state = next; since = t;
@@ -5461,7 +5461,7 @@ function hatSvg(role, spin) {
       const k = ease(x / 1);
       now.main = mix(from.main, 1, k); now.open = mix(from.open, 0, k); now.ink = mix(from.ink, 0, k); now.pupil = mix(from.pupil, 1, k);
       now.stroke = 1; now.width = .68;
-      if (spoke) { const e = clamp(x); spin = spinFrom + TAU / 14 / 2 * (1 - (1 - e) * (1 - e)); } // 1초에 걸쳐 느려지며 선다
+      if (spoke) { const e = clamp(x); spin = spinFrom + TAU / 14 / 2 * (1 - (1 - e) * (1 - e)); } // Slows over 1 second and comes to a stop
     }
     return x;
   }
@@ -5469,7 +5469,7 @@ function hatSvg(role, spin) {
   function draw(c, W, t, x) {
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, W); c.translate(W / 2, W / 2);
     const speaking = state === "speaking", hearing = state === "hearing", turn = TAU * t / 55;
-    if (speaking) { c.rotate(-.05 * wave(x, 4)); c.scale(1 + .05 * wave(x, 0), 1 + .05 * wave(x, 2.1)); } // 깊은 일렁임
+    if (speaking) { c.rotate(-.05 * wave(x, 4)); c.scale(1 + .05 * wave(x, 0), 1 + .05 * wave(x, 2.1)); } // Deep ripple
     c.rotate(spin);
     if (now.ink > 0) put(c, cut(0, fill, fscr, TAU * x / 40, now.pupil * (speaking ? 1 - .12 * wave(x, 1) : 1)), 1, 0, now.ink);
     c.save();
@@ -5483,7 +5483,7 @@ function hatSvg(role, spin) {
     const scratched = cut(1, ring, scr, -turn);
     put(c, scratched, 1, 0, now.main);
     if (now.open > 0 && now.stroke > 0) {
-      // 열리는 고리: 꼬리에서 머리로 그어지는 굵은 선 안에만 같은 고리를 남긴다
+      // Opening ring: keeps the same ring only inside a thick line drawn from tail to head
       const o = fresh(2), a0 = HEAD - SWEEP - .12, span = SWEEP + .24;
       o.lineCap = "round"; o.lineWidth = now.width * px; o.strokeStyle = "#000"; o.beginPath(); o.arc(0, 0, RING * px, a0, a0 + span * now.stroke); o.stroke();
       o.globalCompositeOperation = "source-in"; put(o, scratched);
@@ -5492,7 +5492,7 @@ function hatSvg(role, spin) {
     c.restore();
   }
 
-  // 작은 정지 그림(팝업 머리의 16px 원)도 같은 고리
+  // The small still image (the 16px circle in the popup header) is the same ring too
   document.documentElement.style.setProperty("--enso", `url(${cut(1, ring, scr, 0).toDataURL("image/png")})`);
 
   const orb = $("#a-orb"), view = orb && orb.querySelector("canvas"); if (!view) return;
@@ -5501,12 +5501,12 @@ function hatSvg(role, spin) {
   let seen = false, raf = 0, last = 0;
   const frame = ms => {
     raf = requestAnimationFrame(frame);
-    if (ms - last < 30) return; // 초당 30장이면 충분하다
+    if (ms - last < 30) return; // 30 frames per second is enough
     last = ms;
     const t = ms / 1000, x = step(t, stateOf(orb.dataset.m));
     draw(c, view.width, t, x);
   };
-  // 화면에 보일 때만 돈다 (다른 탭이면 브라우저가 알아서 멈춘다)
+  // Runs only while visible on screen (on another tab, the browser pauses it on its own)
   new IntersectionObserver(es => {
     seen = es[es.length - 1].isIntersecting;
     if (seen && !raf) raf = requestAnimationFrame(frame);
@@ -5551,16 +5551,16 @@ function ccDispatch(e, opts = {}) {
   if (view === "close") return ccClose();
   if (view === "recStart" || view === "recStep" || view === "recStop") return ccRec(view, d, e.at);
   if (view === "recReviewClose") { if (SHOW.open && String(SHOW.key).startsWith("recReview")) ccClose(); return; }
-  // 작업 공간 준비: 팝업 없이 Today 화면으로
+  // Workspace setup: go to the Today screen without a popup
   if (view === "home") { ccClose(); ccTab("today"); return; }
-  // 할 일을 보드에 넣는 중: 버튼 자리에 "넣는 중" 표시
+  // Adding a to-do to the board: show "Adding" where the button was
   if (view === "taskAdding") {
     const b = document.querySelector("#sh-body .td-btns"), ask = document.querySelector("#sh-body .td-ask");
     if (ask) ask.textContent = tr("보드에 넣는 중…", "Adding it to the board…");
     if (b) b.innerHTML = `<span class="td-adding"><i></i><i></i><i></i></span>`;
     return;
   }
-  // 할 일이 보드에 들어감: 팝업을 닫고, 다시 읽어서 새 카드를 반짝 보여 준다
+  // The to-do is on the board: close the popup, reload, and flash the new card
   if (view === "taskAdded") {
     ccClose();
     load().then(() => {
@@ -5588,16 +5588,16 @@ function ccDispatch(e, opts = {}) {
   if (!same) ccContext(view, d);
 }
 
-// 권한 막힘: 도구 하나가 macOS에 거절당했을 때만 팝업 (그 도구의 실제 오류 출력, error 표시가 붙은 것).
-// 2026-12-07: 예전엔 Aide의 말과 결과 글을 낱말로 훑어서, "공통 정보 옮기기는 승인을 기다려요"(사용자 결정 대기) 한 문장에
-// 권한 창이 뜨고 그 턴의 아무 도구 셋을 "막힌 작업"으로 보여 줬어요. 이제 말과 결과 글은 보지 않아요.
-// 줄 머리부터 거절 문구여야 해요: "ls: /path: Operation not permitted", "EPERM: operation not permitted, open '/path'",
-// "PermissionError: [Errno 1] Operation not permitted: '/path'". 기록을 grep한 줄("log:12:ls: …")이나 코드 속 글은 안 걸려요.
-// error 표시는 보지 않아요: "ls … | head"처럼 파이프 끝이 성공하면 거절이 있어도 error가 안 붙어요 (2026-12-07 실측).
-// 경로를 못 뽑으면 띄우지 않아요.
+// Permission blocked: popup only when a tool was refused by macOS (that tool's actual error output, the one marked error).
+// 2026-12-07: it used to scan Aide's speech and result text for words, so from the single sentence "Moving the common info is waiting for approval" (waiting on the user's decision)
+// a permission window popped up and showed any three tools from that turn as "blocked tasks". Now speech and result text are not looked at.
+// The refusal phrase must start from the beginning of the line: "ls: /path: Operation not permitted", "EPERM: operation not permitted, open '/path'",
+// "PermissionError: [Errno 1] Operation not permitted: '/path'". Lines from grepping logs ("log:12:ls: …") or text inside code are not caught.
+// The error mark is not looked at: if the end of a pipe succeeds, as in "ls … | head", error is not set even when there was a refusal (measured 2026-12-07).
+// If no path can be extracted, no popup is shown.
 const BLOCK_RE = /^(?:Error: )?(?:EPERM: operation not permitted, \w+ '([^'\n]+)'|(?:PermissionError|OSError): \[Errno 1\] Operation not permitted: '([^'\n]+)'|[\w.-]+: (?:[\w.-]+: )?(\/[^\n:]+): Operation not permitted)\s*$/im;
 const BLOCK = { seen: new Set(), pane: "files" };
-// 맥이 폴더마다 따로 묻는 곳(바탕화면, 문서, 다운로드, 외장·네트워크 볼륨)은 "파일 및 폴더", 그 밖은 "전체 디스크 접근"
+// Places macOS asks about folder by folder (Desktop, Documents, Downloads, external and network volumes) are "Files and Folders"; everything else is "Full Disk Access"
 const blockPane = p => /^\/Users\/[^/]+\/(Desktop|Documents|Downloads)(\/|$)|^\/Volumes\//.test(p) ? "folders" : "files";
 const BLOCK_PANE_NAME = { files: ["전체 디스크 접근 권한", "Full Disk Access"], folders: ["파일 및 폴더", "Files and Folders"] };
 const ccOpenSettings = (pane = BLOCK.pane) => fetch("/api/open-settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pane }) }).catch(() => {});
@@ -5618,7 +5618,7 @@ function ccBlockCheck(e) {
     path: hit.path, pane: hit.pane, text: hit.line }, at: e.at });
   ccOpenSettings(hit.pane);
 }
-// 스킬 녹화 표시. 녹화 단계 이름(버튼 글자, 들은 말)은 원문 그대로 보여요.
+// Skill recording indicator. Recording step names (button text, heard words) are shown as in the original.
 const REC = { on: false, started: 0, count: 0, last: null, timer: null };
 const recLabel = d => {
   const n = d.name || "";
@@ -5649,7 +5649,7 @@ function ccRec(view, d, at) {
   if (REC.on) REC.timer = setInterval(recRender, 1000);
   recRender();
 }
-// 다시 연결하면 지난 이벤트로 녹화 상태를 맞춘다 (페이지를 새로 열어도 표시가 이어지게)
+// On reconnect, set the recording state from past events (so the indicator carries over even if the page is opened anew)
 function ccRecFromSnapshot(evs) {
   const recs = evs.filter(e => e.type === "show" && /^rec(Start|Step|Stop)$/.test(e.view));
   const i = recs.map(e => e.view).lastIndexOf("recStart"), j = recs.map(e => e.view).lastIndexOf("recStop");
@@ -5684,7 +5684,7 @@ function ccFromSnapshot(evs) {
   if (toasts.length) { const t = toasts[toasts.length - 1]; if (Date.now() - t.at < 10000) ccToast((t.data || {}).text); load().catch(() => {}); }
 }
 
-// 팝업 버튼: 사람이 누르는 것 = 에이드에게 그 말을 하는 것 (같은 길로 처리)
+// Popup buttons: a person pressing one = saying those words to Aide (handled the same way)
 $("#sh-body").addEventListener("click", async e => {
   const b = e.target.closest("[data-aide-say]"); if (!b) return;
   b.parentElement.querySelectorAll("button").forEach(x => x.disabled = true);
@@ -6005,7 +6005,7 @@ window.addEventListener("focus", liveBack);
 document.addEventListener("focusout", () => setTimeout(() => { if (LIVE.pending.size || LIVE.reload) liveFlush(); }, 0));
 liveConnect();
 
-/* ---------------- API 비용 ---------------- */
+/* ---------------- API cost ---------------- */
 const COST = { data: null };
 const dayStr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return dayStr(d); };
@@ -6030,7 +6030,7 @@ async function loadCosts(force) {
 function renderCosts() {
   const ps = Object.entries(COST.data?.providers || {});
   const y = daysAgo(1);
-  // Today 카드
+  // Today card
   if (!ps.length) { $("#apiyday").innerHTML = `<div class="empty">${tr("아직 불러오는 중이에요.", "Still loading.")}</div>`; }
   else {
     let total = 0, cur = null, mixed = false, known = 0;
@@ -6043,7 +6043,7 @@ function renderCosts() {
     const tot = known ? (mixed ? tr("통화가 달라 합계 없음", "Mixed currencies, no total") : money(total, cur)) : "—";
     $("#apiyday").innerHTML = `<div class="apiy">${rows}<span class="tot">${tr("합계", "Total")}</span><b class="tot">${tot}</b></div>`;
   }
-  // API 탭
+  // API tab
   $("#apikpi").innerHTML = ps.map(([, p]) => {
     const v = costOn(p, y), bad = costState(p);
     const week = p.status === "ok" ? [1, 2, 3, 4, 5, 6, 7].map(n => costOn(p, daysAgo(n))).filter(x => typeof x === "number").reduce((a, b) => a == null ? b : a + b, null) : null;

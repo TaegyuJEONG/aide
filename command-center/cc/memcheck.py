@@ -10,7 +10,7 @@ noticed. This check holds what a list in words could not:
   3. the map's panel (cc/memview.py) gives back every listed file;
   4. the map page still has the 'project' card that opens them (cc/app.html).
 
-    python3 -m cc.memcheck          prints one line per problem, exit 1; "기억 지도 점검 통과 …" and exit 0
+    python3 -m cc.memcheck          prints one line per problem, exit 1; "Memory map check passed …" and exit 0
 Run by the aide repo's `npx tsx scripts/spec.mts --check`.
 """
 import fnmatch
@@ -21,7 +21,7 @@ from pathlib import Path
 from cc import aide, memview
 
 ap = aide.ap
-OWN = ("project.json", "shared/memories.json", "roles/*/memories.json")  # the drawer's card and memory lines (규칙)
+OWN = ("project.json", "shared/memories.json", "roles/*/memories.json")  # the drawer's card and memory lines (rules)
 SKIP = (".DS_Store",)
 
 
@@ -60,26 +60,26 @@ def problems(home=None) -> tuple:
             for rel in _drawer_files(d):
                 if any(fnmatch.fnmatch(rel, p) for p in (*OWN, *rules)) or any(rel == p or rel.startswith(p + "/") for p in mine if p):
                     continue
-                out.append(f"{pid}: {rel} 이 자료 목록에 없어요 (그 프로젝트 팩의 aide-pack.json memory.files나 project.json memory_files에 더하세요)")
+                out.append(f"{pid}: {rel} is not on the file list (add it to memory.files in that project pack's aide-pack.json or to memory_files in project.json)")
         for x in data:
             p = memview.resolve(x, pid, home)
             if p is None:
                 if x.get("base") == "setup":
                     continue  # a setup answer not given yet: nothing to show, nothing missing
-                out.append(f"{pid}: 목록의 {x['id']} 경로가 잘못됐어요 ({x.get('path')})")
+                out.append(f"{pid}: the path of {x['id']} on the list is wrong ({x.get('path')})")
             elif not p.exists() and not _made_on_use(x):
-                out.append(f"{pid}: 목록의 {x['id']} 파일이 없어요 ({memview._short(p)})")
+                out.append(f"{pid}: the file for {x['id']} on the list is missing ({memview._short(p)})")
         try:
             shown = {r["id"] for r in memview.view("project", pid)["items"]} if home == aide.aide_home()[0] else {x["id"] for x in data}
         except (KeyError, OSError) as e:
-            out.append(f"{pid}: 지도 패널이 이 프로젝트를 못 읽어요 ({e})")
+            out.append(f"{pid}: the map panel can't read this project ({e})")
             continue
         for x in data:
             if x["id"] not in shown:
-                out.append(f"{pid}: 목록의 {x['id']} 이 지도 패널에 안 나와요")
+                out.append(f"{pid}: {x['id']} on the list does not show up in the map panel")
     page = (Path(__file__).parent / "app.html").read_text(errors="replace")
     if 'mwRow("project"' not in page:
-        out.append("기억 목록에 '프로젝트' 줄이 없어요 (cc/app.html mwListHtml)")
+        out.append("The memory list has no 'Project' row (cc/app.html mwListHtml)")
     return out, files
 
 
@@ -89,7 +89,7 @@ def main():
         print(line)
     if out:
         return 1
-    print(f"기억 지도 점검 통과 (자료 {files}개, 모두 지도에 있음)")
+    print(f"Memory map check passed ({files} files, all on the map)")
     return 0
 
 

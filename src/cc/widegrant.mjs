@@ -58,20 +58,20 @@ export function allow(folder, o = {}) {
   const asks = read(join(dir, "pending.json"), []).filter((p) => now - p.at < PENDING_MS && p.root === scope);
   if (!asks.length) {
     const open = read(join(dir, "pending.json"), []).filter((p) => now - p.at < PENDING_MS).map((p) => p.root);
-    return { ok: false, text: `허락할 수 없어요: ${scope}는 막힌 적이 없어요.${open.length ? ` 막혀서 기다리는 폴더: ${[...new Set(open)].join(", ")}` : " 기다리는 것이 없어요."}` };
+    return { ok: false, text: `Cannot allow this: ${scope} has never been blocked.${open.length ? ` Folders blocked and waiting: ${[...new Set(open)].join(", ")}` : " Nothing is waiting."}` };
   }
   const first = Math.min(...asks.map((p) => p.at));
   const said = heardLines(o).filter((e) => e.at > first && e.at <= now).pop();
-  if (!said) return { ok: false, text: "허락할 수 없어요: 막힌 뒤로 사용자가 한 말이 아직 없어요. 사용자에게 먼저 묻고, '네'를 들은 뒤에 다시 해." };
+  if (!said) return { ok: false, text: "Cannot allow this: the user has not said anything since it was blocked. Ask the user first, and try again after you hear a 'yes'." };
   const grants = read(join(dir, "grants.json"), []).filter((g) => now < g.exp);
   for (const a of asks) grants.push({ scope, who: a.who, at: now, exp: now + GRANT_MS, uses: 0, heardAt: said.at });
   write(dir, "grants.json", grants);
-  return { ok: true, text: `허락을 적었어요: ${scope} 읽기 찾기, ${Math.round(GRANT_MS / 60_000)}분 안 ${GRANT_USES}번까지, 막혔던 쪽(${asks.map((a) => a.who).join(", ")})만. 이제 다시 해 봐.` };
+  return { ok: true, text: `Permission recorded: read-only searching of ${scope}, up to ${GRANT_USES} times within ${Math.round(GRANT_MS / 60_000)} minutes, only for those who were blocked (${asks.map((a) => a.who).join(", ")}). Now try again.` };
 }
 
 if (startedDirectly(import.meta.url)) {
   const [cmd, folder] = process.argv.slice(2);
   if (cmd === "allow" && folder) { const r = allow(folder.replace(/^~(?=\/|$)/, homedir())); console.log(r.text); process.exit(r.ok ? 0 : 1); }
   else if (cmd === "pending") console.log(JSON.stringify(read(join(dirOf(), "pending.json"), []), null, 1));
-  else { console.log("사용: node widegrant.mjs allow <폴더>  (사용자가 허락한다고 말한 뒤에만)  |  pending"); process.exit(2); }
+  else { console.log("Usage: node widegrant.mjs allow <folder>  (only after the user has said they allow it)  |  pending"); process.exit(2); }
 }

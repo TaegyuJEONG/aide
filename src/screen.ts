@@ -1,4 +1,4 @@
-// 화면 전체 캡처: 헬퍼 앱(Aide)에 맡긴다. 화면 기록 권한이 Aide에 붙어서 한 번만 허용하면 된다.
+// Full-screen capture: left to the helper app (Aide). The screen recording permission is attached to Aide, so it only needs to be allowed once.
 import { L } from "./lang.mjs";
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -21,8 +21,8 @@ export function firstRunScreenClosed(): boolean {
   try { return JSON.parse(readFileSync(resolve(meDir(), "permissions.json"), "utf8"))?.screen !== true; } catch { return true; }
 }
 
-/** 사용자가 보고 있는 화면(마우스가 있는 화면)을 찍는다. 실패하면 이유와 함께 throw */
-/** mark: 클릭할 위치(전역 화면 좌표)에 빨간 표시를 그린다 */
+/** Capture the screen the user is looking at (the screen the mouse is on). On failure, throw with the reason */
+/** mark: draw a red marker at the position to click (global screen coordinates) */
 export function captureScreen(maxWidth = 1600, mark?: { x: number; y: number }): Promise<ScreenShot> {
   if (firstRunScreenClosed()) return Promise.reject(new Error(NO_SCREEN()));
   mkdirSync(DIR, { recursive: true });

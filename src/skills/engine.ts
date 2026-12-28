@@ -1,8 +1,8 @@
-// 스킬 엔진: 말을 스킬에 맞춰 보고, 맞으면 AI 없이 바로 실행한다 (아키텍처 9절 ③ "스킬 먼저").
-// 스킬마다 두 조각:
-//   skills/<이름>/SKILL.md   Agent Skills 형식(name, description) + 우리가 더한 intents(말 패턴), priority
-//   src/skills/<이름>.ts      실행 코드: run(ctx, intent, text), 선택적으로 when(state)
-// 맞는 스킬이 없으면 null → 원래 흐름(brain)으로 넘어간다.
+// Skill engine: matches what was said against the skills, and if one fits, runs it right away without AI (architecture section 9 ③ "skills first").
+// Each skill has two pieces:
+//   skills/<이름>/SKILL.md   Agent Skills format (name, description) + the intents (speech patterns) and priority we added
+//   src/skills/<이름>.ts      execution code: run(ctx, intent, text), optionally when(state)
+// If no skill fits, null → passes on to the original flow (brain).
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import * as memory from "../aide-memory.js";
@@ -10,16 +10,16 @@ import { core } from "./utterance.js";
 import { L } from "../lang.mjs";
 
 export type List = { title?: string; items: string[]; selected?: number };
-/** 상자(data/ui.json)에 더하는 값. null이면 지운다. */
-export type Step = { text: string; state: "run" | "done" | "fail"; icon?: string }; // icon: src/icons.ts의 그림 주소
+/** Values added to the box (data/ui.json). null removes them. */
+export type Step = { text: string; state: "run" | "done" | "fail"; icon?: string }; // icon: image address from src/icons.ts
 export type UiPatch = {
   pack?: string | null;
   role?: string | null;
   list?: List | null;
   receipt?: string | null;
-  steps?: Step[] | null; // 상자에 보이는 작업 단계 (배포처럼 뒤에서 도는 일)
-  rec?: { started: number; count: number; steps: { text: string; icon: string }[] } | null; // 스킬 녹화 중 (상자에 녹화 줄)
-  hold?: boolean | null; // 대답을 기다리는 중: 말이 끝나도 상자를 숨기지 않는다
+  steps?: Step[] | null; // Work steps shown in the box (things that run in the background, like a deploy)
+  rec?: { started: number; count: number; steps: { text: string; icon: string }[] } | null; // Skill recording in progress (recording line in the box)
+  hold?: boolean | null; // Waiting for an answer: the box is not hidden even after speech ends
 };
 
 export type State = {
@@ -29,26 +29,26 @@ export type State = {
   tastes?: memory.Taste[];
   notes: { card: string; note: string }[];
   todoId?: string;
-  done?: string[]; // 오늘 브리핑에서 끝낸 항목 id
-  setup?: boolean; // "작업 공간 준비" 중: 음악을 고르면 커맨드 센터까지 연다
+  done?: string[]; // ids of items finished in today's briefing
+  setup?: boolean; // During "set up my workspace": picking music also goes on to open the Command Center
   todoAsked?: boolean;
-  todoDraft?: { title: string; note?: string; steps?: string[]; role: string; area: string; pack: string }; // 보드에 넣기 전 확인받는 할 일 // 이번 대화에서 할 일을 이미 만들었다 (번호는 뒤에서 기록이 끝나야 생김)
+  todoDraft?: { title: string; note?: string; steps?: string[]; role: string; area: string; pack: string }; // To-do awaiting confirmation before going on the board // a to-do was already created in this conversation (its number appears only after the background write finishes)
 };
 
 export type Effects = {
-  /** 탭을 연다. background면 창을 앞으로 꺼내지 않는다 (숨긴 채 음악 틀기). 아니면 무대 화면에 보여 준다. */
+  /** Opens a tab. With background, the window is not brought to the front (playing music while hidden). Otherwise it is shown on the stage screen. */
   openUrl(url: string, match?: (u: string) => boolean, opts?: { background?: boolean; volume?: number }): Promise<void>;
-  /** 커맨드 센터 탭을 고르고, 숨겨 둔 브라우저를 무대 화면에 꽉 채워 앞으로 꺼낸다. */
+  /** Selects the Command Center tab and brings the hidden browser to the front, filling the stage screen. */
   focusCommandCenter(): Promise<void>;
-  /** 두 창을 반반 배치한다. "browser"는 자동화 Chrome(커맨드 센터가 있는 창). AI 호출 없음. */
+  /** Places the two windows half and half. "browser" is the automation Chrome (the window with the Command Center). No AI call. */
   layout(left: string, right: string): Promise<void>;
-  /** 음악을 미리 걸어 둔다 (처음 0초에 멈춘 채). 숨긴 탭에서도 바로 나오게, 무대를 비우기 전에 한 번 화면에서 틀어 본다. */
+  /** Cues up music in advance (paused at 0 seconds at the start). So that it also starts right away in a hidden tab, plays it once on screen before clearing the stage. */
   cueMusic(url: string, volume: number): Promise<void>;
-  /** 재생 중인 유튜브 플레이어 볼륨에 비율을 곱한다(0.8 = 20% 낮춤). 새 볼륨을 돌려준다. */
+  /** Multiplies the volume of the playing YouTube player by a ratio (0.8 = 20% lower). Returns the new volume. */
   scaleMusicVolume(factor: number): Promise<number>;
-  /** 무대 비우기: 브라우저 창을 숨긴다 (필요할 때만 얼굴이 나오게). */
+  /** Clear the stage: hides the browser window (so its face shows only when needed). */
   clearStage(): Promise<void>;
-  /** 메일: 스레드 열기 · 답장 쓰기 · 보내기 (보낸 답장은 리허설 장부에 적는다) */
+  /** Email: open thread · write reply · send (sent replies are written down in the rehearsal ledger) */
   mailOpen(thread: string): Promise<void>;
   mailDraft(text: string): Promise<void>;
   mailSend(thread: string, reply: string): Promise<void>;
@@ -65,15 +65,15 @@ export type Ctx = {
   effects: Effects;
   state: State;
   log(text: string): void;
-  /** 기록 남기기(통과 기록, 할 일)처럼 대답을 기다리게 할 필요 없는 일: 말을 먼저 하고, 뒤에서 순서대로 한다. */
+  /** For things that need not make the answer wait, like keeping records (pass records, to-dos): speak first, then do them in order in the background. */
   later(job: () => Promise<unknown>): void;
-  /** 에이드가 지금 쓰는 도구를 상자에 한 줄로 보인다 (아이콘 + 글, 도는 중 → 끝). 이름은 src/icons.ts. */
+  /** Shows the tool Aide is currently using as one line in the box (icon + text, running → done). Names are in src/icons.ts. */
   act<T>(icon: string, text: string, work: () => Promise<T>, doneText?: string, pace?: string): Promise<T>;
 };
 
 export type SkillCode = {
   when?: (s: State) => boolean;
-  /** 패턴으로 못 정하는 말(예: 기억에 있는 취향 이름)을 코드로 맞출 때. 맞으면 intent 이름. */
+  /** For matching in code what patterns cannot decide (e.g. a taste name stored in memory). Returns the intent name if it matches. */
   accepts?: (s: State, text: string) => string | null;
   run(ctx: Ctx, intent: string, text: string): Promise<void>;
 };
@@ -87,7 +87,7 @@ export type Skill = SkillCode & {
 
 const SKILLS_DIR = resolve("skills");
 
-/** SKILL.md 머리말(--- ... ---)을 읽는다. intents는 "이름: 정규식" 줄들. */
+/** Reads the SKILL.md front matter (--- ... ---). intents are lines of "name: regex". */
 export function parseSkillMd(text: string): { name: string; description: string; priority: number; intents: { name: string; re: RegExp }[] } {
   const m = text.match(/^---\n([\s\S]*?)\n---/);
   if (!m) throw new Error(L("SKILL.md에 머리말이 없어요", "SKILL.md has no header"));
@@ -124,10 +124,10 @@ export function loadSkills(code: Record<string, SkillCode>, dir = SKILLS_DIR): S
   return skills.sort((a, b) => a.priority - b.priority);
 }
 
-/** 맞는 스킬과 intent. when(state)가 false인 스킬은 건너뛴다. */
+/** The matching skill and intent. Skills whose when(state) is false are skipped. */
 export function match(skills: Skill[], state: State, text: string): { skill: Skill; intent: string } | null {
   const t = text.trim();
-  const c = core(t); // 패턴은 군말·끝 부호를 뗀 말에 (실사용 패턴은 말 전체 ^…$: src/skills/utterance.ts)
+  const c = core(t); // Patterns apply to the utterance with filler words and end punctuation removed (real-use patterns cover the whole utterance ^…$: src/skills/utterance.ts)
   for (const skill of skills) {
     if (skill.when && !skill.when(state)) continue;
     for (const it of skill.intents) if (it.re.test(c)) return { skill, intent: it.name };

@@ -1,10 +1,10 @@
-// 화면과 소리의 언어 (2026-12-11; 평소 기억은 두고 영어로 써 보며 구멍을 찾는다). 설정은 하나: config/settings.json의
-// "locale" ("en-US" | "ko-KR"). 에이전트의 말은 지시문(cc/prompts.ts)이 그 언어를 따른다. 여기는 코드에 적혀 있거나 이미 쌓인
-// 한국어 글(상자, 카드, 물음, Command Center)을 보일 때만 영어로 바꾼다: 원문은 고치지 않고, 번역은 캐시 파일에 둔다.
+// The language of screen and sound (2026-12-11; leaving the everyday memory aside, try using it in English and find the holes). There is one setting: "locale" in config/settings.json
+// ("en-US" | "ko-KR"). The agents' speech follows that language through their instructions (cc/prompts.ts). Here, only Korean text that is written in the code or already piled up
+// (boxes, cards, questions, Command Center) is changed to English when shown: the original is not edited, and the translation is kept in a cache file.
 // Rule (2026-12-17): in English mode no Korean is ever shown or said. Code writes its own English twin at the source (L),
 // this translator is only for old stored text and model text, and while it has no English a neutral placeholder stands in.
 // The check: scripts/check-english.mts.
-//   node src/lang.mjs  < ["한국어 글", …]  > ["English", …]   (Command Center의 /api/translate가 쓴다)
+//   node src/lang.mjs  < ["Korean text", …]  > ["English", …]   (used by Command Center's /api/translate)
 import { startedDirectly } from "./cc/is-main.mjs";
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -37,7 +37,7 @@ const FILE = () => process.env.VS_TRANSLATIONS ?? join(homedir(), ".aide", "work
 const read = () => { try { return JSON.parse(readFileSync(FILE(), "utf8")); } catch { return {}; } };
 let cache = null;
 
-/** "3분 전" and "5분 전" are one entry: numbers are taken out of the key and put back. */
+/** "3분 전" (3 minutes ago) and "5분 전" (5 minutes ago) are one entry: numbers are taken out of the key and put back. */
 function template(text) {
   const nums = [];
   const key = text.replace(/\d+(?:[.,:]\d+)*/g, (m) => `{${nums.push(m) - 1}}`);
@@ -45,7 +45,7 @@ function template(text) {
 }
 const fill = (t, nums) => t.replace(/\{(\d+)\}/g, (m, i) => nums[Number(i)] ?? m);
 
-// fixed shapes the code writes itself: no model needed ("2/5단계 · 이름" is "step 2/5 · " + the name's own English)
+// fixed shapes the code writes itself: no model needed ("2/5단계 · 이름" (step 2/5 · name) is "step 2/5 · " + the name's own English)
 const RULES = [
   [/^(\d+)\/(\d+)단계 끝$/, (m) => `step ${m[1]}/${m[2]} done`],
   [/^(\d+)\/(\d+)단계$/, (m) => `step ${m[1]}/${m[2]}`],
@@ -66,7 +66,7 @@ const FIXED = new Map(Object.entries({
   "시작": "Start", "먼저 물음": "Asked first", "못 함": "Failed", "멈췄어요.": "Stopped.", "(듣는 중…)": "(Listening…)",
   "준비됐어요.": "Ready.", "생각 중": "Thinking", "완료": "Done", "실패": "Failed", "(정리 없음)": "(no summary)", "고민": "Thinking", "되물음": "Follow-up",
 }));
-/** The mark at the head of a task title ("고민 · topic", stored or written by the model), also inside "Aide PM (…)". */
+/** The mark at the head of a task title ("고민 · topic" (고민: something to think over), stored or written by the model), also inside "Aide PM (…)". */
 const relabel = (t) => t.replace(/(?<![가-힣])(고민|되물음)(?= · )/g, (w) => FIXED.get(w));
 const parts = (text) => text.split(" · ");
 

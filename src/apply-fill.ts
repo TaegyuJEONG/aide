@@ -1,10 +1,10 @@
-// 지원서를 한 번에 채운다 (어느 ATS든: Greenhouse, Ashby, Lever, Recruitee, SmartRecruiters, LinkedIn Easy Apply…).
-// 엔진은 command-center/aide/fill/fill.js (페이지 DOM을 읽고 채운 뒤 남은 칸을 보고한다).
-// 순서: 폼 열기 → 공고 본문 읽기 → 이력서 넣기(CDP, shadow DOM 안 칸도) → 규칙으로 채우기
-//       → 남은 질문은 answer.py(claude -p)가 지원자 프로필·이력서·공고로 답을 쓴다 → 다시 채우기 → 남은 것만 보고.
-//       프로필이 답하지 못하는 것(운전면허, 범죄 기록처럼 들은 적 없는 사실)은 지어내지 않고 사용자에게 물을 말로 돌려준다.
-// 지원자에 대한 사실은 모두 지원자 프로필 하나에서 온다 (profile.ts → command-center/aide/applicant.py).
-// 제출(Submit)은 절대 누르지 않는다.
+// Fills in an application in one go (on any ATS: Greenhouse, Ashby, Lever, Recruitee, SmartRecruiters, LinkedIn Easy Apply…).
+// The engine is command-center/aide/fill/fill.js (reads the page DOM, fills it, then reports the remaining fields).
+// Order: open the form → read the job posting text → attach the resume (CDP, including fields inside shadow DOM) → fill by rules
+//       → for the remaining questions, answer.py (claude -p) writes answers from the applicant profile, resume and posting → fill again → report only what is left.
+//       What the profile cannot answer (facts never heard, such as a driver's license or a criminal record) is not made up; it is returned as words to ask the user.
+// All facts about the applicant come from a single applicant profile (profile.ts → command-center/aide/applicant.py).
+// Submit is never pressed.
 import * as AP from "./aide-paths.js";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,7 +28,7 @@ import { L } from "./lang.mjs";
 const FILL_DIR = FILL_DIR_FN();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** 문서와 열린 shadow root 전체에서 찾는 식 (SmartRecruiters·LinkedIn은 칸이 shadow DOM 안에 있다). */
+/** An expression that searches the document and all open shadow roots (SmartRecruiters and LinkedIn have their fields inside shadow DOM). */
 const DEEP = `(sel) => { const out = []; (function w(r) { out.push(...r.querySelectorAll(sel)); for (const e of r.querySelectorAll('*')) if (e.shadowRoot) w(e.shadowRoot); })(document); return out; }`;
 // An application form: a visible email field whose form (or nearest large container) holds at least 3 visible fields.
 // A lone newsletter / job-alert email box in the footer is not one.
@@ -53,12 +53,12 @@ const OPEN_FORM = `(() => {
   const b = els.find((e) => vis(e) && /^(applyManually|adventureButton)$/.test(e.getAttribute('data-automation-id') || ''))
     || els.find((e) => vis(e) && rx.test(txt(e)) && !NOT.test(txt(e)));
   if (b) { b.scrollIntoView({ block: 'center' }); b.click(); return txt(b) || 'clicked'; } return ''; })()`;
-// 전용 브라우저 길도 검은 커서로 누른다
+// The dedicated browser path also clicks with the black cursor
 const OPEN_FORM_POINTED = OPEN_FORM.replace("(() => {", "(async () => {").replace("b.click();", "if (window.__aidePoint) await window.__aidePoint(b); b.click();");
-// 페이지의 iframe 목록 (주소·크기). 다른 도메인 iframe 안은 페이지 스크립트로 못 읽으니, 지원서 iframe이면 그 주소를 따로 연다.
+// The page's list of iframes (address, size). The inside of a cross-domain iframe cannot be read by page scripts, so if it is an application iframe, open its address separately.
 const FRAMES = `JSON.stringify([...document.querySelectorAll('iframe')].map((f) => { const r = f.getBoundingClientRect(); let host = ''; try { host = new URL(f.src, location.href).host; } catch (e) {} return { src: f.src, host, w: Math.round(r.width), h: Math.round(r.height) }; }).filter((f) => /^https?:/.test(f.src)))`;
 const ATS_HOST = /greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|recruitee\.com|teamtailor\.com|personio\.|jobvite\.com|icims\.com|bamboohr\.com|myworkdayjobs\.com|breezy\.hr|applytojob\.com|join\.com|pinpointhq\.com|successfactors|taleo\.net|workforcenow|jazzhr|homerun\.co|factorialhr|flatchr|welcomekit/i;
-/** 지원서를 담은 iframe인가: 지원 사이트(ATS)의 주소이거나, 주소에 지원서 낱말이 있고 화면에 보일 만큼 크다. 광고·뉴스레터·영상은 아니다. */
+/** Is this an iframe holding an application: it is an application site (ATS) address, or its address has application words and it is large enough to be seen on screen. Ads, newsletters and videos are not. */
 const isAppFrame = (f: { src: string; host: string; w: number; h: number }) =>
   !/tally\.so|youtube|vimeo|google|doubleclick|hubspot|recaptcha|hcaptcha|cookie|consent|facebook|linkedin\.com\/embed/i.test(f.src) &&
   (ATS_HOST.test(f.host) || (/job_app|apply|application|candidat|bewerb|postul/i.test(f.src) && f.w > 300 && f.h > 200));
@@ -80,7 +80,7 @@ const NEXT_STEP = `(async () => {
   const b = all.find((e) => vis(e) && !e.disabled && NEXT.test(txt(e)) && !SEND.test(txt(e)));
   if (!b) return '';
   document.querySelectorAll('[data-aide-hit]').forEach((x) => x.removeAttribute('data-aide-hit'));
-  b.setAttribute('data-aide-hit', '1'); // 흉내 클릭이 무시되면 Aide가 CDP로 같은 버튼을 진짜로 누른다
+  b.setAttribute('data-aide-hit', '1'); // if the simulated click is ignored, Aide really presses the same button over CDP
   const target = b.shadowRoot?.querySelector('button') || b;
   if (window.__aidePoint) await window.__aidePoint(target); else b.scrollIntoView({ block: 'center' });
   target.click(); return txt(b);
@@ -108,25 +108,25 @@ const RESUME_INPUT = `(() => { const f = (${DEEP})('input[type=file]');
   const ok = (e) => !/cover|photo|avatar|image|profile picture/.test(ctx(e)) && !/image/.test(e.getAttribute('accept') || '');
   return f.find((e) => ok(e) && /resume|cv\\b|curriculum/.test(ctx(e))) || f.find(ok) || null; })()`;
 
-/** 지원자 프로필을 칸 채우기 코드가 쓰는 모양으로 (profile.ts legacy) */
+/** The applicant profile in the shape the field-filling code uses (profile.ts legacy) */
 function applicant(): prof.Legacy {
   return prof.legacy();
 }
 
-/** 사용자가 이번에 답한 것은 다음 지원서에도 쓰도록 프로필의 저장된 답에 남긴다 (질문 글 → 답). */
-// 다시 쓸 수 있는 답인지: 회사·직무에 따라 달라지는 질문(왜 우리, 커버레터, 연봉…)과 긴 서술형은 빼고,
-// 사실·선택형 답(근무 자격, 근무 방식, 어디서 알게 됐는지 등)만 남긴다.
+/** What the user answered this time is kept in the profile's saved answers so it can be used on the next application too (question text → answer). */
+// Whether an answer can be reused: leave out questions that vary by company or role (why us, cover letter, salary…) and long free-text ones,
+// and keep only factual or choice answers (work eligibility, work arrangement, where you heard about it, etc.).
 const JOB_SPECIFIC = /cover letter|motivation|why (do you|are you|us|this|our|join|should)|interest(ed|s you)? in|excite|this (role|position|job|company|team|opportunity)|our (company|team|mission|product)|about us|what (draws|attracts)|salary|compensation|pay\b|rate\b|notice period|start date|when can you start/i;
 const reusableAnswer = (q: string, v: string) => !JOB_SPECIFIC.test(q) && String(v).trim().length > 0 && String(v).length <= 200;
 
-/** 사용자가 고르거나 쓴 지원서 답: 다시 쓸 수 있는 것만 프로필에 넣는다. 같은 질문에는 그 답을 그대로 다시 쓰고,
- *  그 답이 알려 주는 사실(예: 운전면허 있음)은 프로필에 정리돼 다르게 묻는 질문과 지원 판단도 알게 된다. */
+/** Application answers the user chose or wrote: only reusable ones go into the profile. The same question gets that answer again as is,
+ *  and the facts the answer reveals (e.g. has a driver's license) are organized in the profile, so differently worded questions and application decisions know them too. */
 function remember(answers: Record<string, string>) {
   if (process.env.AIDE_BENCH) return; // benchmark runs never write the applicant's facts
   const keep = Object.entries(answers).filter(([q, v]) => q.trim() && reusableAnswer(q, String(v)));
   if (!keep.length) return;
   void gate.answered(Object.fromEntries(keep.map(([q, v]) => [q.trim(), String(v)]))).then((r) => {
-    if (r.error) console.log(`  (지원서 답을 프로필에 정리하지 못했어요: ${r.error})`);
+    if (r.error) console.log(`  (Couldn't save the application answers to the profile: ${r.error})`);
     else if (r.changed?.length) emit({ type: "memory", text: `${L("지원자 프로필", "Applicant profile")}: ${r.summary || r.changed.join(", ")}` } as any);
   });
 }
@@ -174,7 +174,7 @@ function engine(): string {
   return readFileSync(join(FILL_DIR, "fill.js"), "utf8").replace("export async function run", "async function run");
 }
 
-/** 채우기는 칸이 많으면 수십 초 걸린다: 긴 제한 시간으로 한 번 계산한다. */
+/** Filling takes tens of seconds when there are many fields: evaluate once with a long time limit. */
 export async function runFill(t: Target, P: any): Promise<any> {
   const expression = `(async () => { ${POINTER_INSTALL}\n${engine()}\n return await run(${JSON.stringify(P)}); })()`;
   const [r] = await send(t, [{ method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true } }], 180_000);
@@ -199,8 +199,8 @@ function pendingOf(R: any) {
   return out;
 }
 
-/** 파일 넣기: 파일 바이트를 페이지로 보내 File을 만들고 DataTransfer로 칸에 붙인 뒤 change를 한 번만 보낸다.
- *  (DOM.setFileInputFiles는 Recruiterflow 같은 사이트에서 칸이 비어 버렸다. Playwright의 버퍼 방식과 같다.) */
+/** Attaching a file: send the file bytes to the page, create a File, attach it to the field with DataTransfer, then fire change only once.
+ *  (With DOM.setFileInputFiles, the field ended up empty on sites like Recruiterflow. Same as Playwright's buffer approach.) */
 export async function putFile(t: Target, el: string, file: string): Promise<boolean> {
   const b64 = readFileSync(file).toString("base64");
   const name = file.split("/").pop() ?? "resume.pdf";
@@ -213,16 +213,16 @@ export async function putFile(t: Target, el: string, file: string): Promise<bool
   return r?.result?.value === true;
 }
 
-/** 폼 전체 값의 지문 (shadow DOM 포함). 자동 채우기가 진행 중인지 보는 데 쓴다. */
+/** A fingerprint of all values in the form (including shadow DOM). Used to see whether autofill is in progress. */
 const FORM_SNAPSHOT = `(() => (${DEEP})('input:not([type=hidden]):not([type=file]), textarea, select').map((e) => e.type === 'checkbox' || e.type === 'radio' ? (e.checked ? 1 : 0) : (e.value || '')).join('\u0001') + '#' + (${DEEP})('input, textarea, select').length)()`;
 
-/** 이력서를 올리면 많은 사이트(Ashby, Lever, SmartRecruiters, Recruiterflow…)가 이력서를 읽어 칸을 채운다.
- *  값이 2초 동안 그대로일 때까지(최대 20초) 기다린다. 바뀐 칸 수를 돌려준다. */
+/** When a resume is uploaded, many sites (Ashby, Lever, SmartRecruiters, Recruiterflow…) read it and fill in fields.
+ *  Wait until the values stay unchanged for 2 seconds (20 seconds at most). Returns the number of fields that changed. */
 export async function waitForAutofill(t: Target, maxMs = 20_000, quietMs = 2_000): Promise<{ changed: boolean; ms: number }> {
   const start = Date.now();
   const first = await evaluate<string>(t, FORM_SNAPSHOT).catch(() => "");
   let last = first, lastChange = Date.now();
-  await wait(800); // 사이트가 업로드를 받아 읽기 시작할 틈
+  await wait(800); // Time for the site to receive the upload and start reading it
   while (Date.now() - start < maxMs) {
     const now = await evaluate<string>(t, FORM_SNAPSHOT).catch(() => last);
     if (now !== last) { last = now; lastChange = Date.now(); }
@@ -232,7 +232,7 @@ export async function waitForAutofill(t: Target, maxMs = 20_000, quietMs = 2_000
   return { changed: last !== first, ms: Date.now() - start };
 }
 
-/** 이력서 칸을 찾아 파일을 넣는다 (이미 같은 파일이면 그대로). 넣었으면 true. */
+/** Find the resume field and attach the file (leave it if it is already the same file). true if attached. */
 export async function uploadResume(t: Target, file: string): Promise<boolean | "same" | "no input"> {
   const name = file.split("/").pop() ?? "";
   const has = await evaluate<string | null>(t, `(() => { const e = ${RESUME_INPUT}; if (!e) return null; return e.files && e.files.length ? e.files[0].name : ''; })()`).catch(() => null);
@@ -241,7 +241,7 @@ export async function uploadResume(t: Target, file: string): Promise<boolean | "
   return putFile(t, RESUME_INPUT, file);
 }
 
-/** 남은 질문을 answer.py(claude -p)로 답한다. 실패하면 빈 답. */
+/** Answer the remaining questions with answer.py (claude -p). On failure, an empty answer. */
 let lastMeta: any = null;
 function llmAnswers(key: string, pending: any): Record<string, string> {
   lastMeta = null;
@@ -286,7 +286,7 @@ export type ApplyResult = { text: string; report: any; open: { label: string; op
 
 const LOG_DIR = process.env.AIDE_LOG_DIR ?? join(mem.AIDE_HOME(), "logs");
 const RUN_LOG = join(LOG_DIR, "apply-fill.jsonl");
-/** 한 번 채울 때마다 한 줄: 어떤 이력서를 넣었는지, 규칙/LLM/이전 답으로 몇 칸을 채웠는지, 무엇이 남았는지. */
+/** One line per fill: which resume was attached, how many fields were filled by rules/LLM/previous answers, and what is left. */
 function logRun(row: any) {
   try { mkdirSync(LOG_DIR, { recursive: true }); appendFileSync(RUN_LOG, JSON.stringify(row) + "\n"); } catch {}
 }
@@ -295,12 +295,12 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   const t0 = Date.now();
   const given = opts.answers ?? {};
   if (Object.keys(given).length) remember(given);
-  await prof.settled(); // 방금 한 말이 프로필에 들어간 다음에 채운다
+  await prof.settled(); // Fill after what was just said has gone into the profile
 
-  // 지금 하고 있는 단계를 에이드 상자에 보여 준다 ("생각 중"만 보이지 않게)
+  // Show the current step in the Aide box (so it is not just "Thinking")
   const step = (ko: string, en: string) => emit({ type: "tool", tool: "skill", text: (process.env.VS_LOCALE ?? "ko").startsWith("en") ? en : ko } as any);
   step("지원서 여는 중", "Opening the application");
-  // 1. 폼이 안 보이면 Apply 버튼을 눌러 연다
+  // 1. If the form is not visible, press the Apply button to open it
   // Cookie banners can cover the Apply button: take the most private choice (decline / reject / necessary only).
   await evaluate(t, `(async () => { ${POINTER_INSTALL} const b = (${DEEP})('button, a[role=button], [role=button]').find((e) => (e.offsetWidth || e.getClientRects().length) && /^(decline all|reject all|decline|reject|refuser( tout)?|tout refuser|alle ablehnen|ablehnen|only (necessary|essential)|necessary only|nur notwendige|decline all non-necessary cookies|use necessary cookies only)$/i.test((e.innerText || '').trim()));
     if (b) { await window.__aidePoint(b); b.click(); } return !!b; })()`).catch(() => false);
@@ -352,8 +352,8 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   const jd = await evaluate<string>(t, "document.body.innerText.slice(0, 8000)").catch(() => "");
 
   step(L("이력서 올리는 중", "Uploading your resume"), "Uploading the resume");
-  // 2. 이력서: 공고 언어에 맞는 파일(프랑스어 공고 -> 프랑스어 CV). 비었거나 다른 파일이 들어 있으면 넣는다.
-  //    넣은 뒤 사이트의 이력서 읽기(자동 채우기)를 기다린다.
+  // 2. Resume: the file matching the posting's language (French posting -> French CV). Attach it if the field is empty or holds a different file.
+  //    After attaching, wait for the site to read the resume (autofill).
   const resume = chooseResume(jd, opts.resume);
   let autofill: { changed: boolean; ms: number } | null = null;
   if (resume) {
@@ -376,7 +376,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
     }
   }
 
-  // 3. 규칙으로 채우기
+  // 3. Fill by rules
   step(L("프로필로 칸 채우는 중", "Filling fields from your profile"), "Filling fields from your profile");
   const P = profile(given);
   let R = await runFill(t, P);
@@ -396,7 +396,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   }
   const ruleFilled = R.filled.length;
 
-  // 4. 남은 질문은 공고를 보자마자 LLM이 답을 쓰고, 다시 채운다
+  // 4. For the remaining questions, the LLM writes answers as soon as it sees the posting, and fill again
   const key = url.replace(/^https?:\/\//, "").replace(/\W+/g, "-").slice(0, 80);
   let pend = pendingOf(R);
   let llm = 0;
@@ -482,12 +482,12 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   R.steps = steps;
   const fixed = R.filled.filter((f: any) => f.corrected);
   const written = R.filled.filter((f: any) => !String(f.value).startsWith("(kept"));
-  // 빈 필수 칸마다 선택지와 제안(모델이 쓴 답)을 붙인다. 칸 이름은 잘리거나 *가 붙어 다를 수 있어 앞부분으로 맞춘다.
+  // Attach the options and a suggestion (the answer the model wrote) to each empty required field. Field names may differ by being cut off or having a *, so match on the leading part.
   const labelKey = (x: string) => String(x ?? "").replace(/[*✱]/g, "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 60);
   const open = R.emptyRequired.map((l: string) => {
     const u: any = [...R.unknown, ...R.failed].find((x: any) => labelKey(x.label) === labelKey(l) || labelKey(x.label).startsWith(labelKey(l).slice(0, 40)) || labelKey(l).startsWith(labelKey(x.label).slice(0, 40)));
     const want = u?.want != null ? [].concat(u.want)[0] : undefined;
-    // 프로필이 답하지 못해 모델이 "물어봐야 한다"고 돌려준 질문: 무엇을 물을지 함께 넘긴다
+    // Questions the profile could not answer and the model returned as "need to ask": pass along what to ask too
     const ask = (lastMeta?.model?.ask ?? []).find((x: any) => labelKey(x.question) === labelKey(l) || labelKey(x.question).startsWith(labelKey(l).slice(0, 40)) || labelKey(l).startsWith(labelKey(x.question).slice(0, 40)))?.ask;
     return { label: l, options: u?.options, suggest: typeof want === "string" ? want : undefined, ask: typeof ask === "string" ? ask : undefined };
   });
@@ -521,7 +521,7 @@ export async function applyFill(t: Target, opts: { answers?: Record<string, stri
   return { text: lines.join("\n"), report: R, open };
 }
 
-/** answer.py를 기다리지 않고 돌린다: 그동안 페이지에서는 규칙으로 칸을 채운다. */
+/** Run answer.py without waiting for it: meanwhile, fill the fields on the page by rules. */
 function llmAnswersAsync(key: string, pending: any): Promise<{ got: Record<string, string>; meta: any }> {
   const dir = join(FILL_DIR, "pending");
   mkdirSync(dir, { recursive: true });
@@ -531,7 +531,7 @@ function llmAnswersAsync(key: string, pending: any): Promise<{ got: Record<strin
     const p = spawn("python3", [join(FILL_DIR, "answer.py"), src], { cwd: FILL_DIR, stdio: ["ignore", "ignore", "pipe"] });
     let err = "";
     p.stderr!.on("data", (d) => (err += d));
-    const timer = setTimeout(() => p.kill(), 480_000); // 답 쓰기 + 인터넷 찾아보기
+    const timer = setTimeout(() => p.kill(), 480_000); // Writing answers + looking things up on the internet
     const done = (code: number | null) => {
       clearTimeout(timer);
       let meta: any = null, got: Record<string, string> = {};
@@ -548,7 +548,7 @@ function llmAnswersAsync(key: string, pending: any): Promise<{ got: Record<strin
 const SALARY_Q = /salary|compensation|pay expectation|expected (pay|ctc)|desired pay|financial expectation|rémunération|prétentions|gehalt|연봉|급여/i;
 const stepNote = (ko: string, en: string) => emit({ type: "tool", tool: "skill", text: (process.env.VS_LOCALE ?? "ko").startsWith("en") ? en : ko } as any);
 
-/** 공고 화면에서 회사·직무·위치와 회사 확인 단서(사이트 주소, 로고)를 읽는다. */
+/** Read the company, role, location and clues for identifying the company (site address, logo) from the job posting screen. */
 const POSTING_FACTS = `JSON.stringify((() => {
   const meta = (n) => (document.querySelector('meta[property="' + n + '"], meta[name="' + n + '"]') || {}).content || '';
   const logo = [...document.querySelectorAll('header img, nav img, img[alt*=logo i], img[class*=logo i]')].map((i) => (i.alt ? i.alt + ' ' : '') + i.src).slice(0, 2);
@@ -561,7 +561,7 @@ const POSTING_FACTS = `JSON.stringify((() => {
     hints: [org.sameAs || org.url || '', 'page ' + location.host + location.pathname.split('/').slice(0, 2).join('/'), 'logo ' + (org.logo || logo.join(' ; ')), 'links ' + out.join(' ')].filter(Boolean).join(' | ') };
 })())`;
 
-/** 연봉을 찾아 출처를 화면(활동 목록)에 띄운다: 눌러서 볼 수 있다. */
+/** Find the salary and show the sources on screen (activity list): they can be clicked and viewed. */
 export async function findSalary(url: string, question?: { label: string; options?: string[] }): Promise<{ s: Salary | null; text: string }> {
   let facts: any = {};
   try { facts = JSON.parse(await ae.evalIn(url, POSTING_FACTS)); } catch {}
@@ -572,16 +572,16 @@ export async function findSalary(url: string, question?: { label: string; option
   return { s, text: salaryText(s) };
 }
 
-/** 사용자가 평소 쓰는 Chrome 탭에서 채운다 (Apple Events, chrome-ae.ts). 마우스와 키보드는 건드리지 않는다.
- *  순서: 질문만 먼저 읽기 → 서술형 답 쓰기(answer.py)와 연봉 찾기를 페이지 밖에서 시작 → 그동안 이력서와 규칙으로 위에서부터 채우기
- *        → 답이 오면 넣기 → 다음 단계가 있으면 반복. 제출은 누르지 않는다. */
-/** 흉내 클릭(페이지 안 스크립트의 el.click())을 무시하는 화면용: 사용자 Chrome에 CDP로 붙어, 표시(data-aide-hit)해 둔
- *  버튼을 진짜 클릭으로 누른다. 마우스는 움직이지 않는다. 처음 붙을 때 Chrome이 "허용"을 묻는다: 한 번 허용하면
- *  Aide가 켜져 있는 동안 그 연결을 계속 쓴다 (아키텍처: 하이브리드, 평소엔 Apple Events, 막히면 CDP). */
-let cdpRefusedAt = 0; // 허용을 못 받은 때: 5분 동안은 다시 묻지 않는다 (한 번 채우는 동안 여러 번 물은 적이 있다)
+/** Fill in the tab of the Chrome the user normally uses (Apple Events, chrome-ae.ts). Does not touch the mouse or keyboard.
+ *  Order: first read only the questions → start writing free-text answers (answer.py) and finding the salary outside the page → meanwhile, fill from the top with the resume and rules
+ *        → insert the answers when they arrive → repeat if there is a next step. Submit is not pressed. */
+/** For screens that ignore imitation clicks (el.click() from an in-page script): attach to the user's Chrome over CDP and press the
+ *  marked (data-aide-hit) button with a real click. The mouse does not move. On the first attach, Chrome asks to "Allow": once allowed,
+ *  that connection keeps being used while Aide is running (architecture: hybrid, normally Apple Events, CDP when blocked). */
+let cdpRefusedAt = 0; // When permission was not given: do not ask again for 5 minutes (it has happened that it asked several times during one fill)
 async function cdpClickMarked(url: string): Promise<boolean> {
   if (process.env.AIDE_CHROME_PIN || !userChromeAllowed()) return false; // no connection to the user's Chrome unless chosen; night runs: no debugging connection (it would show Chrome's Allow prompt)
-  // 표시한 버튼이 있고, 그 위에 다른 것이 덮여 있지 않을 때만 (덮여 있으면 덮은 창의 바깥을 눌러 창이 닫힌다)
+  // Only when there is a marked button and nothing else is covering it (if covered, the click lands outside the covering window and closes it)
   const free = await ae.evalIn(url, `(() => { const e = document.querySelector('[data-aide-hit]'); if (!e) return 'none';
     const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
     return top && (e.contains(top) || top.contains(e)) ? 'free' : 'covered'; })()`);
@@ -594,14 +594,14 @@ async function cdpClickMarked(url: string): Promise<boolean> {
   const base = (u: string) => u.split(/[?#]/)[0];
   const t = (await findUserTarget((u) => u === url)) ?? (await findUserTarget((u) => base(u) === base(url)));
   if (!t) return false;
-  await ae.runAsync(url, `${POINTER_INSTALL}\nawait window.__aidePoint(document.querySelector('[data-aide-hit]')); return true;`, undefined, "point", 5_000); // 검은 커서가 먼저 간다
+  await ae.runAsync(url, `${POINTER_INSTALL}\nawait window.__aidePoint(document.querySelector('[data-aide-hit]')); return true;`, undefined, "point", 5_000); // The black cursor goes first
   const ok = await trustedClick(t, "document.querySelector('[data-aide-hit]')").catch(() => false);
   await ae.evalIn(url, "document.querySelectorAll('[data-aide-hit]').forEach((x) => x.removeAttribute('data-aide-hit')); 1");
   return ok;
 }
 
-/** 이 지원서 탭에 이력서를 올린 시각 (주소에서 /application·쿼리를 뗀 것). answers로 다시 부를 때는 이력서를 다시 넘기지 않는다
- *  (사이트가 파일 칸을 비우면 "빈 칸"으로 보여 또 올렸고, 자동 채우기 상자는 다시 읽으며 답을 덮어쓸 수 있었다). */
+/** The time the resume was uploaded to this application tab (address with /application and the query removed). When called again with answers, the resume is not handed over again
+ *  (if the site cleared the file field, it looked like an "empty field" and got uploaded again, and the autofill box could reread it and overwrite answers). */
 const uploadedIn = new Map<string, { at: number; file: string; field: string; kind?: string }>();
 const appKey = (u: string) => String(u ?? "").split(/[?#]/)[0].replace(/\/(apply|application)\/?$/, "").replace(/\/$/, "");
 
@@ -613,18 +613,18 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
   await prof.settled();
   const tabChip = act(tr("Chrome 탭 잡기", "Pick the Chrome tab"), { icon: "sf:safari" });
   const tab = await ae.pickTab(urls);
-  if (!tab.ok) { tabChip.fail(tr("Chrome 탭을 못 잡음", "Could not pick a Chrome tab"), [tab.why]); return none(`오류: ${tab.why}`); }
-  let url = tab.url; // 지원 버튼이 다른 사이트로 보내면 그 탭으로 바뀐다
+  if (!tab.ok) { tabChip.fail(tr("Chrome 탭을 못 잡음", "Could not pick a Chrome tab"), [tab.why]); return none(`Error: ${tab.why}`); }
+  let url = tab.url; // If the apply button sends you to another site, switch to that tab
   const startUrl = url;
   tabChip.done(`${tr("탭", "Tab")}: ${hostOf(url)}`, [url]);
   const off = await ae.ready(url);
   if (off) return none(`${L("오류", "Error")}: ${off}`);
-  await wait(600); // 폼을 나중에 그리는 페이지
+  await wait(600); // Pages that draw the form later
 
   const P = profile(given);
-  // 실제로 읽은 기억: 지원자 프로필 (몇 항목을 읽었는지, 어디서)
+  // Memory actually read: the applicant profile (how many items were read, and from where)
   readMemory(tr(`지원자 프로필 · ${profileLines()}줄`, `Applicant profile · ${profileLines()} lines`), [AP.profile()], AP.profile());
-  // 여러 번 채운다: 뒤 차례는 앞에서 넣은 칸을 "그대로 둠"으로 본다. 실제로 써 넣은 칸은 여기 모은다.
+  // Fills several times: later passes see fields filled earlier as "left as is". The fields actually written are collected here.
   const wrote = new Map<string, any>();
   const fill = async (p: any, resume?: string, key = "fill") => {
     const r = await ae.runAsync(url, `${ae.SEND_GUARD}\n${POINTER_INSTALL}\n${engine()}\nconst __P = ${JSON.stringify(p)};\nif (typeof __resume !== 'undefined' && __resume) __P.resume_file = __resume;\nreturn await run(__P);`, resume, key);
@@ -633,11 +633,11 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     return r.result;
   };
   try {
-    // 1. 이 페이지에 지원서가 있나: 사람은 스크롤해야 보지만 에이드는 불러온 페이지 전체(iframe 목록 포함)를 한 번에 읽는다.
+    // 1. Is there an application on this page: a person has to scroll to see it, but Aide reads the whole loaded page (including the iframe list) at once.
     const readChip = act(tr("페이지 읽기: 칸·iframe·버튼", "Read the page: fields, iframes, buttons"), { icon: "sf:doc.text.magnifyingglass" });
     let scan = await fill({ ...P, scan: true }, undefined, "scan");
     const isSalary = (l: string) => SALARY_Q.test(l) && !/current|actuel|aktuell/i.test(l);
-    // 사용자가 준 연봉("50000 USD")도 선택지 없는 칸이면 숫자만 넣는다 (아니면 Invalid input)
+    // A salary given by the user ("50000 USD") is also entered as just the number if the field has no options (otherwise Invalid input)
     for (const [k, v] of Object.entries(P.answers ?? {})) {
       if (!isSalary(k)) continue;
       const f: any = [...(scan?.unknown ?? []), ...(scan?.essays ?? [])].find((x: any) => isSalary(x.label));
@@ -645,17 +645,17 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       if (f && !f.options?.length && d.length >= 3) P.answers[k] = d;
     }
     let opened = "";
-    // 지원서인가: 이메일 칸이 있는 폼(HAS_FORM)이거나, 글 상자·파일 칸·필수 표시가 보인다. 공고나 검색 화면의 검색 칸은 지원서가 아니다
-    // (공고 화면의 검색 칸을 "채웠다"고 한 적이 있다).
-    // 파일 칸은 사이트가 일부러 숨겨 두기도 한다 (꾸민 버튼 뒤): 그래도 그 칸이 든 폼은 화면에 그려져 있어야 한다.
-    // display:none인 폼(버튼을 눌러야 열리는 폼)의 파일 칸은 지원서가 "있다"는 뜻이 아니다 (숨은 폼에 이력서를 넣은 적이 있다).
+    // Is it an application: a form with an email field (HAS_FORM), or a visible text box, file field or required mark. A search field on a posting or search screen is not an application
+    // (it once said it had "filled" the search field on a posting screen).
+    // Sites sometimes hide file fields on purpose (behind a styled button): even so, the form containing that field must be rendered on screen.
+    // A file field in a display:none form (a form that opens only when a button is pressed) does not mean there "is" an application (it once put a resume into a hidden form).
     const FORMISH = `(() => { const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }; const shown = (e) => { const box = e.form || e.closest('form') || e.parentElement; return !!box && box.getClientRects().length > 0; }; return [...document.querySelectorAll('textarea, input[type=file], [class*=asterisk], input[required], [aria-required=true]')].some((e) => e.type === 'file' ? shown(e) : vis(e)); })()`;
     const isForm = async () => (await ae.evalIn(url, HAS_FORM)) === "true" || (await ae.evalIn(url, FORMISH)) === "true";
     const frames = async (): Promise<{ src: string; host: string; w: number; h: number }[]> => {
       try { return JSON.parse((await ae.evalIn(url, FRAMES)) || "[]"); } catch { return []; }
     };
     const tried: string[] = [];
-    // 다른 도메인 iframe 안의 지원서는 페이지 스크립트로 못 채운다: 그 iframe 주소를 새 탭으로 열고 거기서 채운다 (공고 탭은 그대로 둔다)
+    // An application inside a cross-domain iframe cannot be filled by page scripts: open that iframe's address in a new tab and fill it there (leave the posting tab as is)
     const openFrame = async (f: { src: string; host: string }, why: string) => {
       const c = act(`${tr("iframe 안 지원서", "Form inside an iframe")}: ${f.host} → ${tr("그 주소를 새 탭으로", "open it in a new tab")}`, { icon: "sf:rectangle.on.rectangle", details: [why, f.src] });
       if (!(await ae.openTab(f.src))) { c.fail(); return false; }
@@ -664,13 +664,13 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       for (let k = 0; k < 16 && !(await isForm()); k++) await wait(500);
       const ok = await isForm();
       ok ? c.done() : c.fail(`${tr("iframe 주소에도 폼이 없음", "No form at the iframe address")}: ${f.host}`);
-      await opts.shot?.(); // 화면이 바뀌었다: 다시 찍는다
+      await opts.shot?.(); // The screen changed: capture it again
       tried.push(`iframe ${f.host}: ${ok ? "form" : "no form"}`);
       return ok;
     };
     const formFirst = await isForm();
     let fr = await frames();
-    // 지원서 iframe은 조금 늦게 붙는다 (Greenhouse 임베드는 스크립트가 grnhse_app에 붙인다): 폼도 iframe도 없으면 잠깐 기다려 본다
+    // An application iframe attaches a little late (the Greenhouse embed is attached to grnhse_app by a script): if there is neither a form nor an iframe, wait briefly and check
     for (let k = 0; k < 6 && !formFirst && !fr.some(isAppFrame); k++) { await wait(500); fr = await frames(); }
     const appFrames = fr.filter(isAppFrame);
     readChip.done(
@@ -680,7 +680,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       [...fr.map((f) => `iframe ${f.host} ${f.w}×${f.h}${isAppFrame(f) ? " ✓" : ""}`)],
     );
 
-    // 2. 사이트에서 배운 방법이 있으면 먼저 (지난번에 Opus가 푼 방법)
+    // 2. If there is a method learned on this site, use it first (the method Opus worked out last time)
     const way = wayFor(startUrl);
     let usedWay = false;
     if (!formFirst && way) {
@@ -693,18 +693,18 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
         if (await ae.openTab(way.value)) { url = way.value; await ae.ready(url); for (let k = 0; k < 16 && !(await isForm()); k++) await wait(500); }
       }
     }
-    // 3. 이 페이지에 없고 지원서 iframe이 보이면 그 iframe으로
+    // 3. If it is not on this page and an application iframe is visible, go to that iframe
     if (!(await isForm()) && appFrames.length && !(usedWay && way?.kind === "iframe")) await openFrame(appFrames.sort((x, y) => y.w * y.h - x.w * x.h)[0], tr("지원서를 받는 사이트의 iframe", "an iframe from an application site"));
 
-    // 4. 폼이 안 보이면 지원 버튼을 찾아 누른다 (점수로 고르고, 확실한 버튼이 없으면 누르지 않는다).
-    //    버튼이 다른 사이트로 가는 링크면 그 주소를 새 탭으로 열고 거기서 이어 간다. 공고 사이트 → 채용 사이트 → 폼까지 최대 세 번.
-    //    폼이 이미 이 페이지에 있어도 화면 밖이면 Apply를 눌러 폼으로 데려간다 (사용자가 지원서가 열리는 걸 보게).
+    // 4. If no form is visible, find the apply button and click it (pick by score, and if there is no clear button, don't click).
+    //    If the button is a link to another site, open that address in a new tab and continue there. Job posting site → careers site → form, at most three times.
+    //    Even if the form is already on this page, if it is off screen, click Apply to take the user to the form (so they see the application open).
     let reread = url !== startUrl;
     const prefer = usedWay && way?.kind === "click" ? way.value : "";
     for (let hop = 0; hop < 3; hop++) {
       const formNow = await isForm();
       const btn = formNow ? null : act(tr("지원 버튼 찾기", "Find the apply button"), { icon: "sf:hand.tap" });
-      // 폼이 이미 있으면 버튼 찾기 자체를 하지 않는다: 스크롤만 (어떤 사이트는 폼 밖 Apply가 곧 제출이다)
+      // If the form is already there, don't search for a button at all: only scroll (on some sites, an Apply outside the form means submit right away)
       if (formNow) { await ae.openForm(url, prefer); break; }
       const hit = await ae.openForm(url, prefer);
       if (!hit.text) {
@@ -729,31 +729,31 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       }
       await ae.ready(url);
       for (let k = 0; k < 6 && !(await isForm()); k++) await wait(500);
-      // 흉내 클릭을 무시하는 화면(예: 새 Easy Apply): 같은 버튼을 CDP로 진짜로 누른다
+      // Screens that ignore simulated clicks (e.g. the new Easy Apply): really click the same button through CDP
       if (!hit.href && !(await isForm())) {
         const real = act(tr("진짜 클릭으로 다시 누르기 (CDP)", "Press again with a real click (CDP)"), { icon: "sf:cursorarrow.click" });
         (await cdpClickMarked(url)) ? real.done() : real.fail();
       }
-      for (let k = 0; k < 16 && !(await isForm()); k++) await wait(500); // 폼이 늦게 뜨거나 새 화면으로 넘어가는 사이트
+      for (let k = 0; k < 16 && !(await isForm()); k++) await wait(500); // Sites where the form appears late or that move to a new screen
       await wait(600);
-      if (!hit.href) await opts.shot?.(); // 버튼을 눌러 화면이 바뀌었다
-      if (await isForm()) { await ae.openForm(url); break; } // 새 페이지에서도 폼이 화면 밖이면 보여 준다
-      // 새 페이지의 지원서가 iframe에 있으면 그리로
+      if (!hit.href) await opts.shot?.(); // Clicking the button changed the screen
+      if (await isForm()) { await ae.openForm(url); break; } // On the new page too, show the form if it is off screen
+      // If the application on the new page is in an iframe, go there
       const nf = (await frames()).filter(isAppFrame);
       if (nf.length && (await openFrame(nf[0], tr("눌러서 간 페이지의 지원서 iframe", "application iframe on the page the button opened")))) break;
     }
 
-    // 5. 코드로 못 찾았으면 사다리를 오른다: Opus + 컴퓨터 유즈. 푼 방법은 사이트 기억에 적는다.
+    // 5. If code couldn't find it, climb the ladder: Opus + computer use. Write how it was solved into the site memory.
     if (!(await isForm()) && process.env.AIDE_CHROME_PIN) return none(tr("이 탭에 지원서 폼이 없어요 (밤샘 시험: 화면 조작 단계는 건너뜀).", "No application form in this tab (night run: the screen-control step is skipped)."));
     if (!(await isForm())) {
       if (usedWay) usedSite(startUrl, false);
-      // 생각은 말로: 무엇이 문제인지, 어떻게 풀지 (칩은 행동만 보여 준다)
+      // Say the thinking out loud: what the problem is and how to solve it (chips only show actions)
       opts.say?.(tr("지원서 양식이 안 보여요. Opus로 컴퓨터 유즈를 써서 찾아볼게요.", "I can't see the application form. I'll use computer use with Opus to find it."));
       const r = await findFormWithOpus(url, tried, opts.signal);
       if (r.found) opts.say?.(r.how ? tr(`찾았어요. ${r.how} 다음엔 바로 이렇게 할게요.`, `Found it. ${r.how} I'll do it this way next time.`) : tr("찾았어요. 다음엔 바로 이렇게 할게요.", "Found it. Next time I'll go straight there."));
       if (r.found && r.form_url) {
-        // 찾은 폼이 이미 열린 탭이면 그 탭, 아니면(iframe 주소·다른 주소) 새 탭으로 연다. pickTab은 못 찾으면 공고 탭을 돌려준다.
-        // 같은 페이지에서 폼을 열었으면 이 탭 그대로 (같은 주소의 다른 탭으로 옮겨 가지 않는다)
+        // If the found form is an already open tab, use that tab; otherwise (iframe address or a different address) open it in a new tab. pickTab returns the job posting tab if it finds nothing.
+        // If the form was opened on the same page, stay on this tab (don't move to another tab with the same address)
         const base = (u: string) => u.split(/[?#]/)[0];
         if (base(r.form_url) !== base(url)) {
           const tab2 = await ae.pickTab([r.form_url]);
@@ -764,7 +764,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
         for (let k = 0; k < 16 && !(await isForm()); k++) await wait(500);
         await opts.shot?.();
       }
-      // 사다리를 내려온다: 칸 채우기는 다시 코드가 한다 (배지가 계속 Opus로 남지 않게)
+      // Come back down the ladder: code fills the fields again (so the badge doesn't stay on Opus)
       ladder({ model: process.env.VS_FRONT_MODEL ?? "haiku", computerUse: false, why: tr("다시 코드로: 칸 채우기", "Back to code: filling the fields") });
       if (await isForm()) {
         reread = true;
@@ -785,12 +785,12 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     const auth = await ae.evalIn(url, AUTH_STATE);
     const at = (await ae.evalIn(url, "location.href")) || url;
     if (auth && auth !== "none") { act(tr("로그인이 필요한 화면", "This page needs a sign-in"), { icon: "sf:person.badge.key", state: "fail" }); return { ...none(askLogin(at)), tab: at }; }
-    if ((scan.fields ?? 0) === 0) return { ...none(`이 화면에 지원서가 없어요 (채울 칸이 없음). 탭: ${at}`), tab: at };
+    if ((scan.fields ?? 0) === 0) return { ...none(`There is no application form on this screen (no fields to fill). Tab: ${at}`), tab: at };
     const jd = await ae.evalIn(url, "document.body.innerText.slice(0, 8000)");
     const key = at.replace(/^https?:\/\//, "").replace(/\W+/g, "-").slice(0, 80);
     const company = (() => { try { return new URL(at).host; } catch { return ""; } })();
 
-    // 2. 페이지 밖에서 동시에: 서술형·선택 질문의 답 쓰기, 연봉 찾기
+    // 2. At the same time, outside the page: write answers to essay and choice questions, look up the salary
     const asked = new Set<string>();
     let lastMetaHere: any = null;
     const researched: any[] = [];
@@ -805,7 +805,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
         const m = r.meta?.model;
         (n ? c.done : c.fail)(tr(`답 ${n}/${pend.length}개 씀${m?.name ? ` (${m.name})` : ""}`, `${n}/${pend.length} answers written${m?.name ? ` (${m.name})` : ""}`),
           Object.entries(r.got).map(([q, v]) => `${q.slice(0, 50)} → ${String(v).replace(/\s+/g, " ").slice(0, 80)}`));
-        // 답을 쓰며 실제로 읽은 자료 (answer.py가 남긴 기록 그대로)
+        // Material actually read while writing the answers (the record answer.py left, as is)
         const mat = m?.material;
         if (mat) {
           if (mat.writing_guide?.source) readMemory(`${tr("쓰는 법", "Writing guide")} · ${mat.writing_guide.source}`, [AP.appeal()], AP.appeal());
@@ -813,7 +813,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
           if (mat.saved_answers) readMemory(`${tr("저장된 답", "Saved answers")} · ${mat.saved_answers}${tr("개", "")}`, [AP.qa()]);
           if (mat.job_description) readMemory(`${tr("공고 본문", "Job description")} · ${mat.job_description.chars}${tr("자", " chars")}`, [String(mat.job_description.source ?? "")]);
         }
-        // 사용자가 인터넷에 물어봐야 할 질문은 에이드가 먼저 찾았다: 찾은 것과 출처를 칩으로 (눌러서 본다)
+        // Questions the user would have had to search the internet for were looked up by Aide first: show what was found and the sources as chips (click to see)
         for (const f of m?.research ?? []) {
           researched.push(f);
           const ok = f.confident && f.sources?.length && f.answer && !/^\s*ASK\b/i.test(String(f.answer));
@@ -828,13 +828,13 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     const salQ = [...(scan.unknown ?? []), ...(scan.essays ?? [])].find((x: any) => isSalary(x.label) && !Object.keys(given).some((g) => isSalary(g)));
     const salaryP = salQ && opts.llm !== false ? findSalary(at, { label: salQ.label, options: salQ.options }) : null;
 
-    // 3. 그동안: 이력서 넣고 규칙으로 위에서부터 채우기
+    // 3. Meanwhile: attach the resume and fill from the top using rules
     const fillChip = act(tr("프로필 JSON으로 칸 한 번에 채우기", "Fill fields at once from the profile JSON"), { icon: "sf:list.bullet.rectangle" });
     const chosen = chooseResume(jd, opts.resume);
     const before = uploadedIn.get(appKey(at));
-    // 화면이 기준: 이력서 칸에 파일이 있거나 파일 이름이 보이면 fill.js가 그대로 둔다(R.resume.action "kept").
-    // 칸이 비어 있으면 다시 올린다 (기록만 믿고 안 올려 "Resume/CV is required"가 난 적이 있다).
-    // 예외는 이력서를 읽고 비워지는 자동 입력 칸(Ashby "Autofill from resume")뿐: 다시 올리면 사이트가 다시 읽어 답을 덮는다.
+    // The screen is the source of truth: if the resume field has a file or the file name is visible, fill.js leaves it alone (R.resume.action "kept").
+    // If the field is empty, upload again (once, trusting only the record and not uploading caused "Resume/CV is required").
+    // The only exception is an autofill field that reads the resume and then empties itself (Ashby "Autofill from resume"): uploading again makes the site read it again and overwrite the answers.
     const already = before && before.kind === "autofill" && Date.now() - before.at < 3 * 3600_000;
     const resume = already ? undefined : chosen;
     let R = await fill(P, resume);
@@ -844,7 +844,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     const newly = R.filled.filter((f: any) => !String(f.value).startsWith("(kept"));
     fillChip.done(tr(`칸 ${newly.length}개 채움 · 이미 찬 칸 ${R.filled.length - newly.length}`, `${newly.length} fields filled · ${R.filled.length - newly.length} already filled`),
       [...newly.map(shown), ...(R.failed ?? []).map((f: any) => `✕ ${String(f.label).slice(0, 45)}: ${String(f.why ?? "").slice(0, 60)}`)]);
-    // 이력서: 어느 칸에, 왜 올렸거나 안 올렸는지 (fill.js가 R.resume에 남긴다)
+    // Resume: which field, and why it was or wasn't uploaded (fill.js leaves this in R.resume)
     const rs = R.resume ?? {};
     const field = `${rs.field ?? ""}${rs.kind && rs.kind !== "resume" ? ` (${rs.kind})` : ""}`;
     if (resume && uploaded) {
@@ -857,7 +857,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     const fixes = R.filled.filter((f: any) => f.corrected);
     let llmGot: Record<string, string> = {};
     const quiet = async (maxMs: number) => {
-      // 이력서를 올리면 사이트가 읽어서 칸을 채운다: 값이 2초 동안 그대로일 때까지
+      // When a resume is uploaded the site reads it and fills fields: wait until the values stay the same for 2 seconds
       let last = await ae.evalIn(url, FORM_SNAPSHOT), changeAt = Date.now();
       for (const start = Date.now(); Date.now() - start < maxMs; ) {
         await wait(500);
@@ -867,7 +867,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     };
     if (uploaded) await quiet(10_000);
 
-    // 4. 답이 오면 넣는다 (사이트의 이력서 자동 채우기가 덮어쓴 칸도 이때 다시 고친다)
+    // 4. When the answers arrive, enter them (fields overwritten by the site's resume autofill are also fixed again now)
     if (essaysP) llmGot = await essaysP;
     if (Object.keys(llmGot).length || uploaded) {
       const put = Object.keys(llmGot).length ? act(tr(`쓴 답 ${Object.keys(llmGot).length}개 칸에 넣기`, `Put ${Object.keys(llmGot).length} answers into the form`), { icon: "sf:square.and.pencil" }) : null;
@@ -877,18 +877,18 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       put?.done(tr(`선택 ${inForm.filter((q) => choice.has(q)).length}개 고름 · 서술형 ${inForm.filter((q) => !choice.has(q)).length}개 넣음`, `${inForm.filter((q) => choice.has(q)).length} choices picked · ${inForm.filter((q) => !choice.has(q)).length} essays put in`),
         inForm.map((q) => `${choice.has(q) ? "▾" : "✎"} ${q.slice(0, 50)} → ${String(llmGot[q]).replace(/\s+/g, " ").slice(0, 70)}`));
     }
-    // 처음엔 안 보이던 질문(앞 답에 따라 나타난 칸)은 한 번 더 쓴다
+    // Questions that weren't visible at first (fields that appeared depending on earlier answers) get one more round of writing
     const more = write(R, "-b");
     if (more) { const got = await more; if (Object.keys(got).length) { llmGot = { ...llmGot, ...got }; R = await fill({ ...P, answers: { ...P.answers, ...llmGot } }); } }
 
-    // 5. 연봉: 찾은 값을 그 칸에만 넣는다
+    // 5. Salary: put the found value only into that field
     let salary: { s: Salary | null; text: string } | null = null;
     if (salaryP && salQ) {
       const sc = act(`${tr("연봉 찾기", "Look up the salary")}: ${String(salQ.label).slice(0, 50)}`, { icon: "sf:eurosign.circle" });
       salary = await salaryP;
       salary.s?.answer ? sc.done(`${tr("연봉", "Salary")}: ${salary.s.answer}`, [salary.text]) : sc.fail(tr("연봉 출처 못 찾음: 비워 둠", "No salary source: left blank"), [salary.text]);
       if (salary.s?.answer) {
-        // 선택지가 없는 칸은 숫자만 ("50000 USD"는 Invalid input)
+        // Fields without options take numbers only ("50000 USD" gives Invalid input)
         const n = !salQ.options?.length ? String(salary.s.answer).match(/\d[\d,.\s]*/)?.[0].replace(/[^\d]/g, "") : "";
         llmGot = { ...llmGot, [salQ.label]: n && n.length >= 3 ? n : salary.s.answer };
         R = await fill({ ...P, answers: { ...P.answers, ...llmGot } });
@@ -896,7 +896,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     }
     R.filled = [...fixes, ...R.filled.filter((f: any) => !fixes.some((x: any) => x.label === f.label))];
 
-    // 6. 여러 단계 폼: 이 단계에 빈 필수 칸이 없으면 Next를 누르고 다음 단계를 채운다. 제출은 누르지 않는다.
+    // 6. Multi-step forms: if this step has no empty required fields, click Next and fill the next step. Never click submit.
     let steps = 1;
     const earlier: any[] = [];
     for (; steps < 8 && !R.emptyRequired.length && !(R.failed ?? []).length; steps++) {
@@ -907,7 +907,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       if (!clicked) break;
       act(`${tr("다음 단계", "Next step")} ${steps + 1}: "${clicked}"`, { icon: "sf:arrow.right.circle", state: "done" });
       for (let k = 0; k < 6 && (await ae.evalIn(url, sig)) === before; k++) await wait(500);
-      if ((await ae.evalIn(url, sig)) === before) await cdpClickMarked(url); // 흉내 클릭이 무시됐으면 진짜 클릭
+      if ((await ae.evalIn(url, sig)) === before) await cdpClickMarked(url); // If the simulated click was ignored, do a real click
       for (let k = 0; k < 14 && (await ae.evalIn(url, sig)) === before; k++) await wait(500);
       await wait(2000);
       earlier.push(...R.filled);
@@ -917,7 +917,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
     }
     R.filled = [...earlier, ...R.filled];
 
-    // 7. 다 채운 뒤 폼을 다시 읽는다 (사이트가 늦게 덮어쓰거나 지운 칸도 잡는다). 이때 읽은 것이 "빈 필수 칸"의 기준이다.
+    // 7. After filling everything, read the form again (this also catches fields the site overwrote or cleared late). What is read here is the basis for "empty required fields".
     const checkChip = act(tr("필수 칸 다시 읽어 확인", "Re-read required fields"), { icon: "sf:checklist" });
     await wait(900);
     const check = await fill({ ...P, check: true }, undefined, "check").catch(() => null);
@@ -935,8 +935,8 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       const ask = (lastMetaHere?.model?.ask ?? []).find((x: any) => same(String(x.question), l))?.ask;
       return { label: l, options: u?.options, suggest: typeof want === "string" ? want : undefined, ask: typeof ask === "string" ? ask : undefined };
     });
-    // 실제로 칸에 들어간 것만 센다. 답을 받았어도 칸에 못 넣었으면 넣었다고 말하면 안 된다
-    // (못 넣고도 "No로 넣었어요"라고 한 적이 있다).
+    // Count only what actually went into fields. Even if an answer was received, don't say it was entered if it couldn't be put into the field
+    // (once it failed to enter it and still said "I entered No").
     const landed = (q: string) => [...wrote.keys()].some((l) => same(l, q));
     const answered = Object.keys(llmGot).filter((q) => !(salQ && q === salQ.label) && landed(q)).length;
     const missed = Object.keys(given).filter((q) => !landed(q) && !R.filled.some((f: any) => same(String(f.label), q)));
@@ -946,21 +946,21 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
       answerer: lastMetaHere, failed: R.failed?.length ?? 0, failed_labels: (R.failed ?? []).map((f: any) => f.label), empty_required: open.map((o: any) => o.label) });
     if (R.usOnly?.length) return { text: tr(`북미(미국·캐나다) 거주자만 받는 공고예요 (선택지가 북미뿐이에요: ${String(R.usOnly[0]).slice(0, 60)}). 지원 대상이 아니에요.`, `This posting only takes people living in North America (the only choices are there: ${String(R.usOnly[0]).slice(0, 60)}). You are not eligible.`), report: { ...R, notEligible: "us-only" }, open: [], tab: at };
     const salaryField = salQ ? String(salQ.label).slice(0, 60) : "";
-    // 한 일(칸 수, 연 탭, 누른 버튼)은 상자의 칩에 이미 보인다. 앞단에는 숫자를 주지 않는다: 말이 칩을 되풀이하지 않게.
-    // 남은 일(빈 칸, 못 넣은 답, 연봉 근거, 확인할 값)만 말할 거리로 준다.
+    // What was done (number of fields, tabs opened, buttons clicked) is already visible in the box's chips. Don't give the front layer numbers: so that speech doesn't repeat the chips.
+    // Give only what remains (empty fields, answers that couldn't be entered, salary basis, values to check) as things to say.
     const looked = researched.filter((f) => f.finding_ko || f.finding_en);
     const clean = !open.length && !missed.length && !salary && !R.review?.length && !fixes.length && !looked.length;
     const lines = [
       clean
-        ? `지원서 채우기 끝: 필수 칸이 모두 찼다 (한 일은 상자 칩에 보인다: 칸 수·탭·버튼을 말하지 마). 사용자에게 할 말은 하나: 확인하고 제출은 직접.`
-        : `지원서 채움 (탭: ${at.slice(0, 90)}): 실제로 써 넣은 서술형·선택 답 ${answered}개. 이 숫자보다 많이 썼다고 말하지 마. 한 일은 상자 칩에 보이니 되풀이하지 말고 아래 남은 일만 말해.`,
-      missed.length ? `넣지 못한 답 (그 질문을 폼에서 못 찾았거나 선택지에 없음): ${missed.map((q) => q.slice(0, 60)).join(" | ")}. 넣었다고 말하지 마: 못 넣었다고 말하고, 사용자가 직접 고르게 해.` : "",
-      fixes.length ? `고친 칸: ${fixes.map((f: any) => `${f.label} ${f.corrected}→${f.value}`).join("; ")}` : "",
-      salary ? `${salary.text}${salary.s?.answer ? ` "${salaryField}" 칸에 ${salary.s.answer}를 넣었어: 넣은 값과 근거(출처 또는 짐작)를 사용자에게 말하고, 바꾸고 싶으면 말해 달라고 해.` : ` "${salaryField}" 칸은 비워 뒀어.`}` : "",
-      looked.length ? `에이드가 인터넷에서 찾아본 질문 (사용자가 따로 찾아볼 필요 없게: 찾은 것을 한두 문장으로 말하고, 넣은 답이 있으면 무엇을 넣었는지와 다르면 말해 달라고 해. 출처는 상자 칩에 있다): ${looked.map((f) => `"${String(f.question).slice(0, 80)}" → ${f.confident && f.sources?.length && !/^\s*ASK\b/i.test(String(f.answer)) ? `넣은 답 ${f.answer}` : "답은 비워 둠"}. 찾은 것: ${tr(f.finding_ko ?? "", f.finding_en ?? "")}`).join(" | ")}` : "",
-      R.review?.length ? `확인할 값: ${R.review.map((x: any) => `${String(x.label).slice(0, 40)} = ${x.value}`).join("; ")}` : "",
-      open.length ? `아직 빈 필수 칸 ${open.length}개 (사용자에게 하나씩 물어 answers로 다시 부를 것): ${open.map((o: any) => o.label.slice(0, 80) + (o.options?.length ? ` [${o.options.slice(0, 8).join(" / ")}]` : "") + (o.ask ? ` (물어볼 것: ${String(o.ask).slice(0, 120)})` : "")).join(" | ")}`
-        : clean ? "" : `필수 칸은 모두 차 있음. 제출은 사용자가 직접.`,
+        ? `Application filling done: all required fields are filled (what was done shows in the box chips: don't mention field counts, tabs or buttons). There is only one thing to tell the user: check it and submit it yourself.`
+        : `Filled in the application (tab: ${at.slice(0, 90)}): essay and choice answers actually entered: ${answered}. Don't say you wrote more than this number. What was done is visible in the box chips, so don't repeat it; only tell what remains, listed below.`,
+      missed.length ? `Answers that could not be entered (the question wasn't found in the form, or the answer isn't among the choices): ${missed.map((q) => q.slice(0, 60)).join(" | ")}. Don't say they were entered: say they couldn't be entered, and have the user choose them directly.` : "",
+      fixes.length ? `Fixed fields: ${fixes.map((f: any) => `${f.label} ${f.corrected}→${f.value}`).join("; ")}` : "",
+      salary ? `${salary.text}${salary.s?.answer ? ` I put ${salary.s.answer} in the "${salaryField}" field: tell the user the value entered and its basis (source or guess), and ask them to tell you if they want to change it.` : ` I left the "${salaryField}" field empty.`}` : "",
+      looked.length ? `Questions Aide looked up on the internet (so the user doesn't have to look them up separately: say what was found in a sentence or two, and if an answer was entered, say what was entered and ask them to tell you if it's different. The sources are in the box chips): ${looked.map((f) => `"${String(f.question).slice(0, 80)}" → ${f.confident && f.sources?.length && !/^\s*ASK\b/i.test(String(f.answer)) ? `answer entered: ${f.answer}` : "answer left empty"}. Found: ${tr(f.finding_ko ?? "", f.finding_en ?? "")}`).join(" | ")}` : "",
+      R.review?.length ? `Values to check: ${R.review.map((x: any) => `${String(x.label).slice(0, 40)} = ${x.value}`).join("; ")}` : "",
+      open.length ? `Required fields still empty: ${open.length} (ask the user about them one at a time, then call again with answers): ${open.map((o: any) => o.label.slice(0, 80) + (o.options?.length ? ` [${o.options.slice(0, 8).join(" / ")}]` : "") + (o.ask ? ` (to ask: ${String(o.ask).slice(0, 120)})` : "")).join(" | ")}`
+        : clean ? "" : `All required fields are filled. The user submits it themselves.`,
     ].filter(Boolean);
     return { text: lines.join("\n"), report: R, open, tab: at };
   } catch (e: any) {
@@ -968,7 +968,7 @@ export async function applyFillChrome(urls: string[], opts: { answers?: Record<s
   }
 }
 
-/** 질문(일부만 말해도 됨)에 해당하는 글 칸을 찾는 코드 (async 함수의 몸통). CDP와 사용자 Chrome(Apple Events)이 함께 쓴다. */
+/** Code that finds the text field matching a question (a partial mention is enough) (body of an async function). Used by both CDP and the user's Chrome (Apple Events). */
 const findQuestionBody = (question: string) => `${engine()}
     ROOT = pickRoot();
     const words = (s) => new Set(String(s).toLowerCase().match(/[a-z0-9가-힣]{3,}/g) || []);
@@ -982,14 +982,14 @@ const findQuestionBody = (question: string) => `${engine()}
     }
     return best && best.hit >= 0.3 ? { label: best.label, value: best.value } : null;`;
 
-/** 지원서에서 질문(일부만 말해도 됨)에 해당하는 글 칸을 찾아 지금 답과 질문 전체를 돌려준다. */
+/** Finds the text field in the application that matches a question (a partial mention is enough) and returns the current answer and the full question. */
 async function findQuestion(t: Target, question: string): Promise<{ label: string; value: string } | null> {
   const expr = `(async () => { ${findQuestionBody(question)} })()`;
   const [r] = await send(t, [{ method: "Runtime.evaluate", params: { expression: expr, returnByValue: true, awaitPromise: true } }], 30_000);
   return r.result?.value ?? null;
 }
 
-/** answer.py --rewrite: 지금 답 + 지시 + 공고 + 포트폴리오로 다시 쓴다. 고친 답은 Q&A에 사용자 버전으로 남는다. */
+/** answer.py --rewrite: rewrites using the current answer + instruction + job posting + portfolio. The revised answer is kept in Q&A as the user's version. */
 function rewriteText(f: { label: string; value: string }, instruction: string, url: string): string {
   const dir = join(FILL_DIR, "pending");
   mkdirSync(dir, { recursive: true });
@@ -999,7 +999,7 @@ function rewriteText(f: { label: string; value: string }, instruction: string, u
   try { return JSON.parse(r.stdout).answer ?? ""; } catch { return ""; }
 }
 
-/** 사용자 Chrome 탭(Apple Events)에서 그 칸 하나만 고쳐 쓴다: 서술형 칸 위 버튼 줄(essay-bar)이 쓴다. */
+/** Rewrites just that one field in the user's Chrome tab (Apple Events): used by the button row above essay fields (essay-bar). */
 export async function rewriteAnswerChrome(url: string, question: string, instruction: string): Promise<string> {
   const c = act(`${tr("서술형 고쳐 쓰기", "Rewrite answer")}: ${question.slice(0, 50)}`, { icon: "sf:pencil.line", details: [instruction] });
   const found = await ae.runAsync(url, findQuestionBody(question), undefined, "findq", 30_000);
@@ -1008,17 +1008,17 @@ export async function rewriteAnswerChrome(url: string, question: string, instruc
   const next = rewriteText(f, instruction, url);
   if (!next) { c.fail(tr("다시 쓰지 못함", "Could not rewrite")); return L("다시 쓰지 못했어요. 잠시 뒤 다시 해 주세요.", "I couldn't rewrite it. Please try again in a moment."); }
   const put = await ae.runAsync(url, `${POINTER_INSTALL}\n${engine()}\nreturn await run(${JSON.stringify({ ...profile({ [f.label]: next }), only: [f.label] })});`, undefined, "rewrite", 60_000);
-  if (!put.ok) { c.fail(tr("칸에 넣지 못함", "Could not put it in"), [put.why]); return "다시 쓴 답을 칸에 넣지 못했어요."; }
-  // 실제로 칸이 바뀌었는지 다시 읽어 확인한다 ("고쳤어요"라고 하고 그대로인 일이 없게)
+  if (!put.ok) { c.fail(tr("칸에 넣지 못함", "Could not put it in"), [put.why]); return "Couldn't put the rewritten answer into the field."; }
+  // Read the field again to confirm it actually changed (so it never says "I fixed it" while it stayed the same)
   const after = await ae.runAsync(url, findQuestionBody(f.label), undefined, "findq", 30_000);
   const nowVal = String((after.ok && (after.result as any)?.value) || "");
   const key = (x: string) => x.replace(/\s+/g, " ").trim().slice(0, 60);
-  if (key(nowVal) !== key(next)) { c.fail(tr("칸이 바뀌지 않음", "The field did not change")); return "다시 썼지만 칸이 바뀌지 않았어요."; }
+  if (key(nowVal) !== key(next)) { c.fail(tr("칸이 바뀌지 않음", "The field did not change")); return "Rewrote it, but the field didn't change."; }
   c.done(`${tr("고쳐 씀", "Rewritten")}: ${f.label.slice(0, 50)}`, [next.replace(/\s+/g, " ").slice(0, 200)]);
   return `${L("고쳐 썼어요", "Rewritten")} (${f.label.slice(0, 50)}):\n${next}`;
 }
 
-/** "이 질문 답을 이렇게 고쳐 써 줘": 지금 답 + 지시 + 공고 + 포트폴리오로 다시 쓰고 그 칸만 바꾼다. 고친 답은 Q&A에 사용자 버전으로 남는다. */
+/** "Rewrite the answer to this question like this": rewrites using the current answer + instruction + job posting + portfolio and changes only that field. The revised answer is kept in Q&A as the user's version. */
 export async function rewriteAnswer(t: Target, question: string, instruction: string): Promise<string> {
   const f = await findQuestion(t, question);
   if (!f) return L(`그 질문 칸을 못 찾았어요: "${question.slice(0, 60)}"`, `I couldn't find that question: "${question.slice(0, 60)}"`);

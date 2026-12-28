@@ -1,7 +1,7 @@
-/* 에이드 › 기억의 두 보기: 저장 = 기억 지도(app.html), 쓰임 = 어느 순간에 무엇이 꺼내고 무엇이 남나.
-   글은 cc/memuse.json 한 벌: 쓰임의 줄, 저장의 '쓰는 곳', 옆 패널의 '쓰는 곳'이 모두 거기서 나온다.
-   app.html의 큰 script 뒤에 실린다 (tr, esc, $, vmOpen, vmShow, VM, aPost, AIDE를 그대로 쓴다). */
-// 새로 고침해도 보던 곳에 남도록: 보기, 접은 묶음, 연 칸과 단축어, 옆 패널을 주소에 담는다
+/* The two views of Aide › Memory: Saved = the memory map (app.html), Usage = what takes out and what leaves behind at which moment.
+   The text is a single set in cc/memuse.json: the rows of Usage, 'Used by' in Saved, and 'Used by' in the side panel all come from there.
+   Loaded after the big script in app.html (uses tr, esc, $, vmOpen, vmShow, VM, aPost, AIDE as they are). */
+// So that a refresh keeps you where you were looking: the view, collapsed groups, opened cell and shortcut, and side panel are stored in the address
 const muFrom = k => { const m = location.hash.match(new RegExp(`[&#]${k}=([^&]*)`)); try { return m ? decodeURIComponent(m[1]) : ""; } catch (_) { return ""; } };
 const MU = { data: null };
 function muRead() {
@@ -21,7 +21,7 @@ const muName = k => tr(...(MU.data.places[k] || [k, k]));
 const muMoment = id => MU.data.moments.find(m => m.id === id);
 const muMatch = (k, at) => k === at || k.startsWith(at + "/");
 
-// 이 기억을 꺼내거나 남기는 순간들 (지도 카드 하나는 그 아래 칸까지)
+// Moments that take out or leave behind this memory (for a map card, including the cells under it)
 function muMoments(at) {
   return MU.data.moments.filter(m => (m.rows || []).some(r => r.mem && muMatch(r.mem, at))
     || (m.shortcuts || []).some(s => s.steps.some(st => st.mem.some(k => muMatch(k, at))))).map(m => m.id);
@@ -34,14 +34,14 @@ function muWhereHtml(at) {
     `<button data-mu-where="${esc(at)}" data-mu-moment="${id}">${esc(tr(...muShortName[id]))}</button>`).join("")}</span>`;
 }
 
-// ----- 쓰임 보기: 표 하나 (줄 = 기억, 칸 = 누가 언제), 그 아래 단축어 순서 -----
+// ----- Usage view: one table (rows = memories, columns = who and when), with the shortcut order below it -----
 const muChip = k => k.startsWith("-") || (k === "me/taste" && !muHasSkills()) ? `<span class="mu-chip off">${esc(muName(k))}</span>`
   : `<button class="mu-chip" data-mu-open="${esc(k)}" title="${esc(tr("저장 보기에서 열기", "Open what is saved"))}">${esc(muName(k))}</button>`;
 const muCols = [["talk", ["대화", "You talk"], ["에이드", "to Aide"]], ["role", ["역할", "A role works"], ["맡은 일", "on a job"]],
   ["quick", ["단축어", "A shortcut runs"], ["정해 둔 말", "set words"]], ["end", ["끝나면", "Work ends"], ["남는 것", "what is saved"]]];
 /** no column for shortcuts when none is installed */
 const muColsHere = () => muCols.filter(([col]) => (muMoment(col) || {}).rows || ((muMoment(col) || {}).shortcuts || []).length);
-// 한 칸에 들어가는 것들: [{mark, text}]
+// The things that go in one cell: [{mark, text}]
 function muCell(mem, col) {
   const m = muMoment(col);
   if (m.rows) return m.rows.filter(r => r.mem === mem).map(r => ({ mark: r.mark, text: tr(...r.text) }));
@@ -61,10 +61,10 @@ function muLine(mem) {
   }).join("");
   return `<div class="mu-line" data-mem="${esc(mem)}">${name}${cells}</div>`;
 }
-// 칸을 누르면 그 줄 아래에: 무엇을 하는지 한 문장, 지금 실제로 담긴 것 몇 줄, 저장 보기의 그 자리로 가는 단추 (cc/mempeek.py).
-// 사람이 다시 누르면 접고, 둘러보기가 누르면 열어만 둔다
+// Pressing a cell shows, under that row: one sentence on what it does, a few lines of what is actually in it now, and a button that goes to its place in the storage view (cc/mempeek.py).
+// A person pressing it again folds it; the tour pressing it only keeps it open
 const muMasked = () => { try { return localStorage.getItem("cc-aide-masked") === "1"; } catch (_) { return false; } };
-const muMaskSync = () => document.body.classList.toggle("mu-masked", muMasked()); // 촬영용 가리기
+const muMaskSync = () => document.body.classList.toggle("mu-masked", muMasked()); // masking for filming
 function muDetail(cell, trusted) {
   const line = cell.closest(".mu-line"), col = cell.dataset.col, mem = line.dataset.mem, was = cell.getAttribute("aria-expanded") === "true";
   if (was && !trusted) return;
@@ -92,7 +92,7 @@ async function muPeek(box, mem, col) {
   }).join("") || `<p class="mu-none">${mem.startsWith("-") ? tr("따로 저장해 두지 않는 것이에요.", "This is not kept.") : tr("아직 없어요.", "Nothing here yet.")}</p>`;
   box.muGos = gos;
 }
-// 저장 보기의 바로 그 자리: 옆 패널을 그 항목까지 열고, 보여 줬던 줄을 밝힌다
+// The exact place in the storage view: open the side panel down to that item and highlight the line that was shown
 async function muGoPlace(go) {
   if (go.kind === "music") return muGoStore("me/taste");
   muShow("store");
@@ -146,7 +146,7 @@ function muOwn(open) {
   muKeepUrl();
 }
 
-// ----- 보기 바꾸기 -----
+// ----- switching views -----
 function muShow(view) {
   MU.view = view;
   const pane = $('.apane[data-a="memory"]');
@@ -162,7 +162,7 @@ function muShow(view) {
   } else if (typeof vmAfter === "function") vmAfter(); // the map's arrow is measured only while it shows
   muKeepUrl();
 }
-// 저장 -> 쓰임: 그 기억의 줄과 그 칸을 밝힌다
+// Storage -> use: highlight that memory's row and that cell
 function muGoUse(at, moment) {
   vmClose();
   muShow("use");
@@ -175,9 +175,9 @@ function muGoUse(at, moment) {
   scrollTo(0, 0);
   (lines[0] || $(`#mu-${moment}`)).scrollIntoView({ block: "nearest" });
 }
-// 쓰임 -> 저장: 지도에서 그 칸의 옆 패널을 연다
+// Use -> storage: open that cell's side panel in the map
 function muGoStore(key) {
-  if (key === "me/taste") { // 음악 목록은 단축어(스킬 탭)에 있다
+  if (key === "me/taste") { // The music list is in the shortcuts (Skills tab)
     svcGo("aide", "skills");
     return setTimeout(() => { if (!$("#a-music")) return; skOpen("music"); $("#sk-music").scrollIntoView({ block: "center" }); }, 300);
   }
@@ -194,7 +194,7 @@ function muGoStore(key) {
   }
 }
 
-// ----- '저장' 카드와 옆 패널에 '쓰는 곳' -----
+// ----- 'Where it is used' on the 'Storage' cards and the side panel -----
 function muDecorateMap() {
   if (!MU.data) return;
   document.querySelectorAll("#a-memory .vm-card").forEach(card => {
@@ -209,7 +209,7 @@ function muDecoratePanel() {
   const body = $("#vm-body"), at = VM.stack[VM.stack.length - 1];
   if (!MU.data || !body || !at) return;
   const key = at.kind === "project" ? (at.b ? `project/${at.a}/${at.b.split(":")[0]}` : at.a ? "project/rules" : "project") : at.kind;
-  if (at.kind !== "me" && !body.querySelector(":scope > .mu-top")) { // '나' 패널은 기억 줄만: 쓰는 곳은 지도의 카드에 있다
+  if (at.kind !== "me" && !body.querySelector(":scope > .mu-top")) { // The 'Me' panel has only memory lines: where they are used is on the map's cards
     const html = muWhereHtml(key);
     if (html) body.insertAdjacentHTML("afterbegin", `<div class="mu-top">${html}</div>`);
   }
@@ -221,7 +221,7 @@ function muDecoratePanel() {
   }
 }
 
-// ----- 받아쓰기 교정 (기억 › 에이드가 더한 것, 옆 패널): '틀린 말 → 바른 말' 한 줄씩, 더하기 · 고치기 · 지우기 (cc/memuse.py replacement) -----
+// ----- Dictation corrections (Memory › Added by Aide, side panel): one 'wrong words → right words' pair per line; add · edit · delete (cc/memuse.py replacement) -----
 function muWordForm(x) {
   return `<form class="mu-add" data-mu-word="${esc(x ? x.from : "")}">
       <input name="from" required maxlength="40" value="${esc(x ? x.from : "")}" placeholder="${tr("틀린 말 (들린 대로)", "Wrong word (as heard)")}" aria-label="${tr("틀린 말", "Wrong word")}">
@@ -244,7 +244,7 @@ async function muWordSend(replacement, warn) {
   aRenderMemory(r); // draws the open panel again too
 }
 
-// ----- 내 음악: 'Play music' 스킬 안에 있다. 부르는 말 → 이름, 더하고 지운다 -----
+// ----- My music: it is inside the 'Play music' skill. Phrase you say → name; add and delete -----
 function muMusicHtml(r) {
   const tastes = (r.me || {}).tastes || [];
   const rows = tastes.map(t => `<span class="sk-pill mu-taste">${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener" title="${tr("유튜브에서 보기", "Open on YouTube")}"><b>${esc(t.name)}</b></a>`
@@ -277,7 +277,7 @@ async function muTasteSend(taste, warn) {
 }
 new MutationObserver(() => { if (AIDE.lastSkills) aRenderSkills(AIDE.lastSkills); })
   .observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
-// 단축어의 '읽는 자료' -> 저장 보기에서 그 프로젝트 자료를 연다 (자료는 거기 그대로 있다)
+// A shortcut's 'material it reads' -> open that project's material in the storage view (the material stays where it is)
 async function muReads(at) {
   const [pack, item] = at.split("/");
   svcGo("aide", "memory");
@@ -290,7 +290,7 @@ async function muReads(at) {
   vmShow();
 }
 
-// "두 번 눌러야 지운다" (기억 카드와 같게)
+// "Press twice to delete" (same as the memory cards)
 function muSure(btn) {
   if (btn.classList.contains("sure")) return true;
   const was = btn.textContent;
@@ -299,7 +299,7 @@ function muSure(btn) {
   return false;
 }
 
-// ----- 붙이기 -----
+// ----- wiring up -----
 document.addEventListener("click", e => {
   const view = e.target.closest("[data-mu-view]");
   if (view) { vmClose(); return muShow(view.dataset.muView); }

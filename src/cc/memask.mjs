@@ -1,13 +1,13 @@
-// The user's yes before anything is remembered (2026-12-09, 이유: 기억하기 전에는 늘 사용자에게 묻는다 The main had
-// written a '백로그' line with remember without asking; the user said it was something to build, not to remember).
+// The user's yes before anything is remembered (2026-12-09, reason: always ask the user before remembering. The main had
+// written a 'backlog' line with remember without asking; the user said it was something to build, not to remember).
 // remember (src/cc/main.ts, main and every role) calls check() before the Opus gate (memory-gate.ts). It saves only when
-//   (1) the user asked for it themselves: the newest thing the user said (within DIRECT_MS) is "기억해 줘" and the like, AND
+//   (1) the user asked for it themselves: the newest thing the user said (within DIRECT_MS) is "기억해 줘" ("remember this") and the like, AND
 //       what they said to remember is what is being saved (covers()), or
-//   (2) the user says yes to the question CODE asks (D77, 사용자 요청): the question is one thing on the floor (src/floor.ts), {id, drawer, text}. pump() says it once
+//   (2) the user says yes to the question CODE asks (D77, the user's request): the question is one thing on the floor (src/floor.ts), {id, drawer, text}. pump() says it once
 //       nobody else's question is out; answer() takes the yes floor gives that very question and saves its own text.
 //       Whoever calls remember (main, role, PM) gets the same: it asks nothing itself.
 // The user's words for (1) are the "heard" lines of data/history.jsonl (widegrant.mjs heardLines); lines code puts in itself
-// ("[자동]") do not count. A role cannot make a yes: it cannot reach the floor, and its tools may not write history.jsonl or
+// ("[자동]" ([auto])) do not count. A role cannot make a yes: it cannot reach the floor, and its tools may not write history.jsonl or
 // these files (widesearch.mjs touchesGrant).
 // Files: AIDE_HOME/work/mem-ok/pending.json: what is to be asked or was asked. Any error reading: no yes.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -31,11 +31,11 @@ const NEG = /(기억|외워|외우|메모|저장|남기|적)[^.!?\n]{0,10}(하�
 const label = (s) => s.replace(/^\[[^\]]*\][^:]*:/, "");
 const pressed = (s) => /^\[(답|버튼|answer|button)\]/i.test(s);
 
-/** the user asks to remember something themselves ("기억해 줘", "이거 기억해 둬", "외워 둬", "remember this") */
+/** the user asks to remember something themselves ("기억해 줘" ("remember this"), "이거 기억해 둬" ("keep this in mind"), "외워 둬" ("memorize it"), "remember this") */
 export function isDirect(t) {
   const s = String(t ?? "");
   if (byCode(s) || pressed(s) || NEG.test(s)) return false;
-  if (/기억(해|하)\s*(요|니|나|냐)?\s*\?|기억\s*나|기억하니|기억하냐/.test(s)) return false; // a question ("그거 기억해?")
+  if (/기억(해|하)\s*(요|니|나|냐)?\s*\?|기억\s*나|기억하니|기억하냐/.test(s)) return false; // a question ("그거 기억해?" ("do you remember that?"))
   return /기억\s*(해|하자|해야|하고\s*있어|할\s*것)|기억에\s*(남겨|넣어|적어|저장)|외워\s*(줘|둬|놔)|메모해|\bremember\s+(this|that|it)\b|\bremember\s*:/i.test(s);
 }
 
@@ -46,7 +46,7 @@ export function isNo(t) {
   return NEG.test(s) || /^(아니|아뇨|노\b|싫어|그만|됐어|안\s*돼|하지\s*마|no\b|nope)/i.test(s);
 }
 
-/** a yes to the ask: said ("네", "좋아", "그래 기억해"), or a yes button ("[답] Coder: 기억하기") */
+/** a yes to the ask: said ("네" ("yes"), "좋아" ("good"), "그래 기억해" ("yes, remember it")), or a yes button ("[답] Coder: 기억하기" ([answer] Coder: remember)) */
 export function isYes(t) {
   const s = String(t ?? "").trim();
   if (!s || byCode(s) || isNo(s)) return false;
@@ -74,13 +74,13 @@ const FILE = "pending.json";
 const live = (dir, now) => read(join(dir, FILE), []).filter((p) => now - p.at < PENDING_MS);
 const keep = (dir, list) => { try { write(dir, list); } catch {} };
 
-const WAIT = "저장은 아직이에요. 사용자에게 묻는 건 코드가 해: 말이 비면 코드가 그 내용을 읽고 \"기억해 둘까요?\"라고 묻고, \"네\"면 코드가 저장해. "
-  + "너는 묻지 말고(끝 보고의 §답도 쓰지 마), remember를 다시 부르지도 말고, 기억 얘기 없이 하던 일을 이어 가. 네 말을 물음으로 끝내지 마.";
+const WAIT = "Not saved yet. The code handles asking the user: when the speech is quiet, the code reads that content out and asks \"Should I remember that?\", and if the answer is \"yes\", the code saves it. "
+  + "Do not ask (and do not write the §답 (answer) of the final report), do not call remember again, and carry on with what you were doing without mentioning memory. Do not end what you say with a question.";
 
 /**
  * May this be remembered now? {ok, how: "direct", heardAt} or {ok: false, text} (the text goes back to the caller).
  * A call that may not is queued for code to ask (pump). The same line is asked once (D38): after that only the user asking
- * again ("기억해 줘") brings the question back, and a no stays a no.
+ * again ("기억해 줘" ("remember this")) brings the question back, and a no stays a no.
  */
 export function check(drawer, text, o = {}) {
   const now = o.now ?? Date.now(), dir = dirOf(o);
@@ -95,8 +95,8 @@ export function check(drawer, text, o = {}) {
   }
   if (p) {
     const again = direct && p.state !== "new" && last.at > p.askedAt;
-    if (!again && p.state === "no") return { ok: false, text: "저장하지 않았어요: 사용자가 기억하지 말라고 했어요. 다시 묻지 마." };
-    if (!again && p.state === "asked") return { ok: false, text: "저장하지 않았어요: 이 내용은 이미 한 번 물었고 \"네\"를 못 들었어요. 다시 묻지 마." };
+    if (!again && p.state === "no") return { ok: false, text: "Not saved: the user said not to remember it. Do not ask again." };
+    if (!again && p.state === "asked") return { ok: false, text: "Not saved: this was already asked about once and no \"yes\" was heard. Do not ask again." };
     if (again) { Object.assign(p, { state: "new", at: now }); keep(dir, list); }
     return { ok: false, text: WAIT };
   }
@@ -107,7 +107,7 @@ export function check(drawer, text, o = {}) {
   return { ok: false, text: WAIT };
 }
 
-/** "나" (the user's own drawer) and a project's, as the user hears them */
+/** "나" ("me", the user's own drawer) and a project's, as the user hears them */
 const drawerEn = (d) => (/^(나|me)$/i.test(String(d).trim()) ? "your personal notes" : `the ${String(d).replace(/ · /g, " ")} project notes`);
 export const question = (p) => L(`기억해 둘 내용이에요: "${p.text}" 이걸 ${p.drawer} 서랍에 기억해 둘까요?`,
   `Here is something worth remembering: "${p.text}" Should I save it to ${drawerEn(p.drawer)}?`);
@@ -122,14 +122,14 @@ export function pump(floor, say, o = {}) {
   Object.assign(p, { state: "asked", at: now, askedAt: now });
   keep(dir, list);
   const text = question(p);
-  floor.asked({ id: p.id, kind: "memory", text, who: "Aide (너)", holdMs: floor.MAIN_HOLD_MS, data: { drawer: p.drawer, text: p.text } }, now);
+  floor.asked({ id: p.id, kind: "memory", text, who: "Aide (you)", holdMs: floor.MAIN_HOLD_MS, data: { drawer: p.drawer, text: p.text } }, now);
   say(text);
   return true;
 }
 
 /**
  * The owner of floor's "memory" questions (floor.own): q is the question the user heard, so its own drawer and text are what
- * a yes saves. A bare "네" or its button arrives from floor.reply. Through the main's `question` tool (how "main") the main
+ * a yes saves. A bare "네" ("yes") or its button arrives from floor.reply. Through the main's `question` tool (how "main") the main
  * only names it: the user's own words right after the question must be a yes (floor.lastReply).
  * save(drawer, text) writes it; dropped() hears a no.
  */
@@ -140,11 +140,11 @@ export function answer(floor, a, q, how, { save, dropped, ...o }) {
   if (a === "yes" || a === "now") {
     if (how === "main") {
       const l = floor.lastReply();
-      if (!l || l.q.id !== q.id || !l.fresh || !isYes(l.words)) return { no: "저장하지 않았어요: 그 물음 바로 뒤의 사용자 말이 \"네\"가 아니에요." };
+      if (!l || l.q.id !== q.id || !l.fresh || !isYes(l.words)) return { no: "Not saved: what the user said right after that question was not a \"yes\"." };
     }
     keep(dir, list.filter((x) => x !== p));
     save(q.data.drawer, q.data.text);
-    return how === "main" ? "코드가 저장하고 결과를 말해. 덧붙이지 마." : L("기억하기", "Remember");
+    return how === "main" ? "The code saves it and says the result. Do not add anything." : L("기억하기", "Remember");
   }
   if (p) { p.state = "no"; keep(dir, list); }
   dropped?.();

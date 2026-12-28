@@ -1,5 +1,5 @@
-// Shortcuts (2026-12-04). Words that code routes without the model (a skill, '지원할까?', '지원하자') are marked in the box with
-// "이건 아니야". Pressing it, or saying it right after, stops the shortcut and sends the same words to the main again with no
+// Shortcuts (2026-12-04). Words that code routes without the model (a skill, "should I apply?", "let's apply") are marked in the box with
+// "not this". Pressing it, or saying it right after, stops the shortcut and sends the same words to the main again with no
 // shortcut and a note, so the main decides what they meant.
 export type Shortcut = { route: string; text: string; label: string; at: number };
 export type RedoOpts = { plain: true; note: string };
@@ -13,7 +13,7 @@ export const skillLabel = (name: string, ko: boolean, saved?: string) =>
 export const APPLY_JUDGE = /^(이거|이 공고|여기|저거|그럼 이거)?\s*(지원\s*(할까|해\s*볼까|하는\s*게\s*좋을까|각이야)|지원할지\s*판단해\s*줘)\s*[?.!]*$|^should i apply( to| for)?( this| this one| this job| it| here)?\s*[?.!]*$/i;
 export const APPLY_GO = /^(그럼\s*)?(이거|이\s*공고|여기)?\s*지원(하자|해\s*줘|해\s*보자|할게|서\s*(채워|써)\s*줘?)\s*[.!]*$|^(okay,?\s*|ok,?\s*)?(let'?s\s*)?apply( to this| for this| to it)?\s*[.!]*$/i;
 
-/** "이건 아니야", 그게 아닌데, "not this": said right after a shortcut, it undoes it */
+/** "이건 아니야" (not this), 그게 아닌데 (that's not it), "not this": said right after a shortcut, it undoes it */
 export const NOT_THIS = /^(아+[,. ]*)?(이건|이거는?|그건|그거는?|그거|이거)\s*(아니(야|에요|잖아|라고|지|거든|었어|예요)?|아닌데(요)?|틀렸어|잘못\s?(갔어|됐어))[.!요 ]*$|^(not this( one)?|wrong (one|shortcut)|that'?s not it)[.! ]*$/i;
 
 export class Shortcuts {
@@ -47,13 +47,13 @@ export class Shortcuts {
     const x = this.current;
     if (!x || Date.now() - x.at > 10 * 60_000) return false;
     this.mark(null);
-    this.d.log?.(`(바로가기 취소: "${x.text}" → 메인이 다시 판단)`);
+    this.d.log?.(`(shortcut undone: "${x.text}" → the main agent decides again)`);
     const ko = this.d.ko();
     this.d.chip({ id: `undo-${x.at}`, text: ko ? "단축어 취소 · 다시 생각해요" : "Shortcut undone · thinking again", icon: "sf:arrow.uturn.backward", details: [x.label] });
     this.d.stop();
     await this.d.idle();
     const where = x.label.replace(/^[^·]*·\s*/, "");
-    this.d.redo(x.text, { plain: true, note: `[바로가기 취소] 사용자가 방금 이 말("${x.text}")은 바로가기(${where})로 갈 말이 아니라고 했어. 그 바로가기가 한 말은 무시하고, 바로가기 없이 이 말의 뜻을 다시 판단해. 뜻이 둘 이상이면 짧게 되물어.` });
+    this.d.redo(x.text, { plain: true, note: `[Shortcut undone] The user just said that these words ("${x.text}") were not meant to go to the shortcut (${where}). Ignore what that shortcut said, and work out the meaning of these words again without the shortcut. If there is more than one possible meaning, ask back briefly.` });
     return true;
   }
 }

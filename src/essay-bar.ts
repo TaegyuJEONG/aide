@@ -1,20 +1,20 @@
-// 서술형 칸 위 버튼 줄: 지원서의 글 칸(textarea, 긴 글 칸)을 누르면 그 칸 바로 위에 작은 줄이 뜬다.
-//   짧게 · AI 티 빼기 · 다시 쓰기 · [직접 지시 입력] · 🎤
-// 누르면 그 칸 하나만 answer.py --rewrite로 다시 써서 채운다 (rewriteAnswer). 제출은 누르지 않는다.
-// 🎤는 에이드의 듣기를 켠다: 다음 한마디가 이 칸의 지시가 된다 (takeEssayInstruction).
-// 두 길로 붙는다:
-//  - 자동화 Chrome: 탭마다 CDP로 붙어 스크립트를 심고, Runtime.addBinding으로 클릭을 받는다 (예전 길).
-//  - 사용자 Chrome (2026-11-22부터 지원서는 여기서 채운다): Apple Events로 스크립트를 심고, 요청은 html의 속성
-//    (data-aide-essay-req)으로 받고, 상태는 속성(data-aide-essay-msg)으로 돌려준다. 페이지 세계와 Apple Events 세계가 DOM은 함께 본다.
-//    apply_fill이 끝나면 그 지원서 탭을 지켜본다 (watchChrome).
-//  - 손의 탭 (2026-12-06부터): Application Writer가 뒤 탭에서 손(ab)으로 채운다. Writer가 끝날 때와 '열어서 보기'를 누를 때
-//    그 탭에 심는다 (watchHand). 같은 공고 탭이 여러 개일 수 있어서 URL이 아니라 탭(target)으로 읽고 쓴다 (ab.ts evalTab).
-// '근거' 버튼: 누를 때만 칸 아래에 '공고에서 / 회사 조사 / 내 기억' 묶음이 펼쳐진다. 줄마다 '이 문장 ← 이 근거'.
-//   근거는 command-center/aide/fill/grounds.py가 확인하고 applications/<공고>.json에 둔다. 없으면 그 자리에서 한 번 만든다.
-//   다시 쓰기·AI 티 빼기를 하면 answer.py --rewrite가 원래 근거를 받아 새 근거를 돌려준다.
-// 연봉 칸 (2026-12-07): 누르면 '근거' 버튼과 함께 그 숫자의 근거가 바로 펼쳐진다. 줄은 출처, 공고, 이력서, 판단 한 줄뿐
-//   (표시는 최소로. 넣은 값은 칸에 보이니 칸만 하이라이트). 연봉을 넣기 전에 grounds.py `salary`가 써 둔 것을 읽기만 한다. 고쳐 쓰기 버튼은 없다.
-//   고르기 목록(select, combobox)은 목록을 가리지 않게 버튼만 뜨고, 눌러야 펼쳐진다.
+// Button row above essay fields: clicking a text field on an application (textarea, long text field) brings up a small row right above it.
+//   Shorter · Remove AI feel · Rewrite · [type your own instruction] · 🎤
+// Clicking one rewrites just that field with answer.py --rewrite and fills it (rewriteAnswer). Submit is not pressed.
+// 🎤 turns on Aide's listening: the next utterance becomes the instruction for this field (takeEssayInstruction).
+// It attaches in two ways:
+//  - Automation Chrome: attaches to each tab over CDP, injects the script, and receives clicks through Runtime.addBinding (the old path).
+//  - User's Chrome (applications are filled here since 2026-11-22): injects the script with Apple Events, receives requests through an html attribute
+//    (data-aide-essay-req), and returns status through an attribute (data-aide-essay-msg). The page world and the Apple Events world share the DOM.
+//    When apply_fill finishes, it watches that application tab (watchChrome).
+//  - Hand's tab (since 2026-12-06): the Application Writer fills in a background tab with the hand (ab). The row is injected into that tab
+//    when the Writer finishes and when "open and view" is pressed (watchHand). There can be several tabs for the same posting, so it reads and writes by tab (target), not URL (ab.ts evalTab).
+// 'Grounds' button: only when pressed, the 'From the posting / Company research / My memory' groups open below the field. Each line is 'this sentence ← this ground'.
+//   command-center/aide/fill/grounds.py checks the grounds and keeps them in applications/<posting>.json. If there are none, it makes them once on the spot.
+//   On Rewrite or Remove AI feel, answer.py --rewrite receives the original grounds and returns new ones.
+// Salary field (2026-12-07): clicking it opens the grounds for that number right away, along with the 'Grounds' button. The lines are just source, posting, resume, and one line of judgment
+//   (keep what is shown to a minimum. The entered value is visible in the field, so only the field is highlighted). It only reads what grounds.py `salary` wrote before the salary was entered. There are no rewrite buttons.
+//   For pick lists (select, combobox), only the button appears so the list is not covered, and it has to be pressed to open.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -32,7 +32,7 @@ const SKIP = (url: string) => !/^https?:/.test(url) || /^https?:\/\/(localhost|1
 const KO = !(process.env.VS_LOCALE ?? "ko-KR").toLowerCase().startsWith("en");
 const t = (ko: string, en: string) => (KO ? ko : en);
 
-// 버튼이 보내는 지시 (모델이 읽는 말이라 영어)
+// Instructions the buttons send (in English because the model reads them)
 const PRESETS: Record<string, string> = {
   short: "Make it about 30% shorter. Keep the single strongest point and its evidence.",
   human: "Make it read like a person wrote it: do not quote or paraphrase the job posting, no hook opener, no em-dashes, no rule-of-three lists, no closing summary line. Plain, specific words.",
@@ -41,7 +41,7 @@ const PRESETS: Record<string, string> = {
 
 /** The bar's version: a tab still holding an older bar (Aide was updated while it stayed open) gets this one instead. */
 // 8 (2026-12-08): fields inside a page's own shadow roots (SmartRecruiters' spl-textarea) get the bar too.
-// 9 (2026-12-08): a tab read by attribute ignores a CDP binding the old path left in it (the salary box and 근거 were off).
+// 9 (2026-12-08): a tab read by attribute ignores a CDP binding the old path left in it (the salary box and grounds were off).
 // 10 (2026-12-09): a salary field whose label is not tied to it is known by its own name (ExampleATS: name=salaryExpectation).
 const V = 10;
 // Each version talks on its own attributes, so an older bar (or an older Aide still running) never takes the other's messages.
@@ -55,7 +55,7 @@ export const WIDGET = `(() => {
   if (window.__aideEssayOn) for (const e of document.documentElement.children) if (e.shadowRoot && e.shadowRoot.querySelector('.b .orb, .mk') && e.getAttribute('data-aide-essay-host') !== '${V}') {
     const st = document.createElement('style'); st.textContent = ':host{display:none!important}'; e.shadowRoot.appendChild(st); }
   window.__aideEssayOn = ${V};
-  document.documentElement.setAttribute('${ON}', '1'); // Apple Events 쪽에서도 보이는 표시 (새로고침하면 없어진다)
+  document.documentElement.setAttribute('${ON}', '1'); // a mark that is visible from the Apple Events side too (gone after a reload)
   const L = ${JSON.stringify({ short: t("짧게", "Shorter"), human: t("AI 티 빼기", "Less AI"), fresh: t("다시 쓰기", "Rewrite"), basis: t("근거", "Sources"), ph: t("어떻게 고칠까요?", "How should I change it?"), busy: t("고쳐 쓰는 중…", "Rewriting…"), mic: t("말로 지시", "Say it"), send: t("보내기", "Send"), done: t("고쳤어요", "Done"),
     gJ: t("공고에서", "From the posting"), gC: t("회사 조사", "Company research"), gM: t("내 기억", "My memory"), none: t("이 문장에 남은 근거가 없어요.", "No sources kept for this sentence."), close: t("닫기", "Close"),
     nth: t("번째 문장", ""), sent: t("문장", "Sentence"), other: t("다른 페이지", "Other page"), notHere: t("이 페이지에 없어요: 누르면 공고 페이지에서 보여요", "Not on this page: press to see it on the posting"),
@@ -74,7 +74,7 @@ export const WIDGET = `(() => {
   const SAL = /salary|compensation|remuneration|rémunération|salaire|gehalt|vergütung|pay expectation|expected pay|desired pay|wage|\\bctc\\b|\\bote\\b|stipendio|salario|연봉|급여/i;
   // Which way requests go, read at each use: the old automation path's CDP binding, or the html attribute Aide reads.
   // Aide's own Chrome is both (2026-12-08, Beta: the Writer's tab got the binding from sync(), so the salary box and
-  // 근거 were off there). A tab Aide reads by attribute says so (window.__aideEssayVia = 'attr'), and the binding is ignored.
+  // Sources were off there). A tab Aide reads by attribute says so (window.__aideEssayVia = 'attr'), and the binding is ignored.
   const viaCdp = () => typeof window.${BINDING} === 'function' && window.__aideEssayVia !== 'attr';
   const isSalary = (e) => {
     if (!e || e.disabled || !e.getAttribute || viaCdp()) return false;
@@ -101,7 +101,7 @@ export const WIDGET = `(() => {
     const hostLab = h && !lab ? (h.getAttribute('label') || h.getAttribute('aria-label') || labelOf(h)) : '';
     return ((lab && lab.innerText) || hostLab || e.getAttribute('aria-label') || e.placeholder || e.name || '').trim();
   };
-  // 톤: 에이드 오버레이·커맨드 센터와 같다. 반투명 종이 + 남색 글자 + 파란 강조 하나, Wanted Sans, 이모지 대신 선 아이콘.
+  // Tone: same as the Aide overlay and Command Center. Translucent paper + navy text + one blue accent, Wanted Sans, line icons instead of emoji.
   const STYLE = \`
       :host{--ink:#191f28;--ink-3:#4e5968;--ink-5:#8b95a1;--line:rgba(15,42,74,.12);--accent:#598cff;
             --accent-tint:rgba(89,140,255,.1);--good:#12a160;--warn:#c27c0e;--rec:#db2626;--ease:cubic-bezier(.16,1,.3,1);
@@ -201,12 +201,12 @@ export const WIDGET = `(() => {
     bar = root.querySelector('.b'); input = root.querySelector('input');
     const msg = root.querySelector('.msg'), go = root.querySelector('.go'), mic = root.querySelector('.mic'), bs = root.querySelector('.bs');
     window.__aideEssayState = (state, text) => {
-      // state: busy(고쳐 쓰는 중) · listening(🎤 듣는 중) · done(끝) · idle
+      // state: busy (rewriting) · listening (🎤 listening) · done (finished) · idle
       bar.classList.toggle('busy', state === 'busy');
       mic.classList.toggle('on', state === 'listening');
       bar.classList.toggle('said', state === 'done' || state === 'fail');
       msg.classList.toggle('ok', state === 'done');
-      requestAnimationFrame(place); // 너비가 바뀌면 오른쪽 끝을 다시 맞춘다
+      requestAnimationFrame(place); // when the width changes, line up the right edge again
       if (state === 'busy') clearMarks();
       msg.innerHTML = state === 'busy' ? '<span class="spin"></span>' + esc(text || L.busy)
         : state === 'fail' ? esc(text || '')
@@ -234,7 +234,7 @@ export const WIDGET = `(() => {
   const place = () => {
     if (cur && host) {
       const r = cur.getBoundingClientRect();
-      // 칸 바로 아래, 오른쪽 끝에 맞춘다 (위에 두면 질문 글을 가린다)
+      // right below the field, aligned to its right edge (above it would cover the question text)
       host.style.left = Math.max(8, window.scrollX + r.right - (host.offsetWidth || 0)) + 'px';
       host.style.top = (window.scrollY + r.bottom + 6) + 'px';
     }
@@ -245,7 +245,7 @@ export const WIDGET = `(() => {
     // the automation Chrome's path (CDP binding) has no grounds: the button is only where Aide reads requests from the page
     root.querySelector('.bs').style.display = viaCdp() ? 'none' : '';
     cur = e; const s = isSalary(e); bar.classList.toggle('sal', s); host.style.display = 'block'; place();
-    // a salary field you type in: its grounds open at once; a list to choose from is left uncovered until 근거 is pressed
+    // a salary field you type in: its grounds open at once; a list to choose from is left uncovered until Sources is pressed
     if (s && !sal && e.tagName !== 'SELECT' && e.getAttribute('role') !== 'combobox') askSalary(e);
   };
   const askSalary = (el) => {
@@ -288,7 +288,7 @@ export const WIDGET = `(() => {
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const cut = (s, n) => { s = String(s || '').replace(/\\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const ask = (o) => { const req = JSON.stringify({ ...o, id: Date.now() + '-' + Math.random().toString(36).slice(2, 6) });
-    // 자동화 Chrome이면 CDP 바인딩, 사용자 Chrome이면 html 속성으로 (에이드가 읽어 간다)
+    // the CDP binding in the automation Chrome, an html attribute in the user's Chrome (Aide reads it from there)
     if (viaCdp()) window.${BINDING}(req); else document.documentElement.setAttribute('${REQ}', req); };
 
   // ---- sentences of the field and where each one ends on screen ----
@@ -311,7 +311,7 @@ export const WIDGET = `(() => {
     document.body.appendChild(m); const x = sp.offsetLeft, y = sp.offsetTop, h = sp.offsetHeight; m.remove();
     return { x: x - ta.scrollLeft, y: y - ta.scrollTop, h };
   };
-  // one <> per sentence sits in the bar, right of 근거; the sources of one sentence open under the bar (never over the answer)
+  // one <> per sentence sits in the bar, right of Sources; the sources of one sentence open under the bar (never over the answer)
   const mountLayer = () => { mount(); lroot = root; };
   // The page never moves under the user (2026-12-06, the user asked for this): whatever showing the
   // sources does (a selection in the field, a re-render), the window and the field's scrolling boxes are put back where they were.
@@ -327,7 +327,7 @@ export const WIDGET = `(() => {
     const bs = root && root.querySelector('.bs'); if (bs) bs.classList.remove('on');
     try { CSS.highlights && CSS.highlights.delete('aide-basis'); } catch (e) {}
   }
-  // grounds: [{kind: J|C|P|R, sentence, text, url?, key?, ref?}]. In the bar, right of 근거: ‹ n/N › (2026-12-06;
+  // grounds: [{kind: J|C|P|R, sentence, text, url?, key?, ref?}]. In the bar, right of Sources: ‹ n/N › (2026-12-06;
   // ‹ › are previous/next buttons). › from the start is the first sentence; each press moves one sentence, no wrap at either end. The
   // sentence is selected in the field and its sources open under the bar.
   const ICON = { open: '<svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg>', edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>',
@@ -359,7 +359,7 @@ export const WIDGET = `(() => {
   function closePop() { if (!lroot) return; const p = lroot.querySelector('.pop'); p.style.display = 'none'; p.innerHTML = ''; requestAnimationFrame(place); }
   const memValue = (g) => { const k = String(g.key || '').split('.').slice(1).join('.'); const t = String(g.text || '');
     return k && t.startsWith(k + ':') ? t.slice(k.length + 1).trim() : t.replace(/^- /, ''); };
-  // where a source is, in one line: "공고 › …", "이력서 › Project X", "프로필 › experience.years_total"
+  // where a source is, in one line: "Posting › …", "Resume › Project X", "Profile › experience.years_total"
   const where = (g) => {
     if (g.kind === 'J') return [L.wJ, '“' + cut(g.text, 70) + '”'];
     if (g.kind === 'C') { let h = ''; try { h = new URL(g.url).host.replace(/^www\\./, ''); } catch (e) {} return [L.wC, (h ? h + ' · ' : '') + cut(g.text, 50)]; }
@@ -440,7 +440,7 @@ export const WIDGET = `(() => {
   document.addEventListener('focusout', (ev) => {
     setTimeout(() => { const a = document.activeElement, d = deepActive(); if (!busy && a !== host && a !== lay && !isEssay(d) && !isSalary(d)) hide(); }, 150);
   }, true);
-  // the field edited by hand: the sentences moved, so the <> go (press 근거 again)
+  // the field edited by hand: the sentences moved, so the <> go (press Sources again)
   document.addEventListener('input', (ev) => { if (marks && fieldOf(ev) === marks.el) clearMarks(); }, true);
   window.addEventListener('scroll', place, true); window.addEventListener('resize', place);
   window.__aideEssayDone = (ok, msg) => {
@@ -449,7 +449,7 @@ export const WIDGET = `(() => {
     setTimeout(() => { if (!busy) window.__aideEssayState('idle'); }, 2400);
   };
   window.__aideEssayBusy = () => { busy = true; bar && window.__aideEssayState('busy'); };
-  // 사용자 Chrome: 에이드가 html 속성으로 상태를 보낸다 {state: busy|done|fail|basis|edited, text, grounds?}
+  // the user's Chrome: Aide sends the state through an html attribute {state: busy|done|fail|basis|edited, text, grounds?}
   new MutationObserver(() => {
     const raw = document.documentElement.getAttribute('${MSG}'); if (!raw) return;
     document.documentElement.removeAttribute('${MSG}');
@@ -474,7 +474,7 @@ export const WIDGET = `(() => {
 type Sock = { ws: WebSocket; seq: number; call: (method: string, params?: any) => void };
 const socks = new Map<string, Sock>();
 
-/** 🎤를 누른 칸: 다음 한마디를 이 칸의 지시로 쓴다 (1분 안에) */
+/** The field where 🎤 was pressed: the next utterance is used as the instruction for this field (within 1 minute) */
 let micFor: { tab: string; question: string; at: number; io?: Io; req?: any } | null = null;
 let onMic: (() => void) | null = null;
 
@@ -489,7 +489,7 @@ async function run(tabId: string, question: string, instruction: string) {
     done(ok, ok ? "" : r.split("\n")[0]);
   } catch (e: any) {
     done(false, t("고치지 못했어요", "Could not rewrite"));
-    console.log(`  (서술형 고쳐 쓰기 실패: ${e?.message ?? e})`);
+    console.log(`  (essay rewrite failed: ${e?.message ?? e})`);
   }
 }
 
@@ -523,8 +523,8 @@ function attach(tg: Target) {
 }
 
 /**
- * 🎤 다음에 들어온 말이면 그 칸의 지시로 쓰고 true. coworker의 handle()이 맨 앞에서 부른다.
- * 말로 받은 지시는 그대로 모델에게 넘긴다 (한국어 지시도 모델이 알아듣는다).
+ * If this is what was said after 🎤, use it as the instruction for that field and return true. coworker's handle() calls it first thing.
+ * A spoken instruction is passed to the model as is (the model understands Korean instructions too).
  */
 export function takeEssayInstruction(text: string): boolean {
   if (!micFor || Date.now() - micFor.at > 60_000) { micFor = null; return false; }
@@ -536,7 +536,7 @@ export function takeEssayInstruction(text: string): boolean {
   return true;
 }
 
-// ---------- 사용자 Chrome: 페이지와 html 속성으로 주고받는다 (Apple Events 길과 손의 탭 길이 함께 쓴다) ----------
+// ---------- User's Chrome: exchange through the page and html attributes (used by both the Apple Events path and the hand's tab path) ----------
 // read by attribute: the tab is told so each time (a binding the old CDP path put there is then not used: WIDGET viaCdp)
 const READ_REQ = `(() => { window.__aideEssayVia = 'attr'; const r = document.documentElement.getAttribute('${REQ}'); if (!r) return document.documentElement.hasAttribute('${ON}') ? '' : 'GONE'; document.documentElement.removeAttribute('${REQ}'); return r; })()`;
 const STATE_JS = (m: Record<string, unknown>) => `document.documentElement.setAttribute('${MSG}', ${JSON.stringify(JSON.stringify(m))}); 1`;
@@ -573,7 +573,7 @@ function py(args: string[], input?: unknown, timeoutMs = 300_000): Promise<any> 
 const GROUNDS = () => join(FILL_DIR(), "grounds.py");
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 
-/** "근거": the grounds kept for this answer; none kept (written before grounds were kept, or edited by hand since): made now, once. */
+/** "Grounds": the grounds kept for this answer; none kept (written before grounds were kept, or edited by hand since): made now, once. */
 async function basis(io: Io, req: any) {
   const c = act(`${t("서술형 근거", "Answer sources")}: ${String(req.question).slice(0, 50)}`, { icon: "sf:doc.text.magnifyingglass" });
   const form = await io.form();
@@ -623,7 +623,7 @@ async function rewriteIn(io: Io, req: any, instruction: string) {
   } catch (e: any) {
     c.fail(t("고치지 못했어요", "Could not rewrite"));
     await io.eval(STATE_JS({ state: "fail", text: t("고치지 못했어요", "Could not rewrite") }));
-    console.log(`  (서술형 고쳐 쓰기 실패: ${e?.message ?? e})`);
+    console.log(`  (essay rewrite failed: ${e?.message ?? e})`);
   }
 }
 
@@ -697,7 +697,7 @@ export async function handle(io: Io, raw: string) {
   req.question = String(req.question ?? "").replace(/\s*\*?\s*(required|obligatoire|erforderlich|obligatorio|verplicht)\s*$/i, "").replace(/\s*[*✱]\s*$/, "").trim();
   if (!req.question) return;
   if (req.k === "mic") { micFor = { tab: io.id, question: req.question, at: Date.now(), io, req }; onMic?.(); return; }
-  if (req.k === "basis") return basis(io, req).catch(async (e) => { console.log(`  (서술형 근거 실패: ${e?.message ?? e})`); await io.eval(STATE_JS({ state: "fail", text: t("근거를 찾지 못했어요", "Could not find sources") })); });
+  if (req.k === "basis") return basis(io, req).catch(async (e) => { console.log(`  (essay sources failed: ${e?.message ?? e})`); await io.eval(STATE_JS({ state: "fail", text: t("근거를 찾지 못했어요", "Could not find sources") })); });
   const instruction = req.k === "custom" ? req.instruction : PRESETS[req.k] ?? req.instruction;
   if (io.rewrite) { // the Apple Events tab: the rewrite it always had (fill.js puts it in); grounds follow when the answer is saved
     await io.eval(STATE_JS({ state: "busy" }));
@@ -709,7 +709,7 @@ export async function handle(io: Io, raw: string) {
   return rewriteIn(io, req, instruction);
 }
 
-// ---------- 사용자 Chrome (Apple Events) ----------
+// ---------- User's Chrome (Apple Events) ----------
 const aeIo = (url: string): Io => ({ id: url, eval: (js) => ae.evalIn(url, js), posting: url, title: "", form: async () => url,
   rewrite: (q, i) => rewriteAnswerChrome(url, q, i) });
 
@@ -717,7 +717,7 @@ let watched = "";
 let watchTimer: ReturnType<typeof setInterval> | null = null;
 let watchUntil = 0;
 let polling = false;
-/** 지원서 탭(사용자 Chrome)에 버튼 줄을 심고, 버튼 요청을 지켜본다. 새 지원서 탭이 오면 그 탭으로 바꾼다. 45분 뒤 또는 탭이 없어지면 멈춘다. */
+/** Inject the button row into the application tab (user's Chrome) and watch for button requests. When a new application tab comes, switch to it. Stops after 45 minutes or when the tab is gone. */
 export async function watchChrome(url: string) {
   if (!/^https?:/.test(url)) return;
   watched = url;
@@ -731,7 +731,7 @@ export async function watchChrome(url: string) {
     try {
       const u = watched;
       const raw = await ae.evalIn(u, READ_REQ);
-      // 새로고침·이동으로 버튼 줄이 없어졌으면 다시 심는다
+      // If a reload or navigation removed the button row, inject it again
       if (raw === "GONE") { await ae.runAsync(u, `${WIDGET};\nreturn true;`, undefined, "essaybar", 10_000).catch(() => null); return; }
       if (raw) await handle(aeIo(u), raw);
     } finally {
@@ -740,7 +740,7 @@ export async function watchChrome(url: string) {
   }, 900);
 }
 
-// ---------- 손의 탭 (Application Writer가 뒤 탭에서 채운 지원서) ----------
+// ---------- Hand's tab (the application the Application Writer filled in a background tab) ----------
 type Watch = { io: Io; until: number; busy: boolean; misses: number };
 const hands = new Map<string, Watch>();
 let handTimer: ReturnType<typeof setInterval> | null = null;
@@ -753,7 +753,7 @@ const handIo = (target: string, posting: string, title: string): Io => ({
 });
 
 /** Put the bar in a hand's tab (by target, not URL: two tabs of the same posting are two forms) and keep reading its requests.
- *  Called when the Writer ends and when the user presses "열어서 보기". Again on the same tab: only renews the bar. */
+ *  Called when the Writer ends and when the user presses "open and view". Again on the same tab: only renews the bar. */
 export async function watchHand(target: string, posting: string, title = "") {
   if (!target) return;
   const w = hands.get(target);
@@ -797,7 +797,7 @@ function dropCdp(target: string) {
 }
 
 let timer: ReturnType<typeof setInterval> | null = null;
-/** 데몬이 켜질 때 한 번. listen: 🎤를 눌렀을 때 에이드 듣기를 켜는 함수. */
+/** Once, when the daemon starts. listen: the function that turns on Aide's listening when 🎤 is pressed. */
 export function start(listen: () => void) {
   onMic = listen;
   if (timer) return;

@@ -5,18 +5,18 @@
 //    (this Aide's own children are not counted: they are new) is a cut: written down now as failed + cut "restart". A failed
 //    line that cc/main.ts marked cut (usage limit, its process died under it) is one too. Answered ones are not asked again.
 //  - work outside Aide: every ~/.aide/work/<name>/run-detached (a script that runs its job in its own process, so a restart
-//    does not kill it). Its "status" says whether it is cut ("도중에 끊김" / "interrupted"); "resume" goes on from there.
+//    does not kill it). Its "status" says whether it is cut ("도중에 끊김" (cut off midway) / "interrupted"); "resume" goes on from there.
 // Picked up by itself (2026-12-06, splitAuto): up to AUTO_MAX of what was found, newest first, go straight to the main (roles)
 // or their own resume (jobs) once the floor is free, with one line in the box. Not: a role started over a day ago, a Writer
 // whose form tab is gone, the same work twice, or anything during a restart loop. Those are asked about as below.
-// Found: the box shows "끊긴 일 N개 · Coder·목표 …" with "이어서 하기 · 그만두기", and once the floor is free Aide asks in one
-// sentence ("… 이어서 할까요?"). Each cut is asked about aloud once, ever (D38): at a later start it only shows in the box. Spoken "응 / 이어서" and "그만 / 아니" are the same as the buttons (like src/inbox.ts).
+// Found: the box shows "N cut-off tasks · Coder·goal …" with "Continue · Drop", and once the floor is free Aide asks in one
+// sentence ("… shall I continue?"). Each cut is asked about aloud once, ever (D38): at a later start it only shows in the box. Spoken "yes / continue" and "stop / no" are the same as the buttons (like src/inbox.ts).
 // Continue: roles go to the main (cc/main.ts resumeCut: SendMessage in the same session, else the same role anew reading the
 // cut role's record file); a detached job runs its own "resume". Drop: each is written down as answered, and not asked again.
 // Shown while it is on its way (2026-12-08; it was unclear whether it had stopped or was still starting): from the
-// moment the cut work is found until that role's box appears, the box says "이어 하는 중 · 작업 이름" (view.going). A line never
+// moment the cut work is found until that role's box appears, the box says "Continuing · task name" (view.going). A line never
 // stays for good: when the main's turn for it ends with no role started (GRACE_MS later), or nothing came in GOING_MS, it goes
-// back to the cut list as "이어 하지 못함" with the same two buttons, silently. Pressed "이어서 하기" on that line and again no
+// back to the cut list as "Couldn't continue" with the same two buttons, silently. Pressed "Continue" on that line and again no
 // role came: the main read it and left it (already done), so it leaves the box, written down as dropped (2026-12-09).
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -60,7 +60,7 @@ export function processes(): Promise<Proc[]> {
   }));
 }
 
-// Why "running" roles were not found after a restart (2026-12-07: four roles cut, the log said "끊긴 일 없음"): the old
+// Why "running" roles were not found after a restart (2026-12-07: four roles cut, the log said "no cut-off work"): the old
 // test took any process whose command line held the session id and the word "claude". A role's session id is the main's, and
 // every Bash a Claude Code session runs carries its scratchpad path (/private/tmp/claude-501/<project>/<session>/scratchpad) in
 // its command line, in its own process group, so a role's shell outlives the launchd kill of Aide's group; and the main Aide
@@ -194,7 +194,7 @@ export class Resume {
   later = false;
   private scanned = false;
   /** being picked up: due = when it counts as not picked up (set once it is handed to the main); again = it had already
-   *  not been picked up once and the user pressed "이어서 하기" anyway */
+   *  not been picked up once and the user pressed "Continue" anyway */
   private going: { item: CutItem; due?: number; again?: boolean }[] = [];
   /** until when the main's turn that continues handed-on roles may still be running (it says its line at the end) */
   private handingUntil = 0;
@@ -224,7 +224,7 @@ export class Resume {
     now?: () => number;
   }) {
     // its question is a question like any other (src/floor.ts): a bare yes picks the work up, a bare no drops it; the main
-    // does the same with its `question` tool for other words ("나중에", "끊긴 일 이어서 해 줘" with nothing asked)
+    // does the same with its `question` tool for other words ("later", "continue the cut-off work" with nothing asked)
     floor.own("resume", (a, q, how) => {
       const only: CutItem[] | undefined = q.data?.items; // a yes or no is about what the question named
       if (!this.items.length) { if (a !== "yes" && a !== "now") return false; void this.lookAgain(how); return L("끊긴 일을 다시 찾아 이어서 해.", "Looking for the cut-off work again to continue it."); }
@@ -239,7 +239,7 @@ export class Resume {
 
   private now() { return this.d.now?.() ?? Date.now(); }
 
-  /** A role started or went on: its "이어 하는 중" line (or its "이어 하지 못함", if it came late) is over. The same id when
+  /** A role started or went on: its "Continuing" line (or its "Couldn't continue", if it came late) is over. The same id when
    *  SendMessage continued it; a role started anew has a new id, so the same project and role handed to the main counts. */
   roleStarted(e: { task: string; role?: string; pack?: string }) {
     const same = (i: CutItem) => i.kind === "role" && i.task.id === e.task;
@@ -264,7 +264,7 @@ export class Resume {
   }
 
   /** Not picked up: back in the cut list with its two buttons, written down as cut again, and not asked about aloud.
-   *  The second time in a row (it was "이어 하지 못함" and the user pressed "이어서 하기" again): the main read it and left it,
+   *  The second time in a row (it was "Couldn't continue" and the user pressed "Continue" again): the main read it and left it,
    *  so it leaves the box, written down as dropped (2026-12-09: a finished PM's line came back after every press). */
   private notPickedUp(l: CutItem[]) {
     if (!l.length) return;
@@ -277,7 +277,7 @@ export class Resume {
         else answerJob(i.name, i.key, this.d.home);
       }
       this.items = this.items.filter((i) => !again.includes(i));
-      this.d.log?.(`  (두 번째도 이어 하지 못해 목록에서 뺌: ${again.map((i) => this.who(i) + "·" + this.goal(i)).join(", ")})`);
+      this.d.log?.(`  (could not resume the second time either, so removed from the list: ${again.map((i) => this.who(i) + "·" + this.goal(i)).join(", ")})`);
       l = l.filter((i) => !again.includes(i));
       if (!l.length) { this.show(); return; }
     }
@@ -289,7 +289,7 @@ export class Resume {
     markAsked(l.map(cutKey), this.d.home);
     this.items = [...this.items.filter((i) => !l.includes(i)), ...l];
     this.later = false;
-    this.d.log?.(`  (이어 하지 못함: ${l.map((i) => this.who(i) + "·" + this.goal(i)).join(", ")})`);
+    this.d.log?.(`  (could not resume: ${l.map((i) => this.who(i) + "·" + this.goal(i)).join(", ")})`);
     this.show();
   }
 
@@ -299,8 +299,8 @@ export class Resume {
     const broke: CutItem[] = [];
     for (const j of l) if (j.kind === "job") {
       answerJob(j.name, j.key, this.d.home);
-      try { (this.d.continueJob ?? runResume)(j.file); this.d.log?.(`  (따로 도는 일 ${how === "auto" ? "자동으로 " : ""}이어서: ${j.name})`); }
-      catch (e: any) { this.d.log?.(`  (${j.name} 이어서 실패: ${e?.message ?? e})`); broke.push(j); }
+      try { (this.d.continueJob ?? runResume)(j.file); this.d.log?.(`  (separately running job resumed ${how === "auto" ? "automatically " : ""}: ${j.name})`); }
+      catch (e: any) { this.d.log?.(`  (${j.name} failed to resume: ${e?.message ?? e})`); broke.push(j); }
     }
     const due = this.now() + GOING_MS;
     this.going = [...this.going.filter((g) => !l.includes(g.item)), ...roles.map((item) => ({ item, due, ...(again.includes(item) ? { again: true } : {}) }))];
@@ -309,7 +309,7 @@ export class Resume {
     if (!roles.length) return;
     this.handingUntil = due;
     try { this.d.continueRoles(roles.map((i) => i.task), how); }
-    catch (e: any) { this.handingUntil = 0; this.d.log?.(`  (이어 맡기기 실패: ${e?.message ?? e})`); this.notPickedUp(roles); }
+    catch (e: any) { this.handingUntil = 0; this.d.log?.(`  (failed to hand the work on again: ${e?.message ?? e})`); this.notPickedUp(roles); }
   }
 
   /** found at the start and to be picked up without asking, once the floor is free (tick) */
@@ -321,7 +321,7 @@ export class Resume {
   async scan(): Promise<CutItem[]> {
     if (this.scanned) return this.items;
     this.scanned = true;
-    const found = await (this.d.find ?? (() => findCut({ home: this.d.home })))().catch((e) => { this.d.log?.(`  (끊긴 일 찾기 실패: ${e?.message ?? e})`); return [] as CutItem[]; });
+    const found = await (this.d.find ?? (() => findCut({ home: this.d.home })))().catch((e) => { this.d.log?.(`  (failed to look for cut-off work: ${e?.message ?? e})`); return [] as CutItem[]; });
     const s = splitAuto(found, { autoOk: this.d.autoOk, home: this.d.home, now: this.d.now?.(), on: this.d.auto ? this.d.auto() : true, planned: this.d.planned?.() ?? false });
     // the same work cut twice: the older one is answered with the newer (never started twice)
     for (const i of s.folded) {
@@ -330,7 +330,7 @@ export class Resume {
     }
     this.items = s.ask; this.autoItems = s.auto;
     this.going = s.auto.map((item) => ({ item })); // shown at once, also while someone still has the floor
-    this.d.log?.(found.length ? `  (끊긴 일 ${found.length}개: ${found.map((i) => this.who(i) + "·" + this.goal(i)).join(", ")} · 자동 ${s.auto.length} · 물음 ${s.ask.length}${s.folded.length ? ` · 겹침 ${s.folded.length}` : ""}${s.why === "loop" ? " · 짧은 사이 여러 번 다시 켜져 자동 이어하기 멈춤" : ""})` : "  (끊긴 일 없음)");
+    this.d.log?.(found.length ? `  (cut-off work: ${found.length}: ${found.map((i) => this.who(i) + "·" + this.goal(i)).join(", ")} · auto ${s.auto.length} · ask ${s.ask.length}${s.folded.length ? ` · duplicates ${s.folded.length}` : ""}${s.why === "loop" ? " · restarted several times in a short span, so auto-resume is stopped" : ""})` : "  (no cut-off work)");
     this.show();
     return found;
   }
@@ -345,7 +345,7 @@ export class Resume {
     const names = [...new Set(l.map((i) => this.who(i)))].join(", ");
     this.d.note?.(ko ? `끊긴 일 ${l.length}개 자동으로 이어서 함 · ${names}` : `Picked up ${l.length} cut-off ${l.length > 1 ? "pieces" : "piece"} of work · ${names}`,
       l.map((i) => `${this.who(i)} · ${this.goal(i).slice(0, 80)} · ${this.why(i)}`));
-    this.d.log?.(`  (끊긴 일 자동으로 이어서: ${l.map((i) => this.who(i) + "·" + this.goal(i)).join(", ")})`);
+    this.d.log?.(`  (cut-off work resumed automatically: ${l.map((i) => this.who(i) + "·" + this.goal(i)).join(", ")})`);
     this.handOn(l, "auto");
   }
 
@@ -355,7 +355,7 @@ export class Resume {
     if (this.autoItems.length) return; // what is picked up by itself goes first; questions wait
     // ...and until it is handed on: the main's turn that continues it runs outside the user's turns (floorBusy does not
     // see it) and ends with a line said aloud. 2026-12-10: the question was asked one second after the automatic
-    // pick-up started, and the main's "이어서 맡겼어요" and a Chrome notice were said 20 s into it, before any answer.
+    // pick-up started, and the main's "I've handed it on to continue" and a Chrome notice were said 20 s into it, before any answer.
     if (this.going.length || this.now() < this.handingUntil) return;
     if (!this.items.length || this.asked || this.d.floorBusy() || floor.open()) return;
     this.asked = true;
@@ -384,12 +384,12 @@ export class Resume {
     return `지난번에 ${this.who(i)}의 '${this.goal(i)}' 일이 ${this.why(i) === "토큰 한도" ? "토큰 한도로 " : ""}끊겼어요. 이어서 할까요?`;
   }
 
-  /** "끊긴 일 이어서 해 줘" with nothing in the box: the record is read again and what is cut now is continued. */
+  /** "continue the cut-off work" with nothing in the box: the record is read again and what is cut now is continued. */
   private async lookAgain(how: string) {
     const found = await (this.d.find ?? (() => findCut({ home: this.d.home })))().catch(() => [] as CutItem[]);
     const s = splitAuto(found, { home: this.d.home, now: this.d.now?.(), on: false }); // folded only: the user asked, no caps
     for (const i of s.folded) if (i.kind === "role") try { taskLog.record({ ...i.task, answered: "continued" }); } catch {}
-    this.d.log?.(`  (끊긴 일 다시 찾기: ${s.ask.length}개)`);
+    this.d.log?.(`  (looked for cut-off work again: ${s.ask.length})`);
     if (!s.ask.length) { this.d.speak(this.ko() ? "지금 이어서 할 끊긴 일은 없어요." : "There is no cut-off work to pick up.", ""); return; }
     this.items = s.ask;
     this.go(how);
@@ -405,7 +405,7 @@ export class Resume {
   }
 
   go(how = "button", only?: CutItem[]) {
-    const lost = this.items.filter((i) => this.failed.has(cutKey(i))); // "이어 하지 못함" before this press
+    const lost = this.items.filter((i) => this.failed.has(cutKey(i))); // "Couldn't continue" before this press
     const l = this.take(only);
     for (const i of l) if (i.kind === "role") try { taskLog.record({ ...i.task, answered: "continued" }); } catch {}
     this.handOn(l, how, l.filter((i) => lost.includes(i)));
@@ -446,6 +446,6 @@ export class Resume {
 
 /** run-detached resume, in its own process (it starts the job detached and returns) */
 function runResume(file: string) {
-  if (!existsSync(file)) throw new Error(`없음: ${file}`);
+  if (!existsSync(file)) throw new Error(`Not found: ${file}`);
   spawn(file, ["resume"], { detached: true, stdio: "ignore", cwd: join(file, "..") }).unref();
 }

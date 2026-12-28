@@ -1,6 +1,6 @@
-// 무대 화면: 상자를 띄울 화면. 사용자가 다른 화면(대본, 메모)을 보고 있어도 상자는 무대에 뜬다.
-//   VS_SCREEN = external(기본: 맥북이 아닌 첫 화면, 없으면 마우스 화면) | cursor(마우스가 있는 화면) | 화면 이름 일부(예: dell)
-// Aide(coworker)가 config/settings.json의 screen 값을 --env로 넘겨준다. src/stage.ts의 pickScreen과 같은 규칙.
+// Stage screen: the screen to show the box on. Even if the user is looking at another screen (script, notes), the box appears on the stage.
+//   VS_SCREEN = external (default: the first screen that is not the MacBook, or the mouse screen if none) | cursor (the screen with the mouse) | part of a screen name (e.g. dell)
+// Aide (coworker) passes the screen value from config/settings.json through --env. Same rule as pickScreen in src/stage.ts.
 import AppKit
 
 func stageScreen() -> NSScreen? {

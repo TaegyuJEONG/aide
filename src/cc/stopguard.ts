@@ -65,7 +65,7 @@ export function quoteGuardCommand(node = process.execPath): string {
   return `i=$(cat); case "$i" in *사용자*|*"the user:"*|*commit*-F*|*commit*--file*) printf '%s' "$i" | exec "${node}" "${script}" ;; esac; exit 0`;
 }
 
-/** a role's Edit / Write (작업 보드, D56): node runs workboard.mjs only inside a role ("agent_id" in the input). It asks for a
+/** a role's Edit / Write (work board, D56): node runs workboard.mjs only inside a role ("agent_id" in the input). It asks for a
  *  plan before the first code edit and stops an edit of a file another running work has uncommitted lines in. */
 export function boardEditCommand(node = process.execPath): string {
   const script = new URL("./workboard.mjs", import.meta.url).pathname;
@@ -79,7 +79,7 @@ export function verifyEditCommand(node = process.execPath): string {
   return `i=$(cat); case "$i" in *'"agent_id"'*|*qa.jsonl*|*send-yes.json*) printf '%s' "$i" | exec "${node}" "${script}" --hook ;; esac; exit 0`;
 }
 
-/** a role's end (작업 보드): node runs workboard.mjs --stop only for a Coder */
+/** a role's end (work board): node runs workboard.mjs --stop only for a Coder */
 export function boardStopCommand(node = process.execPath): string {
   const script = new URL("./workboard.mjs", import.meta.url).pathname;
   return `i=$(cat); case "$i" in *oder*) printf '%s' "$i" | exec "${node}" "${script}" --stop ;; esac; exit 0`;
@@ -132,10 +132,10 @@ export function writeStopGuard(root: string) {
       // a restart draining (src/restart.ts): every tool of a role. Only a file test while nothing drains (no node start per call).
       { matcher: "*", hooks: [{ type: "command", command: drainCommand(script), timeout: 10 }] },
     ],
-    // how long a role has been at its work (durations.mjs, 2026-12-09): after a tool, every 5 minutes at most, "맡은 지 N분" and
+    // how long a role has been at its work (durations.mjs, 2026-12-09): after a tool, every 5 minutes at most, "N minutes since you took this on" and
     // that role's record line. A shell test first (inside a role, not told in the last 5 minutes); node only then.
     PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: elapsedCommand(), timeout: 10 }] }],
-    // the ladder (ladder.mjs, 03장 '사다리', 2026-12-09): a role that ends "blocked" before trying the rungs goes back to the next
+    // the ladder (ladder.mjs, chapter 03 'Ladder', 2026-12-09): a role that ends "blocked" before trying the rungs goes back to the next
     // one; an agent Aide did not write (general-purpose) is given the ladder rules when it starts
     // and a Coder that leaves its own uncommitted files commits them, or ends with a question, before it ends (workboard.mjs --stop)
     SubagentStop: [{ hooks: [{ type: "command", command: `"${process.execPath}" "${ladder}" --stop`, timeout: 10 }] },

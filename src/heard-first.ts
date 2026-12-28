@@ -1,16 +1,16 @@
-// 뗀 녹음 하나에 받아쓰기 결과가 둘 온다: Claude Code의 글(뗀 뒤 0.2초쯤)과 헬퍼의 macOS 파일 받아쓰기(1초에서 몇 초).
-// Claude Code 글이 있으면 macOS를 기다리지 않고 바로 넘긴다. macOS 글은 Claude Code가 글을 못 줄 때의 예비다.
-// 하나만 기다린다: macOS 글에 따라 바꿔 적기 결과가 달라지는 글 (replacements.ts hintMatters).
+// One released recording gets two transcription results: Claude Code's text (about 0.2 seconds after release) and the helper's macOS file transcription (1 second to several seconds).
+// If there is Claude Code text, it is passed on right away without waiting for macOS. The macOS text is the backup for when Claude Code cannot give text.
+// Only one kind is waited for: text whose rewrite result differs depending on the macOS text (replacements.ts hintMatters).
 import { hintMatters } from "./replacements.js";
 
 export type HeardEv = { audio: string; text?: string; error?: string; early?: boolean };
 
-/** take: 받아 적은 글을 넘기는 길 (녹음마다 한 번). late: 이미 넘긴 녹음의 macOS 결과가 뒤늦게 온 것. */
+/** take: the path that passes on the transcribed text (once per recording). late: the macOS result for an already passed-on recording, arriving afterwards. */
 export function heardFirst(take: (ev: HeardEv) => void, late: (ev: HeardEv) => void) {
-  const waiting = new Set<string>(); // Claude Code 답을 기다리는 녹음
-  const sent = new Set<string>();    // macOS 결과보다 먼저 넘긴 녹음
+  const waiting = new Set<string>(); // recordings waiting for the Claude Code answer
+  const sent = new Set<string>();    // Recording handed over before the macOS result
   return {
-    /** 뗐다. said: Claude Code가 받아쓴 글 (못 주면 null) */
+    /** Released. said: the text Claude Code transcribed (null if it can't give one) */
     up(audio: string, said: Promise<string | null>) {
       waiting.add(audio);
       void said.then((t) => {
@@ -19,7 +19,7 @@ export function heardFirst(take: (ev: HeardEv) => void, late: (ev: HeardEv) => v
         take({ audio, early: true });
       });
     },
-    /** 헬퍼의 macOS 결과가 왔다 */
+    /** The helper's macOS result arrived */
     mac(ev: HeardEv) {
       if (sent.delete(ev.audio)) return late(ev);
       waiting.delete(ev.audio);

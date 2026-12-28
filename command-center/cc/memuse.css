@@ -1,4 +1,4 @@
-/* 에이드 › 기억: 저장 · 쓰임 (cc/memuse.js) */
+/* Aide › Memory: Saved · Usage (cc/memuse.js) */
 .mu-seg{display:flex;width:max-content;gap:2px;padding:3px;margin:0 0 14px;border-radius:999px;background:rgba(23,24,26,.06)}
 .mu-seg button{border:0;background:none;border-radius:999px;padding:7px 22px;font:600 13.5px var(--sans);color:var(--ink-3);cursor:pointer}
 .mu-seg button[aria-selected="true"]{background:var(--ink-black);color:#fff}
@@ -83,14 +83,14 @@ button.mu-chip:hover{background:#111214;color:#fff}
 .mu-add summary::-webkit-details-marker{display:none}
 .mu-add .mini{border:0;border-radius:999px;padding:5px 12px;cursor:pointer}
 
-/* 옮기기의 긴 목록은 ⋯ 메뉴 뒤에 */
+/* The long list for moving goes behind the ⋯ menu */
 .mmore{display:inline-block;position:relative}
 .mmore > summary{list-style:none;cursor:pointer;padding:3px 9px;border-radius:8px;font:700 14px var(--sans);color:var(--ink-3)}
 .mmore > summary::-webkit-details-marker{display:none}
 .mmore > summary:hover,.mmore[open] > summary{background:var(--line-2);color:var(--ink)}
 .mmore > .mmove{position:absolute;right:0;top:100%;z-index:3;background:#fff;box-shadow:0 8px 24px -10px rgba(17,18,20,.45),inset 0 0 0 1px var(--line-2);white-space:nowrap}
 
-/* '나' 패널과 음악 목록의 한 줄 (2026-12-10): 문장만, 나머지는 ⋯ 안에 */
+/* One line in the 'Me' panel and the music list (2026-12-10): just the sentence, the rest inside ⋯ */
 .mcard.mline{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;padding:8px 44px 8px 14px}
 .mline > .mtext{flex:1 1 100%;min-width:0;padding:2px 0}
 .mline > .mtext small{display:block;font:12px/1.5 var(--sans);color:var(--ink-4)}

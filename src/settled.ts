@@ -2,31 +2,31 @@ import { L } from "./lang.mjs";
 // What a restart must not bring back (rule: a restart carries on the state from before it, what is already over does not come back, and what is said
 // is fitted to the moment it is heard).
 //
-// Seen that evening: the Coder's report "… 지금 상자까지 빌드해서 다시 켤까요?" waited unheard, Aide was restarted for that
-// very reason from another report, and after the restart "지금 듣기" read the question again word for word. Sixteen question
-// cards came back too, among them the PM's "메인에게서 직접 뒤지기를 빼고 … 시작할까요?", whose yes had already started the
-// Coder that answered it (the inbox's follows), and "그래도 지금 켤까요?" from before the restart.
+// Seen that evening: the Coder's report "… Shall I build up to the box now and restart?" waited unheard, Aide was restarted for that
+// very reason from another report, and after the restart "Listen now" read the question again word for word. Sixteen question
+// cards came back too, among them the PM's "Shall I remove direct digging from the main and … start?", whose yes had already started the
+// Coder that answered it (the inbox's follows), and "Shall I still restart now?" from before the restart.
 //
 // Only facts code holds, no model (like D65): a report is over when
 //  - followed: a later work was started from it (tasks.jsonl "follows", written when the work starts): it is not read aloud
 //    again. Its question is NOT closed by this (2026-12-10, D85): a work started while a question was open is not an answer
-//    to it. Seen 12-09: the PM asked "이대로 … 코더에게 맡길까요?", the user only asked to see a mock-up, the Designer started
+//    to it. Seen 12-09: the PM asked "Shall I hand it to the Coder as it is …?", the user only asked to see a mock-up, the Designer started
 //    from that question, and at the next start the whole question was closed as handed; its other steps went to no one.
 //    A question closes on an answer (src/cc/main.ts settle, the box's buttons) or when it is past (restarted);
 //  - restarted: it asks to restart Aide (or to build and restart) and Aide has started since it was asked.
-// A report that only says a restart is still needed ("다시 켜면 적용돼요") keeps its other words and gets one line, "그 뒤에
-// 에이드를 다시 켰어요." Its other question, if any, stays.
+// A report that only says a restart is still needed ("It applies once you restart") keeps its other words and gets one line, "I restarted
+// Aide after that." Its other question, if any, stays.
 // Used at start (cards, open questions and the waiting reports kept from before) and again the moment a report is read
 // (src/inbox.ts deliver), so what changed while it waited is said as it is now.
 
 /** a question that asks to restart Aide, or to build the box and restart */
 export const RESTART_ASK = /(다시|새로)\s*켤까요|지금\s*켤까요|그래도\s*(지금\s*)?켤까요|(끝나면|끝난\s*뒤에?)\s*켤까요|다시\s*켜도\s*될까요|재시작할까요|빌드해서\s*(다시\s*)?켤까요|restart (it|aide)\s*(now)?\?/i;
-/** words that say a restart is still to come, as a condition ("다시 켜면 적용돼요"): still true after it, so the sentence stays
+/** words that say a restart is still to come, as a condition ("다시 켜면 적용돼요", it applies once you restart): still true after it, so the sentence stays
  *  and one line says it happened */
 export const RESTART_DUE = /다시\s*켜(면|야)|다시\s*켠\s*뒤|켜야\s*(적용|반영|작동|보여)|restart to apply/i;
-/** words that say Aide is not restarted yet, or that it is about to be (once the main's "병렬 규칙이 들어갔으니
- *  상자 앱까지 다시 켤게요." waited in the inbox, the restart came, and "지금 듣기" read the promise after it; another time "아직
- *  커밋하거나 다시 켜지 않아서 지금 화면에는 적용 전이에요." was read after a restart with the new line after it). After a
+/** words that say Aide is not restarted yet, or that it is about to be (once the main's "The parallel rule is in, so I'll
+ *  restart everything up to the box app." waited in the inbox, the restart came, and "Listen now" read the promise after it; another time "I haven't
+ *  committed or restarted yet, so it isn't applied on the screen right now." was read after a restart with the new line after it). After a
  *  restart these are false: the sentence goes, and the line stands where it was. */
 export const RESTART_STALE = /다시\s*켜지\s*않|안\s*켜(서|고|았)|켜기\s*전|적용\s*전이|(다시|새로)\s*켤게요|(다시|새로)\s*켜겠|재시작할게요|다시\s*켜(는|고\s*있)|(I'll|I will|going to) restart|not restarted yet|before (a|the) restart/i;
 const LINE_KO = L("그 뒤에 에이드를 다시 켰어요.", "Aide was restarted after that."), LINE_EN = "Aide has been restarted since.";
@@ -74,8 +74,8 @@ export function endsAsking(text: string): boolean {
   return ss.length > 0 && isQuestion(ss[ss.length - 1]);
 }
 
-/** A question whose yes means work is to be done by someone ("…맡길까요?", "…고칠까요?", "…할까요?"). Not a restart
- *  (the main does it with its tool) and not "둘러볼까요?" (code shows it). */
+/** A question whose yes means work is to be done by someone ("…맡길까요?" (shall I hand it off?), "…고칠까요?" (shall I fix it?), "…할까요?" (shall I do it?)). Not a restart
+ *  (the main does it with its tool) and not "둘러볼까요?" (shall we take a tour?) (code shows it). */
 export function asksToDo(question: string): boolean {
   const q = String(question ?? "").trim();
   if (!isQuestion(q) || RESTART_ASK.test(q) || /둘러\s?볼까요|보여\s?드릴까요|말로\s?설명할까요|or just tell you\?|want a tour\?/i.test(q)) return false;
@@ -91,7 +91,7 @@ export function settle(x: { task?: string; text: string; at: number }, f: Facts)
   const was = sentences(x.text);
   const ss = was.filter((s) => s !== LINE_KO && s !== LINE_EN);
   const due = ss.some((s) => RESTART_DUE.test(s));
-  // a question that asks for the restart: by the words, or "켤까요" after words that say one is due
+  // a question that asks for the restart: by the words, or "켤까요" (shall I turn it on?) after words that say one is due
   const restartAsk = (s: string) => isQuestion(s) && (RESTART_ASK.test(s) || (due && /켤까요|켜도\s*될까요/.test(s)));
   const asked = ss.some(restartAsk);
   const out: string[] = [];

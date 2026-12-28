@@ -1,17 +1,17 @@
-// 에이드 상자의 새 줄들: 왼쪽 위 배지(말 속도 · 지금 모델 · 컴퓨터 유즈), 행동 칩, 에이드가 본 화면 줄.
-// 칩은 에이드가 실제로 한 일만 보인다 (src/act.ts가 일이 도는 자리에서 보낸다). 말은 생각, 칩은 행동.
-// 모든 변화는 부드럽게: 칩 상태(도는 중 → 끝남·실패), 화면 줄 펼침·접힘, 배지 바뀜 모두 애니메이션으로.
+// New lines in the Aide box: top-left badges (speech speed · current model · computer use), action chips, and the line for the screen Aide saw.
+// Chips show only what Aide actually did (src/act.ts sends them from where the work runs). Words are thought, chips are action.
+// All changes are smooth: chip state (running → done·failed), screen line expand/collapse, and badge changes are all animated.
 import AppKit
 import SwiftUI
 
 private let ink2 = ink
-private let ladderTint = ink // 사다리(Opus · 컴퓨터 유즈) 강조도 검정
+private let ladderTint = ink // The ladder (Opus · computer use) highlight is black too
 let smooth = Animation.easeInOut(duration: 0.32)
 
 private func sfName(_ icon: String) -> String { icon.hasPrefix("sf:") ? String(icon.dropFirst(3)) : "bolt.fill" }
 
-/// 왼쪽 위: 말 속도 · 지금 생각하는 모델 · 컴퓨터 유즈 (사다리를 오르면 바뀐다)
-/// 한 세션의 모델 배지 (역할 상자): Aide 상자의 모델 배지와 같은 모양, Opus는 사다리 색
+/// Top left: speech speed · the model currently thinking · computer use (changes as it climbs the ladder)
+/// One session's model badge (role box): same shape as the Aide box's model badge, with Opus in the ladder color
 struct ModelBadge: View {
     let model: String
     var body: some View {
@@ -27,8 +27,8 @@ struct ModelBadge: View {
     }
 }
 
-/// 지금 하는 일 칩: 히스토리를 닫아도 일하는 동안에는 늘 보이는 한 줄 (D18, 2026-12-07, 이유: 액션 칩이 사라짐).
-/// 도는 것이 있으면 그것, 없으면 마지막에 한 일.
+/// Current-task chip: one line that stays visible while working even if history is closed (D18, 2026-12-07, reason: action chips disappeared).
+/// If something is running, that one; otherwise the last thing done.
 struct NowChip: View {
     let items: [ActivityItem]
     @ObservedObject var s: OverlayState
@@ -57,8 +57,8 @@ struct WhyLine: View {
     }
 }
 
-/// 히스토리 (2026-12-07, 이유: 도구 줄은 개발자나 보고 비개발자에게는 필요 없다. 상자를 많이 열어도 덜 붐비게).
-/// 지난 도구 줄은 기본으로 숨기고(지금 하는 일은 NowChip) 모델 이름 오른쪽의 이 단추를 눌러야 보인다. 설정 "히스토리 항상 보여주기"(showHistory)면 단추 없이 늘 보인다.
+/// History (2026-12-07, reason: tool lines are something developers look at, and non-developers don't need them. So it's less crowded even with many boxes open).
+/// Past tool lines are hidden by default (the current task is shown by NowChip) and appear only when you press this button to the right of the model name. With the setting "Always show history" (showHistory), they are always visible without the button.
 /// Role cards only (Aide's card has a small down arrow instead). key: the role card's id
 struct HistoryButton: View {
     @ObservedObject var s: OverlayState
@@ -68,7 +68,7 @@ struct HistoryButton: View {
         Button(action: {
             withAnimation(smooth) {
                 if open { s.historyOpen.remove(key) } else {
-                    // 지금 하는 일 한 줄은 이미 보이니, 열면 지난 단계까지 바로 펼친다
+                    // The one line for the current task is already visible, so opening expands straight to the past steps
                     s.historyOpen.insert(key); s.expanded.insert("role-steps-\(key)")
                 }
             }
@@ -153,7 +153,7 @@ struct EngineBadges: View {
     }
 }
 
-/// 말 속도 버튼 (에이드 상자 · 접힌 상자 · 역할 상자 모두에 같은 것)
+/// Speech speed button (the same one on the Aide box · collapsed box · role box)
 struct SpeedButton: View {
     @ObservedObject var s: OverlayState
     var body: some View {
@@ -168,7 +168,7 @@ struct SpeedButton: View {
     }
 }
 
-/// Claude Code 사용량 단추: 누르면 상자 안에 한도가 펴진다
+/// Claude Code usage button: press to expand the limits inside the box
 struct UsageButton: View {
     @ObservedObject var s: OverlayState
     var body: some View {
@@ -185,7 +185,7 @@ struct UsageButton: View {
     }
 }
 
-/// 한도마다 한 줄: 이름 · 막대 · 쓴 비율 · 다시 차는 때
+/// One line per limit: name · bar · percentage used · when it refills
 struct UsagePanel: View {
     @ObservedObject var s: OverlayState
     private func name(_ r: UsageRow) -> String {
@@ -221,7 +221,7 @@ struct UsagePanel: View {
     }
 }
 
-/// 상자 닫기 X (esc와 같다: 모자 쓴 작은 원으로 접는다. 하던 일은 그대로)
+/// Box close X (same as esc: collapses into the small circle wearing a gat. Work in progress stays as is)
 struct CloseButton: View {
     var body: some View {
         Button(action: { Overlay.shared.closeChat() }) {
@@ -231,12 +231,12 @@ struct CloseButton: View {
     }
 }
 
-/// 행동 칩 한 줄: 아이콘 · 한 일 · 상태(도는 중/끝남/실패). 누르면 자세한 것(후보, 채운 칸, 주소)이 펼쳐진다.
+/// One action chip line: icon · what was done · status (running/done/failed). Press to expand details (candidates, filled fields, address).
 struct ActionChip: View {
     let a: ActivityItem
     @ObservedObject var s: OverlayState
     private var open: Bool { s.expanded.contains(a.id) }
-    private var failed: Bool { a.state == "fail" } // 실패: 뒤집힌 아이콘 타일(검정 바탕) + 굵은 글 + 팔각 ✕
+    private var failed: Bool { a.state == "fail" } // Failure: inverted icon tile (black background) + bold text + octagon ✕
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Button(action: {
@@ -289,15 +289,15 @@ struct ActionChip: View {
     }
 }
 
-/// 이번 말의 행동 칩들. 접힌 한 줄이 기본이다: 지금(또는 마지막에) 한 일 하나와 개수만 보이고, 일이 바뀌면 그 줄의 글이
-/// 천천히 바뀐다. 누르면 전체가 펼쳐지고, 한 번 더 누르면 접힌다.
-/// (2026-11-26, 이유: 도구를 많이 쓰면 줄이 툭툭 올라온다. Claude처럼 접어 두고, 보고 싶을 때 보게.)
+/// Action chips for this utterance. One collapsed line is the default: only the thing being done now (or done last) and the count are shown, and when the task changes, that line's text
+/// changes slowly. Press to expand all, press again to collapse.
+/// (2026-11-26, reason: when many tools are used, lines pop up abruptly. Keep it collapsed like Claude, so you look when you want to.)
 struct ActionChips: View {
     @ObservedObject var s: OverlayState
     let items: [ActivityItem]
-    var key = "__all_actions" // 펼침 상태의 열쇠 (역할 상자마다 따로)
+    var key = "__all_actions" // Key for the expanded state (separate for each role box)
     var memories: [ActivityItem] = [] // Aide's card: the memory used this turn, listed above the tools when open (not counted as steps)
-    private let turn = Animation.easeInOut(duration: 0.6) // 한 일이 바뀔 때: 눈이 따라올 만큼 천천히
+    private let turn = Animation.easeInOut(duration: 0.6) // When the task changes: slow enough for the eye to follow
     var body: some View {
         let open = s.expanded.contains(key)
         let last = items.last ?? memories.last
@@ -362,8 +362,8 @@ struct ActionChips: View {
     }
 }
 
-/// 에이드가 본 화면: 에이드 아래 줄. 새 화면을 찍으면 3초 펼쳐 보이고 스스로 접힌다.
-/// 한 말에 여러 장이면 좌우로 넘긴다. 펼치기·접기, 크게 보기.
+/// The screen Aide saw: the line below Aide. When a new screenshot is taken, it shows expanded for 3 seconds and collapses on its own.
+/// If there are several in one utterance, flip through them left and right. Expand/collapse, enlarge.
 struct ShotStrip: View {
     @ObservedObject var s: OverlayState
     let width: CGFloat
@@ -383,7 +383,7 @@ struct ShotStrip: View {
                     .foregroundColor(ink2.opacity(0.5))
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain).help(s.shotOpen ? L.t("접기", "Collapse") : L.t("펼치기", "Expand"))
-                // 접혀 있을 때는 작은 미리 보기
+                // Small preview while collapsed
                 if !s.shotOpen, n > 0, let img = s.shotImages[s.shots[i]] {
                     Image(nsImage: img).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: 34, height: 20).clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
@@ -411,7 +411,7 @@ struct ShotStrip: View {
                     .id(s.shots[i])
                     .transition(.opacity)
                     .onTapGesture { Overlay.shared.showLarge(s.shots[i]) }
-                    // 손이 올라가 있으면 접지 않는다 (보는 중)
+                    // Don't collapse while the pointer is over it (being viewed)
                     .onHover { Overlay.shared.holdShots($0) }
             }
         }
@@ -421,7 +421,7 @@ struct ShotStrip: View {
     }
 }
 
-/// 크게 보기: 화면 크기의 80%까지 키운 창 하나 (닫으면 그대로 남겨 다음에 다시 쓴다)
+/// Enlarged view: one window scaled up to 80% of the screen size (when closed, it is kept and reused next time)
 final class LargeShot {
     static var win: NSWindow?
     static func show(_ path: String) {
@@ -446,13 +446,13 @@ final class LargeShot {
     }
 }
 
-/// 화면 위의 에이드 검은 커서 (웹페이지 밖을 누를 때: desktop_click). 웹페이지 안의 커서와 같은 모양.
-/// 마지막 자리에서 누를 자리로 미끄러져 가서 한 번 눌리는 모양을 보이고, 잠시 뒤 사라진다. 마우스 입력은 받지 않는다.
+/// Aide's black cursor on the screen (when clicking outside a web page: desktop_click). Same shape as the cursor inside a web page.
+/// It glides from its last position to the spot to click, shows one pressing motion, and disappears shortly after. It does not receive mouse input.
 final class ScreenPointer {
     static let shared = ScreenPointer()
     private var panel: NSPanel?
     private var hideWork: DispatchWorkItem?
-    private let size: CGFloat = 44  // 그림자가 잘리지 않게 점(22)보다 넉넉히
+    private let size: CGFloat = 44  // Larger than the dot (22) so the shadow isn't cut off
     private func make() -> NSPanel {
         let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: size, height: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false
@@ -473,14 +473,14 @@ final class ScreenPointer {
         panel = p
         return p
     }
-    /// x, y: 화면 전체 좌표 (왼쪽 위가 0, CGEvent와 같은 기준)
+    /// x, y: coordinates on the whole screen (top left is 0, same basis as CGEvent)
     func press(x: CGFloat, y: CGFloat) {
         let p = panel ?? make()
         let h = NSScreen.screens.first?.frame.height ?? 0
         let target = NSPoint(x: x - size / 2, y: h - y - size / 2)
         hideWork?.cancel()
         if !p.isVisible {
-            // 처음 나타날 때: 누를 자리 근처 오른쪽 위에서 시작한다
+            // On first appearance: starts from the upper right, near the spot to click
             p.setFrameOrigin(NSPoint(x: target.x + 60, y: target.y + 40))
             p.alphaValue = 0
             p.orderFrontRegardless()
@@ -491,7 +491,7 @@ final class ScreenPointer {
             p.animator().setFrame(NSRect(origin: target, size: NSSize(width: self.size, height: self.size)), display: true)
             p.animator().alphaValue = 1
         }, completionHandler: {
-            // 누르는 모양
+            // Pressing motion
             if let dot = p.contentView?.layer?.sublayers?.first(where: { $0.name == "dot" }) {
                 let a = CABasicAnimation(keyPath: "transform.scale")
                 a.fromValue = 1; a.toValue = 0.7; a.duration = 0.12; a.autoreverses = true
@@ -508,12 +508,12 @@ final class ScreenPointer {
 }
 
 
-/// 바로가기 (2026-12-04): 모델이 판단하지 않고 코드가 바로 보낸 말. 사용자가 판단 없이 넘어감를 알고, 아니면 바로 되돌린다.
+/// Shortcut (2026-12-04): words sent directly by code without the model judging. The user knows it passed through without judgment, and if it's wrong, undoes it right away.
 struct ShortcutMark: Equatable { var route: String; var label: String; var at: Double }
 
-/// 2026-12-06, 이유: 긴 안내 줄과 꺾인 화살표 대신 바로가기임을 알리는 표시 하나면 된다
-/// ("지원하자" → "Applier 부르기"). 그래서 번개 하나 + 무엇을 했는지 한 마디의 칩 하나. 되돌리기는 칩에 올리면 나오는 ✕
-/// (말로 "이건 아니야"도 그대로 된다).
+/// 2026-12-06, reason: instead of a long notice line and a bent arrow, a single mark saying it's a shortcut is enough
+/// ("let's apply" → "Call Applier"). So one lightning bolt + one chip with a few words on what was done. Undo is the ✕ that appears when you hover over the chip
+/// (saying "that's not it" also still works).
 struct ShortcutRow: View {
     let mark: ShortcutMark
     @State private var hover = false
@@ -541,7 +541,7 @@ struct ShortcutRow: View {
 }
 
 
-/// 이어서 (2026-12-04): 사용자는 에이드의 지난 말을 다시 볼 수 없다. 짧은 대답이 무엇에 대한 대답으로 받아지는지 보이고, ✕로 새로 시작한다.
+/// Continuing (2026-12-04): the user can't see Aide's earlier words again. It shows what a short reply is being taken as a reply to, and ✕ starts fresh.
 struct ContinueMark: Equatable { var text: String; var at: Double }
 
 struct ContinueRow: View {

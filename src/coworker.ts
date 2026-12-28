@@ -1,8 +1,8 @@
-// Aide: 사용자와 화면을 같이 보며 말로 대화하는 동료.
-//   npm run coworker            # 음성: 오른쪽 command(F18로 바꾼 키)를 누른 채 말하고 떼면 대답
-//   npm run coworker -- --text  # 글자로 대화 (테스트용). 한 줄 입력 = 한 턴
-//   VS_MUTE=1                    # 대답을 소리로 읽지 않음
-import "./lang-env.js"; // 맨 먼저: 설정의 언어를 VS_LOCALE로
+// Aide: a coworker that looks at the screen with the user and talks with them by voice.
+//   npm run coworker            # voice: hold the right command key (the key remapped to F18), speak, and release to get an answer
+//   npm run coworker -- --text  # chat by text (for testing). One line of input = one turn
+//   VS_MUTE=1                    # don't read the answer aloud
+import "./lang-env.js"; // Very first: put the language from the settings into VS_LOCALE
 import { english, translate, isEn, needsEn, cached, L, UNAVAILABLE } from "./lang.mjs";
 import { enOnly, enOnlyDeep } from "./en-guard.mjs";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -20,7 +20,7 @@ import { setTalkKey } from "./talk-key.js";
 import { bus, emit, setMode, keepNewest, shotPath } from "./events.js";
 import { Shortcuts, skillLabel } from "./shortcut.js";
 import { match as replayMatch } from "./replay.js";
-import { boxButtons, keepQuestion } from "./ask-buttons.js"; // 묻는 말에는 상자에 답 버튼 (asks, picks)
+import { boxButtons, keepQuestion } from "./ask-buttons.js"; // For words that ask something, answer buttons in the box (asks, picks)
 import { holdForAnswer, endsOnMark } from "./ask-end.js";
 import { Continuity } from "./continuity.js";
 import * as qfloor from "./floor.js";
@@ -88,34 +88,34 @@ function settleFacts(): SettleFacts {
 // @ts-ignore: plain .mjs shared with the hooks
 import { note as boardNote, readNotes } from "./cc/workboard.mjs";
 
-// 오른쪽 위 창(헬퍼가 그림)에 상태를 알린다
-// 전용 브라우저를 사용자가 끄면 Stagehand 안쪽에서 처리 안 된 오류가 난다 ("Could not find browser context").
-// 그 하나로 에이드 전체가 죽지 않게 기록만 하고 계속 돈다. 다음 브라우저 일에서 다시 연결한다.
-process.on("unhandledRejection", (e: any) => console.log(`  (처리 안 된 오류, 계속 돌아요: ${String(e?.message ?? e).slice(0, 160)})`));
-// Stagehand는 브라우저가 사라진 뒤 온 응답을 처리하다 그 자리에서 예외를 던지기도 한다. 브라우저 연결 오류만 삼킨다.
+// Report the state to the top-right window (drawn by the helper)
+// If the user quits the dedicated browser, an unhandled error arises inside Stagehand ("Could not find browser context").
+// So that this one error doesn't kill all of Aide, only log it and keep running. Reconnect at the next browser task.
+process.on("unhandledRejection", (e: any) => console.log(`  (unhandled error, still running: ${String(e?.message ?? e).slice(0, 160)})`));
+// Stagehand also sometimes throws an exception on the spot while handling a response that arrives after the browser is gone. Swallow only browser connection errors.
 const BROWSER_GONE = /Could not find browser context|CDP connection closed|CDPConnectionClosed|Target closed|Session closed|Session with given id not found|No target with given id|WebSocket is not open|socket hang up|ECONNREFUSED/i;
 process.on("uncaughtException", (e: any) => {
-  if (BROWSER_GONE.test(String(e?.message ?? e))) return console.log(`  (전용 브라우저 연결 오류, 계속 돌아요: ${String(e?.message ?? e).slice(0, 120)})`);
+  if (BROWSER_GONE.test(String(e?.message ?? e))) return console.log(`  (dedicated browser connection error, still running: ${String(e?.message ?? e).slice(0, 120)})`);
   console.error(e);
   process.exit(1);
 });
 
 const UI = resolve("data/ui.json");
-let spokeToday = false; // 오늘 말을 한 번 걸었다 (아침 정리, morning). 위에 둔다: 켜지는 중의 조용함 확인이 먼저 부른다
-let closing: string[] = []; // "닫을까요?"에 걸린 보관 물음
+let spokeToday = false; // Has spoken to the user once today (morning briefing, morning). Kept up here: the quietness check during startup calls it first
+let closing: string[] = []; // The pending question about keeping it, attached to "shall I close it?"
 let heard = "";
-let tool = ""; // 지금 쓰는 도구 (오른쪽 위 창에 보여준다)
+let tool = ""; // The tool in use now (shown in the top-right window)
 let lastMode = "idle";
 let lastReply: string | undefined;
-let extra: Record<string, unknown> = {}; // 스킬이 더하는 값: pack, role, list, receipt
-// 내 차례의 상자 (2026-12-07, 이유: 손을 뗀 뒤에도 남았다가 에이드가 말하면 접는다): 누른 동안은 "listening", 뗀 뒤 그 말을
-// 처리하기 시작할 때까지는 "thinking". 그 사이의 다른 갱신(뒤에서 도는 역할의 단계, 지난 차례의 마무리·멈춤)은 상태와 대답을 바꾸지 못한다.
-// 예전에는 뗀 뒤에도 마지막 상태("listening", 또는 지난 대답이 든 "idle")를 다시 써서 상자가 접혔다 펴졌다 했다.
+let extra: Record<string, unknown> = {}; // Values added by skills: pack, role, list, receipt
+// The box during my turn (2026-12-07, reason: it stayed after the key was released, then folded when Aide spoke): "listening" while held, and "thinking"
+// from release until processing of those words starts. Other updates in between (steps of a role running in the background, the wrap-up or stop of the last turn) can't change the state or the answer.
+// Before, the last state ("listening", or "idle" holding the previous answer) was written again after release, so the box kept folding and unfolding.
 let floor: "listening" | "thinking" | null = null;
-const releaseFloor = () => { if (floor === "thinking") floor = null; }; // 그새 다시 누른 것("listening")은 건드리지 않는다
-// 사용자의 차례인지 (아래에서 inTurn · userTalking이 생기면 채운다: 상자는 그 전에도 쓰인다)
+const releaseFloor = () => { if (floor === "thinking") floor = null; }; // Don't touch a press made again in the meantime ("listening")
+// Whether it is the user's turn (filled in once inTurn and userTalking exist below: the box is used before then too)
 let userTurn = () => false;
-// 상자에 붙일 답 버튼 (src/ask-buttons.ts 한 곳에서 정한다: 상자 앱은 받은 대로 그린다)
+// The answer buttons to attach to the box (decided in one place, src/ask-buttons.ts: the box app draws them as received)
 // (the first run's own questions are answered in words: no buttons, as designed)
 let firstRunLeads = false;
 const buttons = () => firstRunLeads ? { asks: false, picks: [] } : boxButtons(lastReply ?? "", qfloor.current(), !(process.env.VS_LOCALE ?? "ko").startsWith("en"));
@@ -123,15 +123,15 @@ let shownButtons = "";
 function ui(mode: string, reply?: string) {
   if (floor) { mode = floor; reply = ""; }
   if (mode === "idle") tool = "";
-  lastMode = mode; // 바라는 모양: 물음이 자리를 비우면 이것으로 다시 쓴다 (아래 answerWatch)
+  lastMode = mode; // The desired appearance: when the question steps aside, write again with this (answerWatch below)
   if (reply !== undefined) lastReply = reply;
-  // 물음이 답을 기다리는 동안 뒤에서 온 일(역할의 끝 알림 차례)은 상자를 "생각 중"으로 못 바꾼다: 답 버튼이 남는다 (src/answer-wait.ts)
+  // While a question is waiting for an answer, work arriving from the background (a turn for a role's finish notice) can't change the box to "thinking": the answer buttons stay (src/answer-wait.ts)
   const shown = floor ? mode : boxMode(mode, userTurn());
   const b = buttons();
   shownButtons = JSON.stringify(b);
   let json = JSON.stringify({ mode: shown, heard, tool, ...(reply !== undefined ? { reply } : {}), ...b, ...extra });
   if (isEn()) {
-    // 영어: 코드에 적혔거나 쌓여 있던 한국어는 보일 때만 바꾼다 (src/lang.mjs). 모르는 글은 받아 온 뒤 다시 쓴다.
+    // English: Korean written in the code or piled up is converted only when shown (src/lang.mjs). Unknown text is written again after it has been fetched.
     const missing: string[] = [];
     json = JSON.stringify(english(JSON.parse(json), missing, koreanAsked ? ["reply"] : []));
     if (missing.length) void translate(missing).then(() => { if (missing.some((t) => cached(t) !== null)) ui(lastMode, lastReply); });
@@ -141,9 +141,9 @@ function ui(mode: string, reply?: string) {
   }
   try { writeFileSync(UI, json); } catch {}
 }
-// 사용자가 뜻을 한국어로 물은 차례: 그 대답의 한국어는 그대로 둔다
+// A turn where the user asked about meaning in Korean: keep the Korean in that answer as is
 let koreanAsked = false;
-let listAt = 0; // 목록(예: 음악 고르기)을 띄운 시각
+let listAt = 0; // The time a list (e.g. choosing music) was put up
 function uiPatch(patch: UiPatch) {
   if (patch.list) listAt = Date.now();
   for (const [k, v] of Object.entries(patch)) {
@@ -152,58 +152,58 @@ function uiPatch(patch: UiPatch) {
   }
   ui(lastMode, lastReply);
 }
-// 다시 켜기에서 켜진 것이면 (D59, src/restart-view.ts): 상자 파일을 처음 쓰기 전에 "다시 켜는 중"과 끄기 전의 역할 상자를 넣어 둔다.
-// 꺼지지 않고 남은 상자가 그것을 보이는 중이라, 켜지는 동안 단계와 상자가 사라졌다 나타나지 않는다. 상자는 아래 roles에 다시 넣는다.
+// If started by a restart (D59, src/restart-view.ts): before writing the box file for the first time, put in "restarting" and the role boxes from before shutdown.
+// The box that stayed on without closing is showing them, so steps and boxes don't disappear and reappear during startup. The boxes are put into roles below again.
 const BOXES = resolve(memory.AIDE_HOME(), "work", "boxes.json");
 const bootRestart = restartBoot(RESTART_DIR());
 if (bootRestart) extra.restart = bootRestart;
 const keptBoxes = loadBoxes(BOXES, { skip: lastDrained() });
 if (keptBoxes.length) extra.roles = keptBoxes;
 
-recorder.onChange((rec) => uiPatch({ rec })); // 녹화 중이면 상자에 녹화 줄
-// 브라우저 위 "지원서 채우기" 버튼은 쓰지 않는다 (2026-11-20): 지원서 채우기는 에이드에게 말해서 한다.
+recorder.onChange((rec) => uiPatch({ rec })); // If recording, a recording line in the box
+// The "Fill application" button over the browser is not used (2026-11-20): filling an application is done by telling Aide.
 
-// 목소리: Supertonic (한국어 F1, 영어 F4). tts/.venv가 없으면 macOS say로 대신한다.
+// Voice: Supertonic (Korean F1, English F4). If tts/.venv is missing, use macOS say instead.
 startVoice((l) => console.log(l));
-uiPatch({ speed: getSpeed() } as any); // 에이드 상자의 배속 버튼
-uiPatch({ history: settings().showHistory } as any); // 도구 줄을 늘 보일지 (설정)
-// Whisper(로컬 받아쓰기)는 Claude Code 받아쓰기를 쓰는 동안 띄우지 않는다 (2026-11-26, 이유: 인터넷이 끊기면 뇌도 못 도니
-// 예비 받아쓰기는 의미가 없다). 메모리 2.6GB가 빈다. Claude Code 쪽에서 글이 안 오면 macOS 받아쓰기 결과를 쓴다.
-// 다시 켜려면 VS_STT=whisper, Claude Code 받아쓰기를 끄면(VS_CC_VOICE=0) 예전처럼 Whisper가 1순위다.
+uiPatch({ speed: getSpeed() } as any); // The playback speed button in the Aide box
+uiPatch({ history: settings().showHistory } as any); // Whether to always show the tool line (setting)
+// Whisper (local dictation) is not launched while Claude Code dictation is in use (2026-11-26, reason: if the internet drops, the brain can't run either,
+// so a backup dictation is pointless). This frees 2.6GB of memory. If no text comes from the Claude Code side, the macOS dictation result is used.
+// To turn it on again use VS_STT=whisper; if Claude Code dictation is turned off (VS_CC_VOICE=0), Whisper is first choice as before.
 if (process.env.VS_CC_VOICE === "0" || process.env.VS_STT === "whisper") startWhisper((l) => console.log(l));
-else console.log("받아쓰기 예비: macOS (Whisper는 꺼 둠. 켜려면 VS_STT=whisper)");
+else console.log("Dictation fallback: macOS (Whisper is off. To turn it on, set VS_STT=whisper)");
 
 let thinking = false;
-// 사용자 차례 (2026-12-05, 이유: 사용자가 말할 때는 기다렸다가 그 답이 끝난 뒤에 잇는다):
-// 47초를 말하는 동안 Coder의 보고가 그 위로 소리 나기 시작했고, 말은 "예를 들면은 어"에서 끝나 보내졌다. 사용자가 말하는 동안
-// (키를 누른 때부터 받아쓴 글이 오기까지)과 그 말에 대답하는 동안은 역할의 말을 미뤄 둔다(held). 대답이 끝나고 조용해지면 그때 말한다.
-// 역할이 말하던 중에 사용자가 말을 시작하면 그 말은 끊고, 아직 못 한 문장은 미뤄 뒀다가 이어서 한다.
-let talkDown = false;   // 듣는 중 (down ~ up/cancel)
-let transcribing = 0;   // 뗀 뒤 받아쓴 글을 기다리는 녹음 수
-let inTurn = 0;         // handle()이 사용자의 말을 처리하는 중
-type Held = { text: string; by?: string; line?: boolean; stale?: boolean; direct?: boolean; task?: string }; // stale: 지난 말에 대한 Aide의 대답 (새 말이 오면 버린다). direct: 끝난 일 보고를 사용자가 고른 것 (다시 대기열로 보내지 않는다)
+// The user's turn (2026-12-05, reason: while the user is talking, wait, and continue after the answer to it is done):
+// while the user spoke for 47 seconds, the Coder's report started sounding over it, and the words ended at "for example, uh" ("예를 들면은 어") and were sent. While the user is talking
+// (from the key press until the dictated text arrives) and while those words are being answered, a role's speech is put off (held). It is spoken once the answer is done and it is quiet.
+// If the user starts talking while a role is speaking, that speech is cut off, and the sentences not yet said are put off and then continued.
+let talkDown = false;   // Listening (down ~ up/cancel)
+let transcribing = 0;   // Number of recordings waiting for dictated text after release
+let inTurn = 0;         // handle() is processing the user's words
+type Held = { text: string; by?: string; line?: boolean; stale?: boolean; direct?: boolean; task?: string }; // stale: Aide's answer to earlier words (discarded when new words come). direct: a finished-work report the user chose (not sent back to the queue)
 let held: Held[] = [];
 const userTalking = () => talkDown || transcribing > 0;
 userTurn = () => inTurn > 0 || userTalking();
-const answerWatch = new AnswerWatch(); // 물음이 자리를 비우면 미뤄 둔 "생각 중"을 그때 보인다 (src/answer-wait.ts)
-// 에이드가 아직 일하는 중인가: 이번 말을 처리하는 중일 때만. 맡긴 역할이 뒤에서 일하는 것은 에이드가 바쁜 것이 아니다
-// (2026-12-03, 이유: 맡긴 뒤에는 바로 다음 말을 받을 수 있어야 한다).
-// 일하는 모습은 역할 상자에만 보인다. 상자가 접혔다 펴지는 것은 헬퍼가 막는다: 도는 역할이 있으면 쉬는 중이어도 접지 않는다.
+const answerWatch = new AnswerWatch(); // When the question steps aside, show the deferred "thinking" then (src/answer-wait.ts)
+// Is Aide still working: only while it is processing these words. A delegated role working in the background does not make Aide busy
+// (2026-12-03, reason: right after delegating, it must be able to take the next words).
+// The working state shows only in the role boxes. The helper prevents the box from folding and unfolding: if there is a running role, it doesn't fold even while idle.
 const stillWorking = () => thinking;
-// 대답 전체: 기록한다. spoken=true면 이미 문장 단위로 말하는 중이라 다시 말하지 않는다 (자막은 문장 단위).
-// 대답을 소리 조각으로 나누기 (문장, 첫 쉼표, 조각 사이가 비지 않게 앞쪽 조각을 짧게): src/speech-plan.ts
-// 이어 듣기 칩: Aide의 마지막 말이 물음이면, 말을 시작할 때 무엇에 대한 대답으로 받는지 상자에 보인다 (src/continuity.ts)
+// The whole answer: record it. If spoken=true it is already being spoken sentence by sentence, so don't say it again (captions are per sentence).
+// Splitting the answer into sound chunks (sentences, first comma, shorter chunks at the front so there are no gaps between chunks): src/speech-plan.ts
+// Continue-listening chip: if Aide's last words were a question, show in the box, when the user starts talking, what the words will be taken as an answer to (src/continuity.ts)
 const continuity = new Continuity({ patch: (v) => uiPatch({ continuing: v } as any) });
-// 끝난 일 보고의 대기열 (src/inbox.ts, 2026-12-06): 대화 중에 끝난 역할의 보고는 바로 말하지 않고, 대답이 끝나면 한 문장으로
-// "지금 들으실래요?"라고 한 번만 묻는다. 상자에는 기다리는 보고가 목록으로, 줄마다 "지금 듣기 · 넘기기"와 함께 보인다.
-// 소리 내어 한 물음은 답을 들을 때까지 하나만 나간다 (src/floor.ts): 그동안 대기함과 이어하기는 다음 것을 묻지 않는다
-// 둘러보기 (src/show.ts, 2026-12-07): 듣겠다고 한 순간 코드가 그 탭을 띄우고 대본을 튼다. 트는 동안은 다른 것을 묻거나 읽지 않는다.
+// Queue of finished-work reports (src/inbox.ts, 2026-12-06): a report from a role that finishes during a conversation isn't said right away; once the answer is over, it asks in one sentence
+// "Do you want to hear it now?" just once. The box shows the waiting reports as a list, each line with "Listen now · Skip".
+// Only one question spoken aloud goes out until its answer is heard (src/floor.ts): meanwhile the inbox and resume don't ask the next one
+// Tour (src/show.ts, 2026-12-07): the moment the user says they'll listen, the code brings up that tab and plays the script. While it plays, nothing else is asked or read.
 const tour = new TourPlayer({
   connect: () => ensureMux(),
   raise: () => void runJxaViaHelper('function run() { Application("Google Chrome").activate(); return "ok"; }', "").catch(() => {}),
   log: (l) => console.log(l),
 });
-// 누가 틀었든 (역할이 직접 틀어도) 투어가 돌고 있다고 알리는 동안은 걸음 사이의 조용함도 말하는 중이다
+// No matter who started it (even if a role started it directly), while the tour is reported as running, the quiet between steps also counts as speaking
 const narration = new Narration();
 const explaining = () => tour.busy() || narration.busy();
 function showWork(i: Showing) {
@@ -220,41 +220,41 @@ const inbox = new Inbox({
   followed: (old, task) => overtaken(old, task),
   show: (i) => showWork(i),
   floorBusy: () => userTalking() || inTurn > 0 || isSpeaking() || held.length > 0 || explaining(),
-  // 못 들은 끝난 일 보고는 에이드가 다시 켜져도 남는다
+  // Unheard finished-work reports remain even after Aide is restarted
   file: resolve(memory.AIDE_HOME(), "work", "inbox.json"),
   speak: (t, by, task) => say(t, false, by, true, task),
-  // 사용자가 물은 것의 답이 아직 안 온 동안에는 다른 보고를 말하지 않는다 (2026-12-07)
+  // While the answer to something the user asked hasn't arrived yet, no other report is said (2026-12-07)
   answerPending: () => brain.answerPending(),
-  patch: (v) => { uiPatch({ inbox: v } as any); syncUnheard(); }, // 보고 대기 상자도 함께 (아래 syncUnheard)
+  patch: (v) => { uiPatch({ inbox: v } as any); syncUnheard(); }, // The waiting-reports box too (syncUnheard below)
   reportBy: REPORT_BY,
   ko: () => !(process.env.VS_LOCALE ?? "ko").startsWith("en"),
   log: (l) => console.log(l),
-  // 다시 켠 뒤와 읽기 직전: 지금 상태로 견준다 (src/settled.ts)
+  // After a restart and right before reading: compare against the current state (src/settled.ts)
   settle: (i) => {
     const r = nowText(i, settleFacts());
     return { text: r.text, why: r.over ? (r.over.why === "followed" ? L(`${r.over.by ?? ""}에게 이어서 맡김`, `handed on to ${r.over.by ?? "another role"}`).trim() : L("그 뒤 다시 켬", "restarted since")) : undefined };
   },
   parentOf: (task) => followsOf().get(task),
 });
-// 지난번에 하다 끊긴 일 (src/resume.ts, 2026-12-06): 에이드가 켜질 때 한 번 찾아, 상자에 "이어서 하기 · 그만두기"를 보이고 한 문장으로 묻는다.
-// 끝난 일 대기열과 서로 끼어들어 묻지 않는다 (서로의 물음을 '대답을 기다리는 중'으로 본다).
+// Work cut off partway last time (src/resume.ts, 2026-12-06): looked for once when Aide starts up, showing "Continue · Stop" in the box and asking in one sentence.
+// It and the finished-work queue don't cut in on each other with questions (each treats the other's question as 'waiting for an answer').
 const resume = new Resume({
   floorBusy: () => userTalking() || inTurn > 0 || isSpeaking() || held.length > 0 || explaining(),
   speak: (t, by) => say(t, false, by || undefined, true),
   patch: (v) => uiPatch({ resume: v } as any),
-  // 다시 켜기 단계의 "끊긴 일 이어 맡기기"는 메인이 맡을 차례를 마치면 체크한다 (src/restart-view.ts resumeHanded)
+  // The "hand over interrupted work to continue" item in the restart steps is checked once the main agent finishes its handing-over turn (src/restart-view.ts resumeHanded)
   continueRoles: (tasks, how) => void brain.resumeCut(tasks, how).finally(() => restarter.progress?.resumeHanded()),
-  // 켜지면 끊긴 일은 묻지 않고 바로 이어서 한다 (2026-12-06, 이유: 다시 켜면 말하지 않아도 바로 이어서). 설정 autoResume: false면 예전처럼 묻는다.
+  // On startup, interrupted work is continued right away without asking (2026-12-06, reason: after a restart it should continue right away without being told). With the setting autoResume: false, it asks as before.
   auto: () => (settings() as any).autoResume !== false,
   autoOk: (i) => i.kind !== "role" || brain.canAutoResume(i.task),
-  // 메인이 restart 도구로 계획해서 다시 켰다 (src/restart.ts): 정리하고 멈춘 역할은 짧은 사이 반복·개수 제한 없이 모두 이어 한다
+  // The main agent restarted by plan with the restart tool (src/restart.ts): roles that were wrapped up and stopped are all continued, without the short-interval repeat and count limits
   planned: () => !!plannedStart(),
   note: (text, details) => { act(text, { icon: "sf:arrow.clockwise", state: "done", details }); },
   ko: () => !(process.env.VS_LOCALE ?? "ko").startsWith("en"),
   log: (l) => console.log(l),
 });
-// 다시 켜진 뒤 첫 인사 (src/restart-brief.ts, 2026-12-09): 계획해서 다시 켠 뒤에만, 끝난 일 · 이어서 하는 일 · 듣기 대기 수를 한 번 말한다.
-// 평소 켜짐에는 하지 않고, 답을 기다리는 물음이 열려 있으면 말하지 않고 기다린다 (상자를 건드리지 않는다).
+// First greeting after a restart (src/restart-brief.ts, 2026-12-09): only after a planned restart, it says once what work finished, what is being continued, and how many are waiting to be heard.
+// It isn't done on an ordinary startup, and if a question waiting for an answer is open, it waits without speaking (it doesn't touch the box).
 const restartBrief = new RestartBrief({
   restarted: !!bootRestart && !firstRunCard.step(), // in the first run its own line says "I'm back."
   speak: (t) => say(t, false, BRIEF_BY, true),
@@ -262,38 +262,38 @@ const restartBrief = new RestartBrief({
   asking: () => qfloor.open(),
   ko: () => !(process.env.VS_LOCALE ?? "ko").startsWith("en"),
 });
-// 코드가 모델 없이 한 말과 받은 대답 (이유: 코드가 던진 물음에 대한 대답인데 메인이 맥락을 놓쳤다):
-// 대기함이 "들으실래요?"라고 묻고, 첫 "네"를 코드가 받아 보고("… 둘러볼까요?")를 읽었다. 메인은 그 물음도, 대답도, 읽은 보고도
-// 몰라서 두 번째 "네"에 엉뚱하게 되물었다. 이제 그 사이에 코드가 말하고 받은 것을 다음 차례에 메인에게 함께 준다.
-// 기록(history)에도 남긴다: 그때는 코드가 읽은 보고의 "say" 줄이 없어서 무엇이 나갔는지 로그로 알 수 없었다.
+// What the code said without the model and the answer it got (reason: it was an answer to a question the code asked, but the main agent missed the context):
+// the inbox asked "Do you want to hear it?", and the code took the first "yes" and read the report ("… shall we take a look?"). The main agent knew nothing of that question,
+// answer, or the report that was read, so on the second "yes" it asked back something off the mark. Now what the code said and received in between is given to the main agent with its next turn.
+// It is also kept in the history: back then there was no "say" line for the report the code read, so the log couldn't show what had gone out.
 const codeTalk = new CodeTalk(); // src/code-talk.ts
 const noteCode = (line: string) => codeTalk.note(line);
 const takeCodeTalk = () => codeTalk.take();
-const CODE_BY: Record<string, string> = { [INBOX_BY]: "끝난 일 대기함이 물음", [RESUME_BY]: "끊긴 일 이어하기가 물음", [REPORT_BY]: "끝난 일 보고를 읽음", [BRIEF_BY]: "다시 켜진 뒤 첫 인사를 함", [LOGIN_BY]: "Claude 로그인이 끝나서 코드가 말함" };
+const CODE_BY: Record<string, string> = { [INBOX_BY]: "The finished-work inbox asked", [RESUME_BY]: "The resume-interrupted-work prompt asked", [REPORT_BY]: "Read out a finished-work report", [BRIEF_BY]: "Gave the first greeting after restarting", [LOGIN_BY]: "The code spoke because the Claude login finished" };
 function say(text: string, spoken = false, by?: string, direct = false, task?: string, translated = false) {
-  // 영어: 코드에 적힌 한국어 말은 번역을 먼저 받아 온다. 대기함·미룬 말에는 원문이 남고, 영어는 말할 때만 쓴다
+  // English: for Korean speech written in the code, the translation is fetched first. The original stays in the inbox and deferred speech, and English is used only when speaking
   const toEn = isEn() && !(koreanAsked && !by) && needsEn(text);
   if (toEn && !translated && cached(text) === null) { void translate([text]).then(() => say(text, spoken, by, direct, task, true)); return; }
-  // 끝난 일 보고가 끊겨 미뤄졌다가 돌아온 것: 바로 말하지 않고 대기열로 (사용자가 고른다). 대기열이 묻던 말은 버린다 (다시 묻지 않는다)
+  // A finished-work report that was cut off, deferred, and came back: not said right away but put in the queue (the user chooses). The question the queue was asking is dropped (not asked again)
   if (!spoken && !direct && by === REPORT_BY) { inbox.putBack(text); return; }
   if (!spoken && !direct && (by === INBOX_BY || by === RESUME_BY)) return;
-  // 사용자 차례에는 말하지 않고 미룬다: 말하는 중이면 누구의 말이든, 사용자의 말에 대답하는 중이면 역할의 말
+  // Not said during the user's turn but deferred: anyone's speech while the user is talking, and a role's speech while answering the user's words
   if (!spoken && (userTalking() || (by && inTurn > 0))) {
     held.push({ text, by, stale: !by && inTurn > 0, direct, task });
-    console.log(`  (사용자 차례라 ${by ? roles.get(by)?.role ?? "역할" : "Aide"}의 말을 미뤄 둠)`);
+    console.log(`  (it's the user's turn, so holding what ${by ? roles.get(by)?.role ?? "a role" : "Aide"} has to say)`);
     return;
   }
   if (!spoken) {
-    // 코드가 소리로 낸 말 (대기함·이어하기의 물음, 대기함이 읽은 보고): 메인에게 다음 차례에 알리고, 기록에 남긴다
+    // Speech the code said aloud (inbox and resume questions, reports the inbox read): told to the main agent on its next turn and kept in the history
     if (by && CODE_BY[by] && (by !== REPORT_BY || direct)) {
-      noteCode(`${CODE_BY[by]}${task ? ` (일 id: ${task})` : ""}: "${text}"`);
-      // "say"가 아니라 "spoken": 보고는 도착할 때 이미 "say"(by aide:report)로 적혀 있다. 이 줄은 그것이 실제로 소리로 나간 때다
+      noteCode(`${CODE_BY[by]}${task ? ` (task id: ${task})` : ""}: "${text}"`);
+      // "spoken", not "say": the report is already written as "say" (by aide:report) when it arrives. This line is when it actually went out as sound
       emit({ type: "spoken", text, by, ...(task ? { task } : {}) } as any);
     }
     continuity.said(text, by);
-    // 역할 상자의 보고를 소리로 읽었다: 그 상자에 물음이 있으면 그 역할(cc/main.ts listen)이 그 물음을 들은 물음으로 올린다 (src/floor.ts)
+    // A report in a role's box was read aloud: if that box has a question, the role (cc/main.ts listen) raises it as a question that has been heard (src/floor.ts)
     if (task) brain.readAsk(task);
-    // 읽는 보고의 카드는 펼친다 (src/box-tidy.ts: 듣는 것만 펼침)
+    // The card of the report being read is expanded (src/box-tidy.ts: only what is being listened to is expanded)
     uiPatch({ reading: task ?? null } as any);
   }
   if (toEn) {
@@ -304,17 +304,17 @@ function say(text: string, spoken = false, by?: string, direct = false, task?: s
   // the lock (src/en-guard.mjs): a failed translation is never said in Korean; only what is left in English is said
   if (isEn() && !(koreanAsked && !by)) text = enOnly(text, "");
   if (!spoken && !text.trim()) return;
-  // 설계: 역할 상자는 작게, 말은 Aide 상자에서. every word is shown in Aide's box. `by` (a role, or REPORT_BY
+  // Design: role boxes stay small and speech happens in Aide's box. every word is shown in Aide's box. `by` (a role, or REPORT_BY
   // for the main retelling a role's report) still decides when it may be said (held above) and is kept per sentence, so an
   // interrupted report is said later (holdUnspoken).
-  console.log(`${by ? roles.get(by)?.role ?? "Aide (역할 보고)" : "Aide"}: ${text}`);
+  console.log(`${by ? roles.get(by)?.role ?? "Aide (role report)" : "Aide"}: ${text}`);
   if (process.env.VS_MUTE) {
     if (!spoken) ui("speaking", text);
     return;
   }
   partial = "";
-  // 한 번에 온 대답도 문장으로 나눠 대기열에 넣는다: 글은 전체가 한 번에 보이고(흐리게), 말하는 데까지 진해진다(싱크).
-  // 앞에서 말하던 문장을 끊지 않고 이어서 말한다(끊김 방지). 새 말(turn)·멈춤만 말을 끊는다.
+  // Even an answer that arrives all at once is split into sentences and queued: the whole text is visible at once (dimmed) and turns solid up to where it has been spoken (sync).
+  // It continues speaking without cutting off the sentence being spoken before (prevents interruption). Only new speech (turn) or stop cuts speech off.
   if (!spoken) {
     // a report that comes after the turn's reply was said starts a fresh caption (the box shows the report, not both)
     if (by && !isSpeaking()) { queued = []; queuedBy = []; spokenSoFar = []; }
@@ -322,10 +322,10 @@ function say(text: string, spoken = false, by?: string, direct = false, task?: s
     caption();
     whenIdle(() => ui(stillWorking() ? "thinking" : "idle", by ? queued.filter((_, i) => queuedBy[i] === by).join(" ") || text : keepQuestion(queued.filter((_, i) => !queuedBy[i]).join(" "), text)));
   }
-  // 문장 단위로 말한 대답: 다 말한 뒤에는 대답 전문을 남긴다 (말하는 동안은 말한 데까지 쌓인다)
+  // An answer spoken sentence by sentence: after it has all been said, the full text of the answer is left (while speaking, it builds up to where it has been said)
   else whenIdle(() => ui(stillWorking() ? "thinking" : "idle", text));
 }
-// 대답이 생기는 대로 문장 하나씩 바로 말한다. 자막은 "지금 말하고 있는 문장" 하나만 보여준다.
+// As the answer is generated, it is spoken right away one sentence at a time. The caption shows only the one "sentence being spoken now".
 let partial = "";
 function sentence(text: string) {
   if (userTalking()) { held.push({ text, line: true, stale: inTurn > 0 }); return; }
@@ -333,17 +333,17 @@ function sentence(text: string) {
   speakLine(text);
   caption();
 }
-// 자막 (2026-11-26, 이유: 전체를 한 번에 보이고 말하는 곳을 따라간다):
-// 대답 글은 이미 다 만들어져 있다. 그래서 전체를 한 번에 흐리게 보여 주고, 목소리가 가 있는 데까지 진하게 바꾼다.
-// 예전에는 말하기 시작한 문장까지만 한 글자씩 내보냈다 (읽는 사람이 뒤에 뭐가 올지 볼 수 없었다).
-//   queued      이번 말에서 말하려고 넣은 문장 (목소리에 넘긴 모양 그대로)
-//   spokenSoFar 그중 말하기 시작한 문장
-// 상자에는 reply(전체 글)와 함께 said(지금 문장이 시작하는 자리) · sayTo(지금 문장이 끝나는 자리)를 넘긴다.
-// 문장마다 누구의 말인지(by: 역할 상자의 작업 번호, 없으면 Aide) 함께 둔다: 말하는 상자의 글만 진해진다.
+// Captions (2026-11-26, reason: show everything at once and follow where the speaking is):
+// The answer text has already been fully generated. So the whole thing is shown dimmed at once, and it turns solid as far as the voice has reached.
+// Previously, text was sent out one character at a time only up to the sentence that had started being spoken (the reader couldn't see what was coming next).
+//   queued      sentences put in to be said in this utterance (in exactly the form handed to the voice)
+//   spokenSoFar those of them that have started being spoken
+// Along with reply (the whole text), the box is given said (where the current sentence starts) · sayTo (where the current sentence ends).
+// Each sentence also keeps whose speech it is (by: the role box's task number, or Aide if absent): only the text in the speaking box turns solid.
 let queued: string[] = [];
 let queuedBy: (string | undefined)[] = [];
 let spokenSoFar: string[] = [];
-const forVoice = (t: string) => t.replace(/[*_`#]/g, "").trim(); // voice.ts의 enqueue가 하는 손질과 같다
+const forVoice = (t: string) => t.replace(/[*_`#]/g, "").trim(); // Same cleanup as enqueue in voice.ts does
 /** The first run's lines: each stands alone on the card, not under the ones said before it */
 function sayAlone(l: string) { if (!isSpeaking() && !held.length) { queued = []; queuedBy = []; spokenSoFar = []; } say(l); }
 /** Aide's own lines of a phase that is over: the one being said is cut, the waiting ones are dropped (roles keep theirs) */
@@ -363,13 +363,13 @@ function speakLine(text: string, by?: string) {
 }
 function caption() {
   const k = spokenSoFar.length;
-  // 말하기 시작한 문장들이 넣은 문장들의 앞부분과 같을 때만 전체를 보여 준다. 다른 길로 들어온 말이 섞였으면 말한 데까지만.
+  // The whole text is shown only when the sentences that have started being spoken match the beginning of the queued sentences. If speech that came in another way is mixed in, only up to what has been said.
   const whole = queued.length >= k && spokenSoFar.every((x, i) => queued[i] === x);
   const by = whole && k ? queuedBy[k - 1] : whole ? queuedBy[0] : undefined;
-  // 지금 말하는 사람의 문장만 모은다 (Aide 상자와 역할 상자가 각자 자기 말만 갖는다)
+  // Collect only the sentences of whoever is speaking now (Aide's box and role boxes each hold only their own speech)
   const idx = whole ? queued.map((_, i) => i).filter((i) => queuedBy[i] === by) : spokenSoFar.map((_, i) => i);
   const list = idx.map((i) => (whole ? queued : spokenSoFar)[i]);
-  const at = Math.max(0, idx.filter((i) => i < k).length); // 이 사람의 문장 중 말하기 시작한 수
+  const at = Math.max(0, idx.filter((i) => i < k).length); // Number of this speaker's sentences that have started being spoken
   const said = at > 1 ? list.slice(0, at - 1).join(" ").length + 1 : 0;
   extra.said = said;
   extra.sayTo = at ? said + list[at - 1].length : 0;
@@ -381,40 +381,40 @@ let lineSound: { at: number; ms?: number } | null = null, lineText = "";
 onSentenceStart((text, speechMs, startAt) => {
   lineSound ??= { at: startAt, ms: text === lineText && speechMs ? speechMs : undefined };
   spokenSoFar.push(text);
-  extra.sayMs = speechMs || null; // 자막이 이 문장을 이 시간 동안 따라간다 (2026-12-02: 고정 글자 속도는 목소리보다 35% 앞섰다)
-  extra.sayAt = startAt; // 소리가 시작할 시각: 글은 그보다 먼저 와서, 줄이 먼저 올라오고 낱말이 소리보다 조금 먼저 진해진다
+  extra.sayMs = speechMs || null; // The caption follows this sentence over this duration (2026-12-02: a fixed character speed ran 35% ahead of the voice)
+  extra.sayAt = startAt; // The time the sound will start: the text arrives before that, so the line comes up first and words turn solid slightly ahead of the sound
   caption();
 });
-const stopSpeaking = () => { stop(); queued = spokenSoFar.slice(); queuedBy = queuedBy.slice(0, queued.length); }; // 끊으면 아직 말하지 않은 문장은 자막에서도 뺀다
-/** 사용자가 말을 시작했다: 말을 끊는다. 끊은 말은 다시 하지 않고, 아직 시작도 못 한 다른 사람의 말만 미뤄 둔다
- *  (src/cut-speech.ts). 설정 repeatCut = 1이면 역할이 하던 말을 끊긴 문장부터 다시 한다. Aide 자신의 대답은 새 말이 대신한다. */
+const stopSpeaking = () => { stop(); queued = spokenSoFar.slice(); queuedBy = queuedBy.slice(0, queued.length); }; // When cut off, sentences not yet spoken are removed from the captions too
+/** The user started talking: speech is cut off. Speech that was cut off is not repeated; only other speakers' speech that hadn't even started is deferred
+ *  (src/cut-speech.ts). With the setting repeatCut = 1, what a role was saying is repeated from the cut-off sentence. Aide's own answer is replaced by the new speech. */
 function holdUnspoken() {
   if (!isSpeaking()) return stopSpeaking();
   const k = spokenSoFar.length;
   const repeat = settings().repeatCut === 1;
-  const from = Math.max(0, k - 1); // 지금 말하던 문장
+  const from = Math.max(0, k - 1); // The sentence that was being spoken
   const back: Held[] = cutBack(queued, queuedBy, k, repeat);
-  if (queued.length - from > 1 && queuedBy.slice(from).includes(REPORT_BY)) brain.readAsk(null); // 보고의 물음까지 못 갔다
+  if (queued.length - from > 1 && queuedBy.slice(from).includes(REPORT_BY)) brain.readAsk(null); // Didn't get as far as the report's question
   stopSpeaking();
   if (!back.length) return;
-  // 다시 할 문장은 자막에서도 뺀다 (상자에 같은 문장이 두 번 쌓이지 않게)
+  // Sentences to be repeated are also removed from the captions (so the same sentence doesn't pile up twice in the box)
   if (repeat) { spokenSoFar = spokenSoFar.slice(0, from); queued = spokenSoFar.slice(); queuedBy = queuedBy.slice(0, queued.length); }
   held = [...back, ...held];
-  console.log(`  (사용자가 말을 시작해서 ${back.map((b) => roles.get(b.by!)?.role ?? "역할").join(", ")}의 남은 말을 미뤄 둠)`);
+  console.log(`  (the user started talking, so holding the rest of what ${back.map((b) => roles.get(b.by!)?.role ?? "a role").join(", ")} had to say)`);
 }
-// coworker는 하나만 돌아야 한다. 이미 다른 coworker가 대시보드 포트를 쓰고 있으면 그걸 끄고 넘겨받는다.
-// (안 그러면 자동 실행 관리자가 계속 다시 켜고, 포트 충돌로 바로 죽는 루프가 생긴다)
+// Only one coworker must be running. If another coworker is already using the dashboard port, shut it down and take over.
+// (Otherwise the auto-launch manager keeps restarting it, creating a loop where it dies right away from the port conflict)
 try {
   const other = await (await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/info`, { signal: AbortSignal.timeout(1500) })).json();
   if (other?.pid && other.pid !== process.pid) {
-    console.log(`이미 돌고 있는 coworker(pid ${other.pid})를 끄고 이어받아요.`);
+    console.log(`Shutting down the coworker that is already running (pid ${other.pid}) and taking over.`);
     try {
       process.kill(other.pid, "SIGTERM");
     } catch {}
     await new Promise((r) => setTimeout(r, 2000));
   }
 } catch {
-  // 아무것도 안 돌고 있음
+  // Nothing is running
 }
 
 // The port can still be held: another Mac user's Aide (it cannot be taken over), or a copy that is slow to end. Wait for it
@@ -425,66 +425,66 @@ await waitForPort(DASHBOARD_PORT, (line) => {
   if (!process.env.VS_MUTE) spawn("say", [line], { stdio: "ignore" }).on("error", () => {});
 });
 
-// 뗌 신호가 끝내 안 오거나 헬퍼의 마이크가 멈추면 (src/press-watch.ts, 2026-12-07: 10분 넘게 "생각 중"으로 굳었다) 상자만 새로 띄운다.
-// 상자를 끄면 아래 launchHelper의 exit 처리가 듣기 상태를 풀고 다시 띄운다. 숨은 Claude Code(--claude-pty)는 그대로 둔다.
+// If the release signal never arrives or the helper's microphone stops (src/press-watch.ts, 2026-12-07: it stayed stuck on "thinking" for over 10 minutes), only the box is relaunched.
+// When the box is shut down, the exit handling in launchHelper below releases the listening state and relaunches it. The hidden Claude Code (--claude-pty) is left as is.
 const pressWatch = new PressWatch({
   log: (l) => console.log(l),
   onLost: () => { void killBox(); },
-  onRestart: (what) => { console.log(`  (마이크가 멈춘 상자를 새로 띄워요: ${what})`); void killBox(); },
+  onRestart: (what) => { console.log(`  (starting a new box because the mic stopped: ${what})`); void killBox(); },
 });
-// 사용자의 말도, 그 말에 대한 대답도 끝나고 조용해지면 미뤄 둔 말을 한다
+// Once both the user's speech and the answer to it are over and it goes quiet, say the deferred speech
 setInterval(() => {
   pressWatch.tick(!userTalking() && inTurn === 0 && !isSpeaking());
   if (!held.length || userTalking() || inTurn > 0 || isSpeaking()) return;
   const next = held; held = [];
   for (const h of next) h.line ? sentence(h.text) : say(h.text, false, h.by, h.direct, h.task);
 }, 300);
-// 미뤄 둔 말을 다 한 뒤: 끝난 일 보고가 기다리면 한 번 묻는다 (inbox.tick이 조용한지, Aide가 대답을 기다리는지 본다)
-// 다시 켜기가 오는 중에는 (src/restart.ts) 대기함과 이어하기가 묻지 않는다: 끄기 직전에 물음이 나가 잘리지 않게. 보고는 파일에 남아 켜진 뒤에 묻는다.
+// After all the deferred speech has been said: if finished-work reports are waiting, ask once (inbox.tick checks whether it's quiet and whether Aide is waiting for an answer)
+// While a restart is on the way (src/restart.ts), the inbox and resume don't ask: so a question doesn't go out right before shutdown and get cut off. Reports stay in a file and are asked about after startup.
 let restartPause = false;
-let boxUp = false; // 상자 앱이 "ready"를 보냈다 (그 전에는 받아 둔 말을 처리하지 않는다)
+let boxUp = false; // The box app sent "ready" (before that, speech received and held is not processed)
 setInterval(() => {
   if (restartPause) return;
-  // 딴 얘기로 답을 못 받은 물음은 다시 묻지 않고, 조용해지면 자리를 비운다 (src/floor.ts)
+  // A question left unanswered because the talk moved to something else is not asked again, and gives up its place once it goes quiet (src/floor.ts)
   qfloor.tick(!userTalking() && inTurn === 0 && !isSpeaking() && !held.length && !explaining());
   if (answerWatch.ended(userTurn()) && lastMode !== "idle") ui(lastMode, lastReply);
-  else if (JSON.stringify(buttons()) !== shownButtons) ui(lastMode, lastReply); // 모델이 물음이라 판정했거나 물음이 내려갔다
-  restartBrief.tick(); resume.tick(); inbox.tick(); morning(); // 첫 인사가 먼저 (대기함·이어하기의 물음은 그 뒤)
-  // 대화 정리가 있었던 대화의 일이 끝났으면, 말이 빈 때에 새로 열지 한 번 묻는다 (D40, cc/main.ts offerFresh). 위의 물음이 먼저다
+  else if (JSON.stringify(buttons()) !== shownButtons) ui(lastMode, lastReply); // The model judged it to be a question, or the question was taken down
+  restartBrief.tick(); resume.tick(); inbox.tick(); morning(); // The first greeting comes first (inbox and resume questions after it)
+  // When the work of a conversation that had a conversation cleanup is done, ask once, during a gap in speech, whether to open a new one (D40, cc/main.ts offerFresh). The questions above come first
   brain.offerFresh(!busy && !userTalking() && inTurn === 0 && !isSpeaking() && !held.length && !explaining());
 }, 300);
 
-// 역할 상자의 열린 물음도 파일에 남긴다: 다시 켜도 상자의 답 버튼과 "네"가 그 물음에 닿는다 (src/box-store.ts, D59)
+// Open questions in role boxes are also saved to a file: even after a restart, the box's answer buttons and "yes" reach that question (src/box-store.ts, D59)
 keepAsks(resolve(memory.AIDE_HOME(), "work", "asks.json"));
 const brain = new Brain(say, (l) => console.log(l), sentence, (t, who, o) => inbox.arrive(t, who, o), (i) => { if (i.task) inbox.drop(i.task); showWork(i); });
 await brain.init();
 
-// 다시 켜기 (src/restart.ts, 2026-12-07): 메인의 restart 도구가 여기로 온다. 역할 정리 → 말이 끝난 뒤 끄기 → 켜진 뒤 이어 하기를 코드가 한다.
+// Restart (src/restart.ts, 2026-12-07): the main agent's restart tool comes here. Code does the role wrap-up → shutdown after speech ends → continuing after startup.
 const restarter = new Restarter({
   source: getSource,
   speaking: () => isSpeaking() || held.length > 0,
   userTalking,
   pause: (on) => { restartPause = on; },
-  // 코드가 한 말: 기록에 남기고, 메인의 다음 차례에 알린다 ("그래도 켜"가 오면 메인이 force로 다시 부른다)
-  say: (text) => { emit({ type: "say", text, by: "aide:restart" } as any); noteCode(`다시 켜기가 말함: "${text}"`); say(text); if (endsOnMark(text)) void holdForAnswer(text, { log: (l) => console.log(l) })?.catch(() => {}); },
+  // Speech the code said: kept in the history and told to the main agent on its next turn (if "restart anyway" comes, the main agent calls again with force)
+  say: (text) => { emit({ type: "say", text, by: "aide:restart" } as any); noteCode(`The restart flow said: "${text}"`); say(text); if (endsOnMark(text)) void holdForAnswer(text, { log: (l) => console.log(l) })?.catch(() => {}); },
   log: (l) => console.log(l),
   build: () => buildApp(resolve(".")),
   killBox,
-  // 다시 켜는 단계를 상자에 (src/restart-view.ts, D59)
+  // The restart steps in the box (src/restart-view.ts, D59)
   view: (v) => uiPatch({ restart: v } as any),
   ko: () => !(process.env.VS_LOCALE ?? "ko").startsWith("en"),
 });
 setRestarter(restarter);
-if (bootRestart) restarter.progress?.adopt(bootRestart); // 상자가 뜨면 ("ready") "켜졌어요"로 체크한다
-// 다시 켜는 동안 받아 둔 말 (D73): 켜진 뒤(끊긴 일을 이어 맡긴 다음) 또는 중단한 뒤, 조용해지면 한 번에 처리한다
+if (bootRestart) restarter.progress?.adopt(bootRestart); // When the box comes up ("ready"), check it off as "I'm on"
+// Speech received and held during a restart (D73): processed all at once when it goes quiet, after startup (after the interrupted work has been handed over to continue) or after the restart is aborted
 setInterval(() => {
   if (!boxUp || restarter.holding() || restarter.progress?.view?.steps.some((s) => s.key === "resume" && s.state !== "done")) return;
   if (busy || userTalking() || inTurn > 0 || isSpeaking() || held.length) return;
   const text = takeWords();
-  if (text) void handle(text, { note: "[이 말은 에이드를 다시 켜는 동안 사용자가 한 말이야. 그동안 받아 뒀다가 지금 전하는 거니 지금 처리해.]" });
+  if (text) void handle(text, { note: "[The user said this while Aide was restarting. It was held during that time and is being passed on now, so handle it now.]" });
 }, 500);
 
-// 스킬 먼저: 아는 일은 AI 없이 바로 한다 (skills/<이름>/SKILL.md + src/skills/)
+// Skills first: tasks it already knows are done right away without AI (skills/<name>/SKILL.md + src/skills/)
 let skillReply: string[] = [];
 const effects = liveEffects((fn) => brain.withBrowser(fn), (l) => console.log(l));
 const skills = createSkills(
@@ -499,16 +499,16 @@ const skills = createSkills(
   effects,
   log: (l) => console.log(l),
   },
-  skillsDir(), // D100: 모드·언어와 상관없이 안전한 묶음(skills-real, 말 전체 ^…$). 옛 촬영용 묶음은 AIDE_DEMO_SKILLS=1일 때만
+  skillsDir(), // D100: the set that is safe regardless of mode or language (skills-real, the whole utterance ^…$). The old filming set only when AIDE_DEMO_SKILLS=1
 );
-brain.skillRunner = (name, text) => skills.run(name, text); // v2 앞단이 고른 스킬도 같은 코드로
-console.log(`스킬 ${skills.skills.length}개: ${skills.skills.map((s) => s.name).join(", ")}`);
+brain.skillRunner = (name, text) => skills.run(name, text); // Skills picked by the v2 front stage use the same code too
+console.log(`${skills.skills.length} skills: ${skills.skills.map((s) => s.name).join(", ")}`);
 
-// 바로가기 표시와 "이건 아니야" (src/shortcut.ts)
+// Shortcut indicator and "that's not it" (src/shortcut.ts)
 let undoChip: any = null;
 const shortcuts = new Shortcuts({
   patch: (v) => uiPatch({ shortcut: v } as any),
-  stop: () => { stopAll({ roles: false }); }, // "이건 아니야"는 바로가기만 되돌린다: 뒤에서 일하는 역할은 그대로
+  stop: () => { stopAll({ roles: false }); }, // "That's not it" undoes only the shortcut: roles working in the background are left as they are
   idle: async () => { for (let i = 0; busy && i < 60; i++) await new Promise((r) => setTimeout(r, 100)); },
   redo: (text, o) => void handle(text, o),
   chip: (c) => { undoChip = { ...c, state: "done" }; },
@@ -517,18 +517,18 @@ const shortcuts = new Shortcuts({
 });
 
 
-/** 멈추기: 말하기와 앞에서 하던 일(판단, 메인 차례, 스킬 재생)을 끊는다. 뒤에서 일하는 역할은 roles일 때만 멈춘다.
- *  roles: 말로 한 "멈춰"뿐. 상자의 멈추기 버튼과 "이건 아니야"는 역할을 건드리지 않는다: 역할은 제 상자의 멈추기로 멈춘다.
- *  (2026-12-07: 말을 끊으려고 누른 멈추기가 뒤에서 일하던 디자이너까지 멈췄다) */
+/** Stop: cuts off speech and whatever was being done in front (judgment, the main turn, skill replay). Roles working in the background are stopped only when roles is set.
+ *  roles: only a spoken "stop". The box's stop button and "that's not it" do not touch roles: a role is stopped with the stop button on its own box.
+ *  (2026-12-07: a stop pressed to cut off speech also stopped the designer working in the background) */
 function stopAll(o: { roles: boolean; /** the spoken stop, bare or not, also stops a restart that is coming (D73) */ restart?: boolean }): boolean {
-  if ((o.roles || o.restart) && cancelRestart()) console.log("  (다시 켜기 멈춤)"); // 말로 한 "멈춰"만 오는 중인 다시 켜기도 멈춘다 (D73: 상자의 멈추기와 "이건 아니야"는 아니다)
-  cancelReplay(); // 멈춰 있던 스킬 재생도 버린다
+  if ((o.roles || o.restart) && cancelRestart()) console.log("  (restart canceled)"); // Only a spoken "stop" also stops a restart that is on the way (D73: the box's stop and "that's not it" do not)
+  cancelReplay(); // Discard the paused skill replay too
   // a stop ends every open send question, so a later "yes" sends nothing; an unused yes is taken back too
   revokeSendYes();
   qfloor.drop((q) => asksToSend(q.text));
   brain.closeSendAsks();
   const frStopped = firstRunTalk.cancel(); // the first run's running task (src/first-run-talk.ts) ends too
-  tour.stop(); narration.clear(); // 틀던 둘러보기도 멈춘다
+  tour.stop(); narration.clear(); // Also stop the tour that was playing
   releaseFloor();
   if (extra.hold) uiPatch({ hold: null });
   const wasBusy = o.roles ? brain.stop() : brain.stopFront();
@@ -538,25 +538,25 @@ function stopAll(o: { roles: boolean; /** the spoken stop, bare or not, also sto
     ui("idle", L("멈췄어요.", "Stopped."));
     if (wasSpeaking) emit({ type: "stopped", text: L("말하기 멈춤", "Stopped talking") });
   }
-  console.log(o.roles ? "(멈춤: 역할까지)" : "(멈춤: 말과 앞일만, 역할은 그대로)");
+  console.log(o.roles ? "(Stopped: including roles)" : "(Stopped: only speech and foreground work, roles carry on)");
   return wasBusy || wasSpeaking || frStopped;
 }
 
-// 대시보드 (실시간 화면 + 멈추기 버튼)
-// 받아쓰기 1순위: Claude Code의 음성 입력 (숨은 터미널, cc/voice.ts). 아래에서 헬퍼를 띄운 뒤에 켠다.
+// Dashboard (live view + stop button)
+// First choice for dictation: Claude Code's voice input (hidden terminal, cc/voice.ts). Turned on below, after the helper is launched.
 let ccVoice: CcVoice | null = null;
 console.log(`대시보드: ${startDashboard({
-  onStop: () => { held = []; return stopAll({ roles: false }); }, // 상자의 멈추기 버튼: 역할은 그대로 (역할은 ?task= 로 하나씩)
+  onStop: () => { held = []; return stopAll({ roles: false }); }, // The box's stop button: roles are left as they are (roles are stopped one at a time with ?task=)
   onStopTask: (id) => brain.stopTask(id),
-  onCancelRestart: () => cancelRestart(), // 진행 상자의 빨간 중단 버튼
+  onCancelRestart: () => cancelRestart(), // The red abort button on the progress box
   onOpenTask: (id) => {
-    if (id.startsWith("main:")) qfloor.unheard("main"); // 에이드의 버튼으로 답했다
-    if (id.startsWith("close:")) return Promise.resolve(closeBox(id.slice(6))); // 상자의 ✕
-    if (/^inbox:(now|show|tell)/.test(id) && (isSpeaking() || explaining())) { tour.stop(); narration.clear(); brain.readAsk(null); stopSpeaking(); } // 고른 것을 먼저 읽는다
-    if (id.startsWith("inbox:")) return Promise.resolve(inbox.press(id)); // 끝난 일 보고 줄의 "지금 듣기 · 넘기기"
+    if (id.startsWith("main:")) qfloor.unheard("main"); // Answered with Aide's button
+    if (id.startsWith("close:")) return Promise.resolve(closeBox(id.slice(6))); // The box's ✕
+    if (/^inbox:(now|show|tell)/.test(id) && (isSpeaking() || explaining())) { tour.stop(); narration.clear(); brain.readAsk(null); stopSpeaking(); } // Read the chosen one first
+    if (id.startsWith("inbox:")) return Promise.resolve(inbox.press(id)); // "Listen now · Skip" on the finished-work report line
     if (id.startsWith("fr:")) return Promise.resolve(!!firstRunButtons.press(decodeURIComponent(id.slice(3)), { deps: firstRunDeps(), hear: (t) => void handle(t), quiet: quietFirstRun })); // a choice of the first run
-    if (id.startsWith("resume:")) return Promise.resolve(resume.press(id)); // 끊긴 일의 "이어서 하기 · 그만두기"
-    // 역할 상자의 답 버튼: 읽던 물음은 그만 읽고, 그 앞의 Aide 물음은 대답받은 것으로 본다
+    if (id.startsWith("resume:")) return Promise.resolve(resume.press(id)); // "Resume · Quit" for interrupted work
+    // The answer button on a role box: stop reading the question that was being read, and treat the Aide question before it as answered
     if (id.startsWith("ask:") && isSpeaking()) stopSpeaking();
     return brain.openTask(id);
   },
@@ -565,32 +565,32 @@ console.log(`대시보드: ${startDashboard({
   onDictated: (prompt) => ccVoice?.dictated(prompt),
   onSpeed: (speed) => uiPatch({ speed } as any),
   onSettings: (s) => uiPatch({ history: s.showHistory } as any),
-  // 지식 지도의 한 걸음: 보드가 그 걸음을 틀 때 그 말을 읽는다 (모델 없이). 사용자가 말하는 중이면 say()가 미뤄 둔다.
+  // One step of the knowledge map: when the board plays that step, read its words (without a model). If the user is speaking, say() holds it back.
   onSay: (text) => { say(text); return true; },
   onTour: (id, state) => narration.beat(id, state),
-  // 글자 한마디: 말한 것과 같은 길로 처리한다. 바쁘면 하던 일을 끊고 새 말을 받는다 (끼어들기).
+  // A typed line: handled the same way as a spoken one. If busy, cut off the current work and take the new words (barge-in).
   onHear: (text) => {
     brain.dropPressShot(); // typed words: the screen is taken when they are sent, not at an earlier press
     void handle(text);
     return true;
   },
-  // 쓰기 시작(연필): command를 누른 것처럼 말만 멈춘다
+  // Starting to write (pencil): only stop speaking, as when command is pressed
   onQuiet: () => {
     const was = isSpeaking();
     stopSpeaking();
     continuity.press(); // the write box opened: same chip as a press
     return was;
   },
-  // 리셋: 대화 상태 → 음악 멈춤 → 리허설 장부 되돌리기(통과 기록, 할 일, 보낸 답장) → 브라우저 숨김
+  // Reset: conversation state → stop music → roll back the rehearsal ledger (pass records, to-dos, sent replies) → hide the browser
   onReset: async () => {
     skills.reset();
     brain.reset();
     uiPatch({ pack: null, role: null, list: null, receipt: null, steps: null });
-    emit({ type: "show", view: "close" }); // 커맨드 센터 팝업도 닫는다
+    emit({ type: "show", view: "close" }); // Close the Command Center popup too
     await pauseMedia().catch(() => 0);
-    await ensureCommandCenter().catch(() => {}); // 데모 서랍이면 데모용 커맨드 센터(8801)를 띄워 둔다
+    await ensureCommandCenter().catch(() => {}); // For the demo drawer, have the demo Command Center (8801) up
     const undone = await rollback(undoEffects((l) => console.log(l)), (l) => console.log(l));
-    // 늘 듣는 첫 음악을 미리 걸어 둔다: "Some music today" 하면 숨긴 채로 바로 나오게
+    // Queue up the usual first music in advance: so that "Some music today" plays it right away while still hidden
     const me = memory.me();
     const first = me.tastes[0];
     if (first?.url) await effects.cueMusic(first.url, (me as any).musicVolume ?? 50).catch((e) => console.log(`  (음악 미리 걸기 실패: ${e.message})`));
@@ -598,7 +598,7 @@ console.log(`대시보드: ${startDashboard({
     console.log(`(처음으로 되돌렸어요${undone.length ? ": " + undone.join(", ") : ""})`);
     return undone;
   },
-  // 커맨드 센터의 "다시 켜기": 메인의 restart 도구와 같은 길 (역할 정리, 단계 상자, 켜진 뒤 이어 하기)
+  // The Command Center's "Restart": same path as the main session's restart tool (wrapping up roles, step box, resuming after it starts up)
   onRestart: ({ force }) => {
     const out = pressRestart({ force });
     console.log(`(커맨드 센터에서 다시 켜기: ${out.restarting ? "시작" : out.asked ? "먼저 물음" : "못 함"})`);
@@ -608,19 +608,19 @@ console.log(`대시보드: ${startDashboard({
   restarting,
 })}`);
 
-// 오른쪽 위 오브에 지금 쓰는 도구를 보여준다
-// 활동 상자: 이번 말에서 쓴 도구와 기억. 같은 것은 한 줄로 묶고(×N), 펼치면 상세(주소·경로·미리 보기)가 보인다.
-// 비개발자도 알 수 있는 말로 쓰고, 더 깊게는 커맨드 센터의 그 대화에서 본다.
+// Show the tool in use now on the orb at the top right
+// Activity box: the tools and memories used for this utterance. Identical ones are merged into one line (×N), and expanding shows the details (address, path, preview).
+// Written in words non-developers can understand; for more depth, see that conversation in the Command Center.
 type Note = { pack: string; index: number; text: string; role?: string | null; key?: string | null; title?: string; readonly?: boolean };
 /** a row title within 60 characters: a list ("a 1 · b 2") is cut between its parts, not inside a word */
 const clipTitle = (t: string) => { if (t.length <= 60) return t; const cut = t.lastIndexOf(" · ", 58); return cut > 20 ? `${t.slice(0, cut)} …` : t.slice(0, 60); };
 type Activity = { id: string; kind: "tool" | "memory" | "action" | "ladder"; icon: string; title: string; count: number; details: string[]; link?: string; state: "run" | "done" | "fail"; notes?: Note[] };
 let activity: Activity[] = [];
 let turnAt = 0;
-// 이번 말에서 에이드가 본 화면들 (화면이 바뀌어 다시 찍으면 늘어난다). 상자에서 좌우로 넘겨 본다.
+// Screens Aide saw during this utterance (the list grows when the screen changes and it captures again). Flip through them left and right in the box.
 let shots: string[] = [];
-// 지금 일하는 머리: 모델과 컴퓨터 유즈. 사다리를 오르면 바뀌고, 상자 왼쪽 위 배지로 보인다.
-// 래퍼(VS_ARCH=cc)에서는 말을 받는 머리가 메인 세션이다 (2026-11-25: 배지가 Haiku로 남아 있었다)
+// The brain working now: model and computer use. It changes as it climbs the ladder, and shows as a badge at the top left of the box.
+// In the wrapper (VS_ARCH=cc), the brain that receives the words is the main session (2026-11-25: the badge stayed on Haiku)
 const FRONT = process.env.VS_ARCH === "cc" ? (process.env.VS_MAIN_MODEL ?? "sonnet") : (process.env.VS_FRONT_MODEL ?? "haiku");
 const modelName = (m: string) => { const x = String(m ?? "").toLowerCase(); return x.includes("opus") ? "Opus" : x.includes("sonnet") ? "Sonnet" : x.includes("haiku") ? "Haiku" : String(m ?? ""); };
 let engine = { model: modelName(FRONT), cu: false };
@@ -630,12 +630,12 @@ const host = (u: string) => { try { return new URL(u).host; } catch { return Str
 function describeTool(e: any): Omit<Activity, "id" | "count" | "state"> {
   const n = String(e.tool ?? "").replace(/^mcp__.*?__/, "");
   const a = e.args ?? {};
-  // 래퍼(cc): Claude가 실제로 쓴 도구에 에이드가 붙인 이름을 그대로 보여 준다 (지도 부르기, 칸 채우기 …)
+  // Wrapper (cc): show as is the name Aide gave to the tool Claude actually used (calling up the map, filling in fields …)
   if (e.label) return { kind: "tool", icon: String(e.icon ?? "sf:wrench.and.screwdriver.fill"), title: clipTitle(String(e.label)), details: Array.isArray(e.details) ? e.details.map(String) : [e.role ? String(e.role) : "", String(e.detail ?? "")].filter(Boolean) };
   if (e.tool === "skill") return { kind: "tool", icon: "sf:bolt.fill", title: String(e.text ?? "").replace(/^코드:\s*/, "").replace(/\s*\(.*\)\s*$/, ""), details: (String(e.text).match(/\((.*)\)\s*$/) ?? [])[1] ? [(String(e.text).match(/\((.*)\)\s*$/) as any)[1]] : [] };
   if (n === "Read") {
     const p = tilde(a.file_path);
-    const mine = /^~\/\.aide\/|resume/i.test(p); // 내 기억·자료 서랍이면 기억으로 본다
+    const mine = /^~\/\.aide\/|resume/i.test(p); // If it's the drawer of my memories and materials, treat it as memory
     return { kind: mine ? "memory" : "tool", icon: mine ? "sf:brain" : "sf:doc.text", title: `${mine ? L("자료", "My files") : L("파일 읽기", "Read file")} · ${base(p)}`, details: [p], link: String(a.file_path ?? "") };
   }
   if (n === "Grep" || n === "Glob") return { kind: "tool", icon: "sf:magnifyingglass", title: L("파일 찾기", "Find files"), details: [String(a.pattern ?? "")] };
@@ -658,14 +658,14 @@ function addActivity(d: Omit<Activity, "id" | "count" | "state"> & { count?: num
   const id = `${d.kind}|${d.title}`;
   const same = activity.find((x) => x.id === id);
   if (same) {
-    if (d.count == null) same.count += 1; // 같은 도구를 또 쓰면 ×N
+    if (d.count == null) same.count += 1; // ×N if the same tool is used again
     for (const t of d.details) if (t && !same.details.includes(t)) same.details.push(t);
     same.details = same.details.slice(-8);
     same.state = state;
   } else activity.push({ ...d, id, count: d.count ?? 1, details: d.details.filter(Boolean), state });
   uiPatch({ activity, turnAt } as any);
 }
-/** 행동 칩: key가 같으면 그 칩을 바꾼다 (도는 중 → 끝남·실패). 다른 칩의 상태는 건드리지 않는다. */
+/** Action chip: if the key is the same, replace that chip (running → done or failed). The state of other chips is not touched. */
 function upsertAction(e: any, kind: "action" | "ladder") {
   const id = `${kind}|${e.id ?? e.text}`;
   const d: Activity = { id, kind, icon: e.icon ?? (kind === "ladder" ? "sf:arrow.up.circle.fill" : "sf:bolt.fill"), title: String(e.text ?? ""), count: 1,
@@ -674,20 +674,20 @@ function upsertAction(e: any, kind: "action" | "ladder") {
   if (i >= 0) activity[i] = d; else activity.push(d);
   uiPatch({ activity, turnAt } as any);
 }
-// 역할 상자: 일하는 역할마다 하나. 작업 번호(task)로 나눈다: 같은 역할이 두 공고를 맡으면 상자도 둘.
+// Role boxes: one for each working role. Separated by task number (task): if the same role takes on two job postings, there are two boxes.
 type RoleBox = { id: string; pack: string; role: string; title: string; state: "run" | "done" | "fail" | "ask"; steps: Activity[]; reply: string; gather: boolean; open?: string; model?: string; asks?: boolean;
-  /** 물음으로 끝난 상자 (src/asks.ts): 상황 설명, 답 버튼 둘, 지금 읽어 준 물음인지, 사용자의 답, 누가 이어받았는지 */
+  /** A box that ended with a question (src/asks.ts): situation explanation, two answer buttons, whether it is the question just read out, the user's answer, who took it over */
   context?: string; body?: string; yes?: string; no?: string; listening?: boolean; answer?: string; takenBy?: string[]; skipped?: boolean; stale?: boolean;
-  /** its end report waits in the inbox, not heard yet: shown "보고 대기", kept until heard (src/inbox.ts waiting) */
+  /** its end report waits in the inbox, not heard yet: shown "report pending", kept until heard (src/inbox.ts waiting) */
   unheard?: boolean;
-  /** the waiting report's row id and whether its tour is ready: the card carries "지금 듣기 · 넘기기" (box-tidy) */
+  /** the waiting report's row id and whether its tour is ready: the card carries "Listen now · Skip" (box-tidy) */
   hear?: { key: string; tour: boolean };
   askedAt?: number; since?: number };
 const roles = new Map<string, RoleBox>();
 /** The first run's played Coder, Designer and Applier (src/first-run-card.ts exampleCards): cards only, nothing works behind them */
 const isExample = (id: string) => id.startsWith("example-");
-// 카드는 쌓이지 않는다 (2026-12-09, src/box-tidy.ts): 답했거나 바뀐 것은 바로 치우고, 오래 답 없는 물음은 보관함(커맨드 센터의
-// 확인 필요)으로 옮긴다.
+// Cards do not pile up (2026-12-09, src/box-tidy.ts): answered or changed ones are cleared right away, and questions left unanswered for a long time are moved to the archive (the Command Center's
+// Needs review).
 const archive = new Archive(resolve(memory.AIDE_HOME(), "work", "parked.json"));
 function dropCard(task: string) {
   const r = roles.get(task);
@@ -705,12 +705,12 @@ function unpark(task: string) {
   pushParked();
 }
 const pushParked = () => uiPatch({ parked: archive.items.length || null } as any);
-// 못 들은 보고가 있는 역할 상자는 끝난 일로 치지 않는다 (2026-12-07, 이유: 보고를 안 들은 일은 끝난 것으로 보지 않는다). 대기함에 보고가 남아 있는 동안 그 상자는
-// "보고 대기"로 남는다: 새 말이 와도 지우지 않고, 에이드가 다시 켜져 상자가 없으면 대기함의 이름과 제목으로 다시 만든다.
-// 보고를 들으면(또는 상자에서 답해 대기함에서 빠지면) 보통의 끝난 상자가 되어 다음 말에 치워진다. 사용자는 상자를 직접 접거나 숨길 수 있다.
+// A role box with an unheard report is not counted as finished work (2026-12-07, reason: work whose report has not been heard is not considered finished). While the report remains in the inbox, that box
+// stays as "report pending": it is not removed when new words come in, and if Aide restarts and the box is gone, it is rebuilt from the name and title in the inbox.
+// Once the report is heard (or it leaves the inbox because it was answered in the box), it becomes an ordinary finished box and is cleared at the next utterance. The user can collapse or hide boxes directly.
 function syncUnheard() {
   let waiting: ReturnType<Inbox["waiting"]>;
-  try { waiting = inbox.waiting(); roles.size; } catch { return; } // 켜지는 중: 상자 목록이 아직 없다 (아래에서 다시 부른다)
+  try { waiting = inbox.waiting(); roles.size; } catch { return; } // Starting up: there is no box list yet (called again below)
   const ids = new Set(waiting.map((w) => w.id));
   let changed = false;
   for (const w of waiting) {
@@ -735,9 +735,9 @@ function syncUnheard() {
     return !!s && s.step === "yours" && firstRunCard.move(firstRunCard.keyOf(s), id.startsWith("inbox:skip:") ? "start/pick" : "yours/t1");
   };
 }
-/** 상자 닫기 = "안 할래" (2026-12-07, 이유: 하지 않겠다고 한 것은 닫을 수 있게). 상자의 ✕와 메인의
- *  question 도구 close가 같은 길이다. 상자, 대기함의 보고, 미뤄 둔 말, 열린 물음에서 빠지고(승인이 아니다), 일하는 중이면 멈춘다.
- *  기록은 남고, 지원서를 채우던 탭은 닫지 않는다. */
+/** Closing a box = "I won't do it" (2026-12-07, reason: so that things the user said they would not do can be closed). The box's ✕ and the main session's
+ *  question tool close follow the same path. It is removed from the box, the reports in the inbox, held-back words and open questions (this is not approval), and if it is working, it is stopped.
+ *  Records remain, and the tab where the application was being filled in is not closed. */
 const closedPrefills = new Set<string>();
 function closeBox(id: string): boolean {
   const r = roles.get(id);
@@ -749,7 +749,7 @@ function closeBox(id: string): boolean {
   qfloor.answered(id);
   unpark(id);
   if (offers.delete(id)) pushOffers();
-  if (id.startsWith("prefill:")) closedPrefills.add(id); // 따로 도는 프로세스: 상자만 치운다
+  if (id.startsWith("prefill:")) closedPrefills.add(id); // A process running separately: only clear the box
   roles.delete(id);
   pushRoles();
   emit({ type: "role_dismiss", task: id, role: r.role, pack: r.pack, title: r.title, was: r.state } as any);
@@ -764,12 +764,12 @@ function pushOffers() { const l = firstRunChoices.length ? firstRunChoices : [..
 function pushRoles() {
   const list = [...roles.values()].map((r) => ({ ...r, steps: r.steps.slice(-30) }));
   uiPatch({ roles: list.length ? list : null } as any);
-  saveBoxes(BOXES, list.filter((r) => !isExample(r.id))); // 다시 켜도 같은 상자가 같은 순서로 (src/box-store.ts)
+  saveBoxes(BOXES, list.filter((r) => !isExample(r.id))); // The same boxes in the same order even after a restart (src/box-store.ts)
 }
 process.on("exit", () => saveBoxes(BOXES, [...roles.values()].filter((r) => !isExample(r.id)).map((r) => ({ ...r, steps: r.steps.slice(-30) }))));
-// 다시 켜졌을 때: 끄기 전의 상자(물음, 끝난 상자, 보고 대기)를 같은 순서로. 일하던 역할은 이어하기가 새 상자로 띄운다
-// 기다린 시간은 끄기 전 그대로 (2026-12-09: 켤 때마다 '지금'으로 덮어써서 30분 정리가 다시 0부터 셌다). 물은 시각이 없는 옛 카드는
-// 그 일이 끝난 시각 (src/settled.ts)
+// On restart: the boxes from before shutdown (questions, finished boxes, pending reports) in the same order. Roles that were working are brought up in new boxes by the resume step
+// Waiting time stays as it was before shutdown (2026-12-09: it was overwritten with 'now' at every startup, so the 30-minute cleanup counted from 0 again). Old cards with no time of asking use
+// the time that work ended (src/settled.ts)
 {
   const ended = new Map<string, number>();
   try { for (const t of taskLog.latest()) ended.set(t.id, Date.parse(t.at) || 0); } catch {}
@@ -778,12 +778,12 @@ process.on("exit", () => saveBoxes(BOXES, [...roles.values()].filter((r) => !isE
     roles.set(b.id, { ...r, since: r.since ?? Date.now(), ...(r.state === "ask" && !r.askedAt && ended.get(b.id) ? { askedAt: ended.get(b.id) } : {}) });
   }
 }
-syncUnheard(); // 다시 켜졌을 때: 이어받은 못 들은 보고의 상자
+syncUnheard(); // On restart: boxes for the inherited unheard reports
 pushParked();
-// 끄기 전에 이미 처리된 것은 다시 나오지 않는다 (src/settled.ts): 대기 보고를 지금 상태로 고치고 갈래로 묶은 뒤, 이어서 맡긴 물음과
-// 지난 다시 켜기 물음을 닫는다 (닫힌 물음의 카드는 ask_state로 치워진다)
-try { inbox.refresh(); brain.settleKnown(settleFacts()); } catch (e: any) { console.log(`(다시 켠 뒤 정리 실패: ${e.message})`); }
-/** 오래 답 없는 물음은 보관함으로. 맡긴 일 기록이 있는 것만: 커맨드 센터가 보여 줄 수 있어야 상자에서 뺀다 */
+// What was already handled before shutdown does not come up again (src/settled.ts): after fixing the pending reports to their current state and grouping them into threads, close the questions that were handed on
+// and past restart questions (cards for closed questions are cleared by ask_state)
+try { inbox.refresh(); brain.settleKnown(settleFacts()); } catch (e: any) { console.log(`(cleanup after restart failed: ${e.message})`); }
+/** Questions unanswered for a long time go to the archive. Only those with a record of delegated work: the Command Center must be able to show it before it is taken out of the box */
 function tidy(now = Date.now()) {
   const old = [...roles.values()].filter((r) => !isExample(r.id) && due(r, now) && !held.some((h) => h.by === r.id));
   if (old.length) {
@@ -799,14 +799,14 @@ function tidy(now = Date.now()) {
     if (moved) { pushRoles(); pushParked(); }
   }
   if (!archive.items.length) return;
-  // 커맨드 센터에서 넘긴 것은 보관함에서도 뺀다
+  // What was skipped from the Command Center is removed from the archive too
   const seen = new Map<string, number>();
   for (const n of readNotes(memory.AIDE_HOME()) as any[]) if (n.kind === "seen") seen.set(n.task, Date.parse(n.at) || 0);
   for (const p of [...archive.items]) if ((seen.get(p.id) ?? 0) > p.at) unpark(p.id);
 }
-setInterval(() => { try { tidy(); } catch (e: any) { console.log(`(상자 정리 실패: ${e.message})`); } }, 5000).unref();
+setInterval(() => { try { tidy(); } catch (e: any) { console.log(`(box cleanup failed: ${e.message})`); } }, 5000).unref();
 
-// 아침 정리: 하루의 첫 말 뒤 조용해지면, 하루 넘게 답 없는 물음을 한 번에 묻는다
+// Morning cleanup: when things go quiet after the first utterance of the day, ask all at once about questions unanswered for more than a day
 function morning() {
   if (!spokeToday || floor || inTurn > 0 || isSpeaking() || held.length || explaining() || qfloor.open() || inbox.waiting().length) return;
   spokeToday = false;
@@ -829,7 +829,7 @@ qfloor.own("cleanup", (a) => {
   }
   return L(`${ids.length}개를 닫았어. 기록에는 남아 있어.`, `Closed ${ids.length}. They are still in the record.`);
 });
-// Claude 로그인이 끝남 (src/login.ts): 코드가 알아보고 묻는다. "네"면 로그인 화면을 열고, 되면 메인과 받아쓰기를 다시 연다
+// Claude login has expired (src/login.ts): the code detects it and asks. On "yes", open the login screen, and once it succeeds, reopen the main session and dictation
 const claudeEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("CLAUDE_"))) as Record<string, string>;
 const login = new Login({
   status: () => new Promise((done) => {
@@ -843,8 +843,8 @@ const login = new Login({
     } catch { done(null); }
   }),
   open: () => {
-    // 로그인 화면은 에이드가 직접 연다: launchd 아래에서 claude가 스스로 연 브라우저는 뜨지 않았다 (2026-12-10).
-    // claude는 BROWSER에 적힌 프로그램에 주소를 넘긴다: 그 주소를 파일로 받아 여기서 연다
+    // Aide opens the login screen itself: under launchd, the browser that claude opened on its own did not appear (2026-12-10).
+    // claude passes the address to the program named in BROWSER: receive that address as a file and open it here
     const dir = resolve(memory.AIDE_HOME(), "work", "login"), sh = resolve(dir, "browser.sh"), urlFile = resolve(dir, "url");
     mkdirSync(dir, { recursive: true }); try { rmSync(urlFile, { force: true }); } catch {}
     writeFileSync(sh, `#!/bin/sh\nprintf '%s' "$1" > '${urlFile}.tmp' && mv '${urlFile}.tmp' '${urlFile}'\n`, { mode: 0o755 });
@@ -853,24 +853,24 @@ const login = new Login({
       let url = ""; try { url = readFileSync(urlFile, "utf8").trim(); } catch {}
       if (!/^https:\/\//.test(url)) return;
       clearInterval(watch); try { rmSync(urlFile, { force: true }); } catch {}
-      console.log("  (로그인 화면을 브라우저에 엶)");
-      // 기본 브라우저로 연다. Chrome이 둘 떠 있으면 (사용자의 것과 에이드 전용) macOS가 응답 없는 쪽에 보내 실패했다 (-1712):
-      // 그때는 Chrome 실행 파일에 주소를 넘긴다 (기본 프로필로 떠 있는 사용자의 Chrome이 받아 새 탭으로 연다)
+      console.log("  (Opened the login screen in the browser)");
+      // Open with the default browser. When two Chromes were running (the user's and the Aide-only one), macOS sent it to the unresponsive one and it failed (-1712):
+      // in that case, pass the address to the Chrome executable (the user's Chrome, running with the default profile, receives it and opens it in a new tab)
       const o = spawnSync("/usr/bin/open", [url], { encoding: "utf8", timeout: 10_000 });
       if (o.status === 0) return;
-      console.log(`  (기본 브라우저로 열기 실패 ${o.status}: ${String(o.stderr).trim().slice(0, 120)})`);
+      console.log(`  (Failed to open in the default browser ${o.status}: ${String(o.stderr).trim().slice(0, 120)})`);
       const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
       if (existsSync(chrome)) { const c = spawn(chrome, [url], { stdio: "ignore", detached: true }); c.on("exit", (code) => {
-        console.log(`  (사용자 Chrome에 넘김: ${code})`);
-        // 그 Chrome을 앞으로: 전용 Chrome(--user-data-dir)이 아닌 쪽
+        console.log(`  (Passed to the user's Chrome: ${code})`);
+        // Bring that Chrome to the front: the one that is not the dedicated Chrome (--user-data-dir)
         const pid = spawnSync("/bin/sh", ["-c", "ps -axo pid=,command= | grep '[G]oogle Chrome.app/Contents/MacOS/Google Chrome' | grep -v -- '--user-data-dir' | grep -v -- '--type=' | awk '{print $1}' | head -1"], { encoding: "utf8" }).stdout.trim();
         if (/^\d+$/.test(pid)) spawnSync("/usr/bin/osascript", ["-e", `tell application "System Events" to set frontmost of (first process whose unix id is ${pid}) to true`], { timeout: 5000 });
       }); c.unref(); }
     }, 200);
     p.on("exit", () => clearInterval(watch));
-    const seen = (d: unknown) => { const t = String(d).replace(/https?:\/\/\S+/g, (u) => u.split("?")[0] + "?…").trim(); if (t) console.log(`  (로그인 명령: ${t.slice(0, 300)})`); };
+    const seen = (d: unknown) => { const t = String(d).replace(/https?:\/\/\S+/g, (u) => u.split("?")[0] + "?…").trim(); if (t) console.log(`  (Login command: ${t.slice(0, 300)})`); };
     p.stdout!.on("data", seen); p.stderr!.on("data", seen);
-    p.on("exit", (c, sig) => console.log(`  (로그인 명령 끝: ${c ?? sig})`));
+    p.on("exit", (c, sig) => console.log(`  (Login command ended: ${c ?? sig})`));
     const done = new Promise<void>((r) => { p.on("exit", () => r()); p.on("error", () => r()); });
     return { done, stop: () => { try { p.kill(); } catch {} } };
   },
@@ -969,46 +969,46 @@ bus.on("event", (e: any) => {
   if (e.type === "shortcut") shortcuts.onEvent(e);
   if (e.type === "turn") {
     spokeToday = true;
-    // 새 말: 지난 활동·팩·모자를 치운다 (이번 말에서 다시 정해진다)
+    // New utterance: clear the previous activity, pack and hat (they are decided again during this utterance)
     activity = []; turnAt = e.at ?? Date.now(); spokenSoFar = []; queued = []; queuedBy = []; delete extra.said; delete extra.sayTo; delete extra.sayBy; delete extra.reading; delete extra.sayMs; delete extra.sayAt; shots = [];
-    // 끝난 역할 상자는 새 말이 오면 치운다 (아직 일하는 역할은 남는다)
-    // 단, "열어서 보기"가 달린 지원서 상자는 사용자가 볼 때까지 남는다 (보내면 버튼이 빠지고 그 다음 말에 치운다)
-    // 답을 기다리는 상자(물음으로 끝남)도 남는다: 답을 받아 그 역할이 다시 일하면 run이 된다
-    // 못 들은 보고가 대기함에 있는 상자(unheard)도 남는다: 보고를 들을 때까지 끝난 일이 아니다
-    for (const [id, r] of roles) if (r.state !== "run" && r.state !== "ask" && !r.open && !r.unheard && !isExample(id) && !held.some((h) => h.by === id)) roles.delete(id); // 미뤄 둔 말이 있는 상자는 그 말을 할 때까지 남는다
+    // Finished role boxes are cleared when new words come in (roles still working remain)
+    // However, an application box with "Open to view" stays until the user has looked (once sent, the button goes away and it is cleared at the utterance after that)
+    // Boxes waiting for an answer (ended with a question) also remain: when the answer arrives and the role works again, it becomes run
+    // Boxes with an unheard report in the inbox (unheard) also remain: it is not finished work until the report is heard
+    for (const [id, r] of roles) if (r.state !== "run" && r.state !== "ask" && !r.open && !r.unheard && !isExample(id) && !held.some((h) => h.by === id)) roles.delete(id); // A box with held-back words stays until those words are spoken
     pushRoles(); engine = { model: modelName(FRONT), cu: false };
     uiPatch({ activity: null, pack: null, role: null, ask: null, turnAt, shots: null, shot: null, engine } as any);
     if (undoChip) { upsertAction(undoChip, "action"); undoChip = null; }
   }
-  // 뒤에서 늦게 끝난 칩(스킬 판단 등)은 그 말이 지났으면 상자에 넣지 않는다 (기록에는 남는다)
-  // 역할의 시작 칩은 그 역할의 상자가 대신한다
+  // Chips that finished late in the background (skill judgment etc.) are not put in the box if that utterance has passed (they remain in the log)
+  // A role's start chip is replaced by that role's box
   if (e.type === "action" && !(e.turn && e.turn !== turnAt) && !String(e.id ?? "").startsWith("role-")) upsertAction(e, "action");
   if (e.type === "role" && e.task) {
     const r = roles.get(e.task);
     const model = e.model ? modelName(e.model) : undefined;
     unpark(String(e.task));
     if (r) { r.state = "run"; r.title = e.title || r.title; r.gather = !!e.gather; r.reply = ""; r.asks = false; r.model = model ?? r.model;
-      r.context = r.body = r.yes = r.no = undefined; r.listening = r.skipped = r.stale = false; r.takenBy = undefined; } // answer는 남는다: 이어서 일하는 상자 위의 "답: 네"
+      r.context = r.body = r.yes = r.no = undefined; r.listening = r.skipped = r.stale = false; r.takenBy = undefined; } // answer remains: the "Answer: yes" on top of the box that continues working
     else roles.set(e.task, { id: e.task, pack: e.pack ?? "", role: e.role ?? "Aide", title: e.title ?? "", state: "run", steps: [], reply: "", gather: !!e.gather, model });
-    pushRoles(); // 역할이 일을 시작해도 에이드의 상태(듣는 중·쉬는 중)는 그대로 둔다: 일하는 것은 역할 상자에 보인다
+    pushRoles(); // Even when a role starts working, leave Aide's state (listening or resting) as it is: the work shows in the role box
   }
   // a role that speaks gets its box text from caption() (see say); role_words is for roles that only write
   // (role_words: no longer shown, 2026-12-05: a role's box carries no words)
-  // Aide 자신의 대답에 달린 버튼 (지식 지도). 빈 글이면 뺀다. 역할의 답 버튼은 그 역할 상자에 있다.
+  // A button on Aide's own answer (the knowledge map). An empty string removes it. A role's answer button is in that role's box.
   if (e.type === "offer" && e.task) {
     offers.delete(String(e.task));
     if (e.label) offers.set(String(e.task), { task: String(e.task), label: String(e.label), role: String(e.role ?? "") });
     pushOffers();
   }
-  // 지원서를 다 채운 Writer의 상자에 버튼 (열어서 보기). 빈 글이면 버튼을 뺀다 (다시 일하거나 보냈을 때)
+  // A button on the box of the Writer that has finished filling in an application (open and view). An empty string removes the button (when it works again or the application has been sent)
   if (e.type === "role_open" && e.task) { const r = roles.get(e.task); if (r) { r.open = String(e.open ?? "") || undefined; pushRoles(); } }
   if (e.type === "role_end" && e.task) {
     const r = roles.get(e.task);
-    // 물음으로 끝난 역할: "끝남"이 아니라 "답을 기다림" (그 물음이 상자에 보인다). 답을 받아 이어서 일하면 다시 run
+    // A role that ended with a question: not "done" but "waiting for an answer" (the question shows in its box). Once it gets the answer and continues working, it is run again
     if (r) { r.asks = !!e.asks; r.state = e.status !== "completed" ? "fail" : e.asks ? "ask" : "done"; r.reply = e.asks ? String(e.ask ?? "") : r.reply; r.steps = r.steps.map((x) => ({ ...x, state: x.state === "run" ? "done" : x.state }));
       r.context = e.asks ? String(e.context ?? "") : undefined; r.body = e.asks ? String(e.body ?? "") : undefined; r.yes = e.asks ? String(e.yes ?? "") : undefined; r.no = e.asks ? String(e.no ?? "") : undefined; r.answer = undefined; r.askedAt = e.asks ? Date.now() : undefined; pushRoles(); }
   }
-  // 열린 질문의 상태 (cc/main.ts): 듣는 중 → 답함(같은 역할이 이어서 · 다른 역할이 받음) · 건너뜀 · 지난 세션
+  // State of an open question (cc/main.ts): listening → answered (the same role continues · another role takes it) · skipped · past session
   if (e.type === "ask_state" && e.task) {
     const r = roles.get(e.task);
     if (r) {
@@ -1024,20 +1024,20 @@ bus.on("event", (e: any) => {
       }
       pushRoles();
     }
-    // 답한 일의 보고가 아직 줄에 있으면 더 묻지 않는다
+    // If the report of the answered work is still in the queue, do not ask further
     if ((e.state === "same" || e.state === "handed" || e.state === "skipped") && e.answer) inbox.drop(String(e.task));
-    // 답했거나 건너뛰었거나 바뀐 물음의 카드는 바로 닫는다 (같은 역할이 이어서 하는 "same"은 그 카드가 일한다)
+    // The card of a question that was answered, skipped or replaced is closed right away (for "same", where the same role continues, that card does the work)
     if (e.state === "same" || e.state === "handed" || e.state === "skipped") unpark(String(e.task));
     const closed = roles.get(String(e.task));
     if (closed && (e.state === "handed" || e.state === "skipped") && gone(closed)) { roles.delete(closed.id); pushRoles(); }
   }
-  // 코드가 일이 끝난 것을 봤다 (그 지원서를 사용자가 보냄, cc/main.ts watchSent): 그 보고는 대기에서 스스로 빠진다 (물음은 남는다)
+  // The code saw that the work is finished (the user sent that application, cc/main.ts watchSent): that report drops out of the pending list by itself (questions stay)
   if (e.type === "work_done" && e.task) inbox.settled(String(e.task), String(e.why ?? ""));
-  if (e.type === "work_done" && e.task) { // 보낸 지원서의 카드는 지나간 것
+  if (e.type === "work_done" && e.task) { // The card of a sent application is a thing of the past
     const r = roles.get(String(e.task));
     if (r && r.state !== "ask") { r.open = undefined; if (gone(r)) { roles.delete(r.id); pushRoles(); } }
   }
-  // 화면 위 클릭 (desktop_click): 검은 커서를 그 자리로 (Aide.app이 그린다)
+  // A click on the screen (desktop_click): move the black cursor to that spot (Aide.app draws it)
   if (e.type === "pointer") uiPatch({ pointer: { x: e.x, y: e.y, at: e.at } } as any);
   if (e.type === "ladder") {
     engine = { model: modelName(e.model), cu: !!e.cu };
@@ -1045,18 +1045,18 @@ bus.on("event", (e: any) => {
     upsertAction({ id: `ladder-${e.model}-${e.cu}`, text: String(e.text ?? ""), state: "done", icon: e.cu ? "sf:cursorarrow.rays" : "sf:arrow.up.circle.fill",
       details: [`${modelName(e.model)}${e.cu ? " · computer use" : ""}`] }, "ladder");
   }
-  // 역할의 모델은 그 역할 상자에 보인다 (2026-12-05): Aide 상자의 배지는 메인의 모델 그대로
-  // 에이드가 지원서 칸을 물을 때: 선택지는 목록으로, 없으면 입력칸에 그 칸 이름을 띄운다
+  // A role's model shows in that role's box (2026-12-05): the badge on the Aide box stays the main's model
+  // When Aide asks about an application field: choices appear as a list; if there are none, the input field shows that field's name
   if (e.type === "ask") uiPatch({ list: e.items?.length ? { title: e.title, items: e.items } : null, ask: { field: e.title } } as any);
-  // 팩 탭은 Aide 상자에 (그 팩 안에서 일한다). 모자는 역할 상자마다 따로 쓴다: Aide 상자는 Aide 모자 그대로
+  // The pack tab goes on the Aide box (it works inside that pack). Hats are worn separately on each role box: the Aide box keeps the Aide hat
   if (e.type === "role") uiPatch({ pack: e.pack ?? null, role: e.task ? null : e.role ?? null });
   if (e.type === "memory") {
-    // 기억: 출처 한 줄, 펼치면 판단 근거가 된 메모 전부 (그 자리에서 고친다). 메모 목록이 없는 기억(남기기 등)은 본문 한 줄.
+    // Memory: one line for the source; expanding it shows all the notes the judgment was based on (editable right there). A memory with no list of notes (such as a saved one) is one line of body text.
     const notes: Note[] | undefined = Array.isArray(e.notes) ? e.notes : undefined;
     const details = notes ? [] : Array.isArray(e.details) && e.details.length ? e.details.map(String) : e.title && e.title !== e.text ? [String(e.text ?? "")] : [];
     addActivity({ kind: "memory", icon: "sf:brain", title: e.title ?? e.text, count: e.count ?? 1, details, notes, link: e.link }, "done");
   }
-  // 에이드가 본 화면: 말할 때마다 찍은 것, 그리고 도구(look)가 다시 찍은 것. 카드 오른쪽 아래에 작게 보인다.
+  // The screen Aide saw: what was captured each time the user spoke, and what the tool (look) captured again. It shows small at the bottom right of the card.
   if ((e.type === "shot" || e.type === "result") && e.shot) {
     const p = shotPath(String(e.shot));
     if (!shots.includes(p)) shots = [...shots, p].slice(-8);
@@ -1064,8 +1064,8 @@ bus.on("event", (e: any) => {
   }
   if (e.type === "tool") {
     const r = e.task ? roles.get(e.task) : undefined;
-    if (r) addRoleStep(r, describeTool(e), e.done ? "done" : "run"); // 역할이 쓴 도구는 그 역할의 상자에 (에이드의 상태는 바꾸지 않는다)
-    else if (!movesAide(e)) addActivity(describeTool(e), "done"); // 이미 끝난 줄(들고 온 기억), 주인을 못 찾은 역할의 도구(src/cc/role-owner.ts): 에이드의 상태를 바꾸지 않는다
+    if (r) addRoleStep(r, describeTool(e), e.done ? "done" : "run"); // A tool used by a role goes in that role's box (Aide's state is not changed)
+    else if (!movesAide(e)) addActivity(describeTool(e), "done"); // A line that has already ended (brought-in memory), or a tool of a role whose owner was not found (src/cc/role-owner.ts): Aide's state is not changed
     else { addActivity(describeTool(e), "run"); ui(lastMode === "speaking" ? "speaking" : "thinking"); }
   }
   if (e.type === "result" || e.type === "think") {
@@ -1074,13 +1074,13 @@ bus.on("event", (e: any) => {
     if (!isSpeaking()) ui("thinking");
   }
   if (e.type === "done" || e.type === "stopped" || e.type === "error") settleActivity();
-  // 역할이 말없이 끝났으면 (실패, 멈춤) 여기서 쉬는 중으로 돌아간다
+  // If a role ended without saying anything (failed, stopped), go back to resting here
   if (e.type === "done" && lastMode === "thinking" && !stillWorking() && !isSpeaking()) ui("idle");
   if (e.type === "stopped") ui("idle", L("멈췄어요.", "Stopped."));
 });
 
-// "멈춰", "그만", "stop" 같은 말이면 멈추기만 한다 (src/stop-words.ts, D100): 맨 "stop"은 에이드가 앞에서 하던 것만,
-// "stop the coders", "다 멈춰"처럼 역할을 말했을 때나 "뒤의 코더도 멈출까요?"에 "네"일 때만 역할까지
+// Words like "멈춰" (stop), "그만" (enough) or "stop" only stop things (src/stop-words.ts, D100): a bare "stop" stops only what Aide was doing in the foreground;
+// roles are included only when the user names them, as in "stop the coders" or "다 멈춰" (stop everything), or answers "네" (yes) to "Should I stop the coder in the background too?"
 const runningRoles = () => [...roles.values()].filter((r) => r.state === "run" && !isExample(r.id)).length;
 qfloor.own("stoproles", (a) => {
   if (a !== "yes") return L("뒤에서 일하는 역할은 그대로 둬.", "The roles at work go on.");
@@ -1089,10 +1089,10 @@ qfloor.own("stoproles", (a) => {
 });
 
 let busy = false;
-/** 사용자의 말 하나. 처리하는 동안(대답까지)은 사용자 차례라 역할의 말은 미뤄 둔다. 새 말이 왔으니 지난 말에 대한 Aide의 대답(미뤄 둔 것)은 버린다. */
+/** One utterance from the user. While it is being handled (up to the reply), it is the user's turn, so what roles say is held back. A new utterance has arrived, so Aide's reply to the previous one (the held one) is discarded. */
 async function handle(text: string, o: { plain?: boolean; note?: string } = {}) {
   if (!text.trim()) return;
-  // 다시 켜는 중의 말은 차례를 열지 않고 받아 둔다 (D73). "멈춰"는 바로: 다시 켜기를 멈춘다
+  // Words spoken during a restart are kept without opening a turn (D73). "멈춰" (stop) acts right away: it stops the restart
   if (restarter.holding() && !stopKind(text)) {
     holdWords(text);
     brain.dropPressShot();
@@ -1100,19 +1100,19 @@ async function handle(text: string, o: { plain?: boolean; note?: string } = {}) 
     heard = text;
     setMode("idle");
     ui("idle", (process.env.VS_LOCALE ?? "ko").startsWith("en") ? "Got it. I'll handle it after the restart." : "받아 뒀어요. 켜진 뒤에 처리할게요.");
-    console.log(`  (다시 켜는 중이라 받아 둠: ${text})`);
+    console.log(`  (Restarting, so holding on to this: ${text})`);
     return;
   }
-  if (!text.startsWith("[")) koreanAsked = /[가-힣]/.test(text); // the user wrote in Korean: only then may the reply be Korean (src/en-guard.mjs) // "[답] …" 같은 버튼 말은 치지 않는다
+  if (!text.startsWith("[")) koreanAsked = /[가-힣]/.test(text); // the user wrote in Korean: only then may the reply be Korean (src/en-guard.mjs) // Button messages such as "[답] …" ([answer] …) do not count
   held = held.filter((h) => !h.stale);
-  // 고른 보고를 아직 말하기 전에 새 말이 왔다: 새 대답 뒤에 붙어 나오지 않게 줄 맨 앞으로 되돌린다
+  // A new utterance arrived before the chosen report was spoken: put it back at the front of the queue so it does not come out tacked onto the new reply
   for (const h of held.filter((h) => h.direct && h.by === REPORT_BY).reverse()) inbox.putBack(h.text);
   held = held.filter((h) => !(h.direct && h.by === REPORT_BY));
   inTurn++;
   try { await handleTurn(text, o); } finally { inTurn--; releaseFloor(); }
 }
 async function handleTurn(text: string, o: { plain?: boolean; note?: string } = {}) {
-  // "이건 아니야" right after a shortcut is the undo, not new words for the main; other words take the mark away
+  // "이건 아니야" (not this) right after a shortcut is the undo, not new words for the main; other words take the mark away
   if (!o.plain && (await shortcuts.heard(text))) return void releaseFloor();
   if (o.plain) shortcuts.mark(null);
   // what these words continue: a fresh start (✕ on the chip) or a sentence that trails off is told to the main with them
@@ -1121,10 +1121,10 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
   revokeSendYes(); // the user said something new: an unused yes to sending is taken back (cc/main.ts records the next one)
   const sk = stopKind(text);
   if (sk) {
-    held = []; // "멈춰"는 미뤄 둔 말도 하지 않는다
+    held = []; // "멈춰" (stop) also drops the held-back speech
     releaseFloor();
-    if (sk === "roles") { stopAll({ roles: true }); return; } // "stop the coders", "다 멈춰": 뒤에서 일하는 역할까지
-    stopAll({ roles: false, restart: true }); // 맨 "stop": 말·스킬·둘러보기·메인 차례만. 역할 카드는 계속 돈다 (D100)
+    if (sk === "roles") { stopAll({ roles: true }); return; } // "stop the coders", "다 멈춰" (stop everything): includes the roles working in the background
+    stopAll({ roles: false, restart: true }); // A bare "stop": only speech, skills, looking around and the main's turn. Role cards keep running (D100)
     const n = runningRoles();
     if (n && !qfloor.open()) {
       const ko = !(process.env.VS_LOCALE ?? "ko").startsWith("en");
@@ -1134,8 +1134,8 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
     }
     return;
   }
-  // 대기함·이어하기가 물은 것에 맨 "네"/"아니요": 모델 없이 바로, 버튼과 같은 길 (바로가기로 보인다). 다른 말은 메인이
-  // 직전 물음 메모와 함께 받는다 (src/floor.ts note, cc/main.ts)
+  // A bare "네" (yes) / "아니요" (no) to what the inbox or resume asked: handled right away without the model, by the same path as the button (shown as a shortcut). The main receives other words
+  // together with a note of the last question (src/floor.ts note, cc/main.ts)
   const fq = o.plain ? null : qfloor.current();
   // These words may answer another open question: a yes to it must not also leave a send (or connect) question waiting
   if (fq && !(fq as { stale?: boolean }).stale) { firstRunTalk.dropSend(); }
@@ -1145,39 +1145,39 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
     if (isSpeaking()) stopSpeaking();
     emit({ type: "turn", text }); emit({ type: "heard", text });
     const ko = !(process.env.VS_LOCALE ?? "ko").startsWith("en");
-    // "새로 열까요?"에는 되돌리는 칩을 달지 않는다: 닫은 대화는 다시 이어지지 않는다. 대신 한 문장으로 답한다
+    // No undo chip on "Open a new one?": a closed conversation is not resumed again. Instead, answer in one sentence
     if (fq.kind === "fresh") say(qfloor.bare(text) === "yes" ? (ko ? "네, 다음 말부터 새 대화예요." : "Okay, your next words start a new conversation.") : (ko ? "네, 이대로 이어 갈게요." : "Okay, we carry on here."));
     else shortcuts.mark({ route: fq.kind, text, label: took.took });
     if (fq.kind === "inbox" && qfloor.bare(text) === "no") say(ko ? "네, 상자에 남겨 둘게요." : "Okay, it stays in the box.");
-    noteCode(`사용자 대답: "${text}" → 코드가 받음 (${fq.text}): ${took.took}`);
+    noteCode(`User's answer: "${text}" → handled by code (${fq.text}): ${took.took}`);
     emit({ type: "done", text: `${fq.kind}: ${took.took}` });
     return;
   }
-  // 끼어들기: 생각·작업 중에 새 말(목소리든 글자든)이 오면 하던 일과 말을 끊고 새 말을 받는다
-  // (설계: 커맨드를 다시 누르면 하던 말을 멈추고 새 말을 듣는다) 뒤에서 일하는 역할은 계속하고, 메인의 차례만
-  // 끊는다. 메인이 1.5초 안에 멈추지 않으면 메인을 다시 띄운다 (cc/main.ts interrupt). 새 말은 버리지 않는다.
+  // Barge-in: when new words (voice or text) arrive during thinking or working, cut off the current work and speech and take the new words
+  // (design: pressing Command again stops the speech and listens to the new words). Roles working in the background continue; only the main's turn
+  // is cut off. If the main does not stop within 1.5 seconds, the main is relaunched (cc/main.ts interrupt). The new words are not discarded.
   if (busy) {
-    console.log("(끼어들기: 하던 말과 차례를 멈추고 새 말을 받아요)");
+    console.log("(Barge-in: stopping the current speech and turn to take the new request)");
     cancelReplay();
     if (extra.hold) uiPatch({ hold: null });
     stopSpeaking();
     await brain.interrupt();
     for (let i = 0; busy && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
-    if (busy) return console.log("(아직 멈추는 중이에요. 다시 말해 주세요)");
+    if (busy) return console.log("(Still stopping. Please say it again)");
   }
   if (isSpeaking()) stopSpeaking();
-  recorder.note(text); // 녹화 중이면 들은 말도 기록 (켜고 끄는 말은 빠짐)
+  recorder.note(text); // While recording, also log the words heard (the words that turn it on and off are left out)
   busy = true;
   thinking = true;
   heard = text;
   partial = "";
   releaseFloor();
   ui("thinking", "");
-  console.log(`사용자: ${text}`);
+  console.log(`User: ${text}`);
   const t0 = Date.now();
   try {
     skillReply = [];
-    if (extra.steps) uiPatch({ steps: null }); // 지난 작업 단계는 새 말이 오면 치운다
+    if (extra.steps) uiPatch({ steps: null }); // Clear away past work steps when new words arrive
     // First run (src/first-run-talk.ts): while the welcome page is on, its two paths take the words (a task, the answer to
     // a task's question, "where were we?"). On a home where the first run is over this is null at once and nothing changes.
     // The work runs on without holding the turn: the user can talk (to the normal Aide) or say stop while it runs.
@@ -1189,7 +1189,7 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
       return;
     }
     const m = o.plain ? null : skills.match(text);
-    if (!m && extra.hold) uiPatch({ hold: null }); // 기다리던 대답이 아닌 말이면 상자를 붙잡아 두지 않는다
+    if (!m && extra.hold) uiPatch({ hold: null }); // If the words are not the awaited answer, do not keep holding the box
     if (m) {
       void brain.snap();
       emit({ type: "turn", text });
@@ -1211,52 +1211,52 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
       await brain.turn(text, ct ? { note: ct } : undefined);
       return;
     }
-    if (extra.list) uiPatch({ list: null }); // 스킬이 못 받은 말이면 지난 목록(예: 음악 고르기)은 치운다
-    // 그 사이 코드가 한 말과 받은 대답 (위 noteCode): 메인에게 가는 말에만 붙인다 (코드가 받은 말이면 다음 차례까지 쌓인다)
+    if (extra.list) uiPatch({ list: null }); // If no skill took the words, clear away the previous list (e.g. picking music)
+    // What the code said in the meantime and the answers it got (noteCode above): attached only to words going to the main (if the code took the words, they pile up until the next turn)
     const ctalk = takeCodeTalk();
     if (ctalk) o = { ...o, note: [ctalk, o.note].filter(Boolean).join("\n") };
     await brain.turn(text, o.plain || o.note ? o : undefined);
   } catch (err: any) {
-    console.log(`  (오류: ${err.message})`);
+    console.log(`  (Error: ${err.message})`);
     emit({ type: "error", text: err.message });
     say(/^ko/i.test(String(process.env.VS_LOCALE ?? (settings() as any).locale ?? "")) ? `문제가 생겼어요. ${err.message.slice(0, 80)}` : "Sorry, something went wrong there.");
   } finally {
     busy = false;
     thinking = false;
-    if (!isSpeaking() && !firstRunTalk.thinkingNow()) ui("idle"); // 맡긴 역할이 뒤에서 일해도 에이드는 다음 말을 받을 준비가 된 상태로
+    if (!isSpeaking() && !firstRunTalk.thinkingNow()) ui("idle"); // Even while a delegated role works in the background, Aide stays ready to take the next words
     console.log(`  (${Date.now() - t0}ms)\n`);
   }
 }
 
 if (process.argv.includes("--text")) {
   const rl = createInterface({ input: process.stdin });
-  console.log("글자로 말하세요. (Ctrl-D로 종료)");
+  console.log("Type what you want to say. (Ctrl-D to quit)");
   for await (const line of rl) await handle(line);
   process.exit(0);
 }
 
-// 음성 모드: fn 헬퍼 앱을 띄우고, 헬퍼가 쓰는 이벤트 파일을 따라 읽는다.
+// Voice mode: launch the fn helper app, and follow and read the event file the helper writes.
 const APP = resolve(process.env.HOME ?? "", "Applications/Aide.app");
 if (!existsSync(APP)) {
-  console.error("헬퍼 앱이 없어요. 먼저 실행하세요: helper/build-app.sh");
+  console.error("The helper app is missing. Run this first: helper/build-app.sh");
   process.exit(1);
 }
-// 이전 실행에서 남은 헬퍼가 있으면 정리한다 (둘이 돌면 fn이 두 번 처리된다). 이 홈의 앱만: 다른 홈의 에이드는 건드리지 않는다
+// Clean up any helper left over from a previous run (if two run, fn is handled twice). Only this home's app: an Aide in another home is left alone
 const killHelper = () => spawnSync("pkill", ["-f", `${APP}/Contents/MacOS/Aide`]);
-// 시험용 (VS_NO_HELPER=1): 상자 앱 없이 켠다. 말은 /api/hear로 넣는다
+// For testing (VS_NO_HELPER=1): start without the box app. Words are fed in through /api/hear
 const NO_HELPER = process.env.VS_NO_HELPER === "1";
 if (!NO_HELPER) killHelper();
 const EVENTS = resolve("data/fn-events.jsonl");
 writeFileSync(EVENTS, "");
-// 헬퍼가 죽으면 (예: 오디오 장치 변경) 다시 띄운다. 1분에 5번 넘게 죽으면 포기한다.
+// If the helper dies (e.g. an audio device change), launch it again. Give up if it dies more than 5 times in 1 minute.
 let restarts: number[] = [];
 function launchHelper() {
-  // 상자 글자 언어 (VS_LOCALE > config/settings.json의 locale). open은 환경 변수를 넘기지 않아서 --env로 준다.
+  // Language of the box text (VS_LOCALE > locale in config/settings.json). open does not pass environment variables, so it is given with --env.
   const locale = process.env.VS_LOCALE ?? (settings() as any).locale;
   const envArgs = locale ? ["--env", `VS_LOCALE=${locale}`] : [];
-  envArgs.push("--env", `VS_SCREEN=${stageScreen()}`); // 상자를 띄울 무대 화면 (config/settings.json의 screen)
-  envArgs.push("--env", `VS_PROJECT=${process.cwd()}`); // 앱이 이 에이드 폴더(config/vocabulary.json)를 찾게: 설치본의 앱은 ~/Applications에 있어 제 위치로 못 찾는다 (16장)
-  envArgs.push("--env", `AIDE_HOME=${memory.AIDE_HOME()}`); // 내 낱말 (~/.aide/config/vocabulary.json)
+  envArgs.push("--env", `VS_SCREEN=${stageScreen()}`); // The stage screen to show the box on (screen in config/settings.json)
+  envArgs.push("--env", `VS_PROJECT=${process.cwd()}`); // So the app can find this Aide folder (config/vocabulary.json): the installed app is in ~/Applications and cannot find it from its own location (section 16)
+  envArgs.push("--env", `AIDE_HOME=${memory.AIDE_HOME()}`); // My words (~/.aide/config/vocabulary.json)
   // the helper writes what macOS allowed into the same Aide home (helper Perms.swift, the welcome page reads it)
   envArgs.push("--env", `AIDE_HOME=${memory.AIDE_HOME()}`);
   const h = spawn("open", ["-n", "-W", ...envArgs, APP, "--stdout", EVENTS, "--stderr", resolve("data/fn-helper.log")], { stdio: "ignore" });
@@ -1264,16 +1264,16 @@ function launchHelper() {
     if (quitting) return;
     restarts = restarts.filter((t) => Date.now() - t < 60_000).concat(Date.now());
     if (restarts.length > 5) {
-      console.error("헬퍼가 계속 종료돼요. data/fn-helper.log를 확인하세요.");
+      console.error("The helper keeps quitting. Check data/fn-helper.log.");
       process.exit(1);
     }
-    console.error("헬퍼가 종료돼서 다시 띄워요.");
+    console.error("The helper quit, so starting it again.");
     pressWatch.done();
-    ccVoice?.cancel(); // 듣던 중이었으면 Claude Code 쪽 녹음도 끈다
-    talkDown = false; transcribing = 0; upAudio.clear(); // 받아쓴 글은 더 오지 않는다: 미뤄 둔 말이 영영 묶이지 않게
+    ccVoice?.cancel(); // If it was listening, also turn off the recording on the Claude Code side
+    talkDown = false; transcribing = 0; upAudio.clear(); // No more transcribed text will come: so that held-back speech is not stuck forever
     setMode("idle");
     floor = null;
-    if (ccPhase !== "off") { ccPhase = "off"; heard = ""; ui("idle"); } // 듣던 자막이 새 상자에 "듣는 중"으로 남지 않게
+    if (ccPhase !== "off") { ccPhase = "off"; heard = ""; ui("idle"); } // So the caption being heard does not stay on the new box as "listening"
     setTimeout(launchHelper, 500);
   });
 }
@@ -1326,62 +1326,62 @@ async function openInAideChrome(url: string) {
   await launchDedicatedChrome(Number(process.env.VS_CDP_PORT ?? 9444), process.env.VS_BROWSER_PROFILE ?? resolve(AIDE_ROOT, "browser-data"));
   return openTabSafe(url);
 }
-// 받아쓰기는 Claude Code의 음성 입력이 먼저다: 구독 로그인으로 Anthropic 서버가 받아쓴다 (Claude 앱의 마이크와 같은 급).
-// 글이 안 오면 지금까지처럼 Whisper, 그다음 macOS. 끄려면 VS_CC_VOICE=0.
+// For dictation, Claude Code's voice input comes first: Anthropic's servers transcribe it using the subscription login (the same class as the Claude app's microphone).
+// If no text comes, use Whisper as before, then macOS. To turn it off, set VS_CC_VOICE=0.
 if (process.env.VS_CC_VOICE !== "0") {
   const lang = String(process.env.VS_STT_LANG ?? process.env.VS_LOCALE ?? (settings() as any).locale ?? "ko").split("-")[0] || "ko";
-  uiPatch({ ears: "cc" } as any); // 상자에게: 받아쓰기는 Claude Code가 듣는다 (헬퍼의 마이크가 조용해도 알리지 않는다)
+  uiPatch({ ears: "cc" } as any); // To the box: Claude Code is listening for dictation (no notice even if the helper's microphone is quiet)
   ccVoice = new CcVoice({ aideHome: memory.AIDE_HOME(), port: DASHBOARD_PORT, language: lang, log: (l) => console.log(l), onPartial: showCcHeard });
   ccVoice.start();
 }
 process.on("exit", () => {
   quitting = true;
   ccVoice?.stop();
-  // 계획한 다시 켜기는 상자 앱을 남긴다: 꺼진 동안 "다시 켜는 중"을 보이고, 새 에이드가 켜질 때 정리하고 새로 띄운다 (D59)
+  // A planned restart leaves the box app running: it shows "restarting" while Aide is off, and the new Aide cleans it up and launches a new one when it starts (D59)
   if (!keepBoxOnExit() && !NO_HELPER) killHelper();
 });
 process.on("SIGINT", () => process.exit(0));
-process.on("SIGTERM", () => process.exit(0)); // 정리 작업(헬퍼, 목소리 서버 종료)을 하고 끝낸다
-// 이 에이드가 다시 켜기를 restart 도구로 받는다고 적는다: 멈춤 가드가 메인의 직접 재시작 명령을 이리로 돌린다 (src/cc/stopguard.mjs)
+process.on("SIGTERM", () => process.exit(0)); // Do the cleanup (shut down the helper and the voice server) and exit
+// Record that this Aide takes restarts through the restart tool: the stop guard redirects the main's direct restart commands here (src/cc/stopguard.mjs)
 restarter.announce();
-console.log("오른쪽 command를 누른 채 말하고 떼면 대답해요. 짧게 탭하면 계속 듣고, 다시 탭하면 보내요. (Ctrl-C로 종료)");
+console.log("Hold the right command key while you speak and release it to get an answer. Tap briefly to keep listening, and tap again to send. (Ctrl-C to quit)");
 
-// 녹음 하나당 받아쓰기 결과 하나만 쓴다: Whisper가 우선, 실패하거나 비면 macOS 결과
+// Use only one transcription result per recording: Whisper first; if it fails or is empty, the macOS result
 const pendingWhisper = new Map<string, Promise<Heard | null>>();
-// 녹음 길이(ms). 긴 말은 macOS 받아쓰기로 넘어가지 않는다: macOS는 쉬었다 말하면 앞의 말을 버려서
-// 78초 녹음에서 마지막 한 문장만 돌려줬다 (2026-11-26에 쟀다. 같은 녹음을 Whisper는 5초에 끝까지 받아썼다).
+// Recording length (ms). Long speech does not fall back to macOS dictation: macOS drops the earlier words when you pause and speak again, so
+// for a 78-second recording it returned only the last sentence (measured on 2026-11-26. Whisper transcribed the same recording to the end in 5 seconds).
 const uttMs = new Map<string, number>();
 const LONG_MS = 20_000;
-// 같은 녹음을 Claude Code가 받아쓴 글 (없으면 null: 아래의 Whisper·macOS 길로 간다)
+// The text Claude Code transcribed from the same recording (null if none: go the Whisper / macOS route below)
 const pendingCc = new Map<string, Promise<string | null>>();
-// 입력줄의 마이크 버튼으로 켠 녹음: 받아쓴 글을 에이드에게 보내지 않고 입력칸에 넣는다 (보고 고친 뒤 보내기 버튼으로 보낸다)
+// A recording started with the microphone button on the input line: the transcribed text is not sent to Aide but put in the input field (review and edit it, then send it with the send button)
 const draftAudio = new Set<string>();
 function toDraft(text: string, notice?: string) {
-  console.log(`(입력칸에 넣음: ${text})`);
+  console.log(`(Put in the input box: ${text})`);
   brain.dropPressShot();
   releaseFloor();
-  heard = ""; // 내 말 칸에 지난 말이 다시 뜨지 않게
+  heard = ""; // So the previous words do not reappear in the my-words field
   extra.dictated = { text, at: Date.now() };
   setMode("idle");
   ui("idle", notice);
 }
-// 내 말 칸의 자막은 Claude Code가 들은 낱말이다 (2026-12-05, 이유: Claude Code는 한 단어씩 붙이고 고정하는데, 상자는 macOS 추측을
-// 지웠다 다시 쓰고, 뗄 때 마지막 두 글자를 보였다가 전체 문장으로 바꿨다). 숨은 Claude Code 입력칸의 글이 늘어날 때마다 여기로 온다.
-// 키를 누르는 동안은 "듣는 중", 뗀 뒤 글이 오기 전까지는 "생각 중"으로 같은 칸을 이어 쓴다. 입력칸에 넣을 말(마이크 버튼)은 뗀 뒤엔 쓰지 않는다.
+// The caption in the my-words field is the words Claude Code heard (2026-12-05, reason: Claude Code appends and fixes one word at a time, while the box erased and rewrote the macOS
+// guess, and on release showed the last two characters and then replaced them with the whole sentence). It comes here every time the text in the hidden Claude Code input field grows.
+// The same field is reused: "listening" while the key is held, and "thinking" after release until the text arrives. Words meant for the input field (microphone button) do not use it after release.
 let ccPhase: "off" | "listening" | "waiting" = "off";
 function showCcHeard(text: string) {
   if (ccPhase === "off" || !text) return;
   heard = rewrite(text);
   ui(ccPhase === "listening" ? "listening" : "thinking");
 }
-// 말하는 동안 상자에 보인 실시간 자막 (헬퍼가 뗄 때 "up"에 실어 보낸다). 긴 말의 받아쓰기가 실패했을 때 들은 데까지를 살린다.
+// The live caption shown on the box while speaking (the helper sends it along in "up" on release). When transcription of long speech fails, it saves what was heard up to that point.
 const liveText = new Map<string, string>();
-// 뗀 녹음 중 받아쓴 글을 아직 기다리는 것 (사용자 차례가 끝나는 때를 정한다)
+// Released recordings still waiting for their transcribed text (determines when the user's turn ends)
 const upAudio = new Set<string>();
-// Whisper가 무음에서 흔히 지어내는 말 (macOS도 말소리가 없다고 할 때만 버린다)
+// Phrases Whisper often makes up from silence (discarded only when macOS also says there is no speech)
 const WHISPER_SILENCE = /^(감사합니다|고맙습니다|시청해\s*주셔서\s*감사합니다|구독과\s*좋아요.*|네|음+|아+|thank you( for watching)?|thanks( for watching)?|you|bye|okay|ok)[.!?。…~\s]*$/i;
 
-/** 무음에서 Whisper가 지어낸 말로 보이는가: 유튜브 자막 상투구, 같은 소리 반복("아 아 아 아"), 문장부호로 시작 */
+/** Does this look like speech Whisper made up out of silence: stock YouTube subtitle phrases, the same sound repeated ("uh uh uh uh"), starting with punctuation */
 function whisperMadeUp(text: string): boolean {
   const t = text.trim();
   if (/다음\s*영상|영상에서\s*만나|시청(해|하여)\s*주셔서|구독|좋아요|자막|MBC|thanks? for watching|see you (in the )?next|subscribe/i.test(t)) return true;
@@ -1401,17 +1401,17 @@ async function onHeard(ev: { audio: string; text?: string; error?: string; early
   const live = liveText.get(ev.audio) ?? "";
   liveText.delete(ev.audio);
   const draft = draftAudio.delete(ev.audio);
-  // 받아 적은 글은 쓰기 전에 바꿔 적기 단어장을 거친다 (replacements.ts): 메인, 코드 바로가기, 입력칸이 모두 이 글을 본다
+  // Transcribed text goes through the replacement word list (replacements.ts) before use: the main, code shortcuts and the input field all see this text
   const deliver = (raw: string) => {
     const t = rewrite(raw, ev.text);
-    if (t !== raw) console.log(`  (바꿔 적기 전: ${raw})`);
+    if (t !== raw) console.log(`  (Before replacements: ${raw})`);
     return draft ? toDraft(t) : void handle(t);
   };
   if (said) {
     pendingWhisper.delete(ev.audio);
     uttMs.delete(ev.audio);
-    console.log(`  (Claude Code 받아쓰기${ev.text && ev.text !== said ? ` · macOS: ${ev.text}` : ""})`);
-    // macOS보다 먼저 넘길 때는 녹음 파일을 지우지 않는다 (헬퍼가 아직 읽는 중): 그 결과가 온 뒤에 정리한다
+    console.log(`  (Claude Code transcription${ev.text && ev.text !== said ? ` · macOS: ${ev.text}` : ""})`);
+    // When handing off before macOS, don't delete the recording file (the helper is still reading it): clean it up after that result arrives
     if (!ev.early) keepNewest(resolve(process.env.HOME ?? "", "Library/Caches/aide"), settings().keepRecordings, (f) => /^utt-.*\.(caf|wav)$/.test(f));
     return deliver(said);
   }
@@ -1421,49 +1421,49 @@ async function onHeard(ev: { audio: string; text?: string; error?: string; early
   uttMs.delete(ev.audio);
   let text = "";
   if (w) {
-    // 짧은 말: Whisper가 3초 넘게 걸리면 macOS 받아쓰기로 바로 간다 (가끔 Whisper가 10초 넘게 멈춘다).
-    // 긴 말: Whisper를 끝까지 기다린다 (macOS 결과는 마지막 문장뿐이라 대신 쓰면 말이 끊긴다).
+    // Short speech: if Whisper takes more than 3 seconds, go straight to macOS dictation (now and then Whisper stalls for more than 10 seconds).
+    // Long speech: wait for Whisper to the end (the macOS result is only the last sentence, so using it instead cuts off the speech).
     const r = ev.text && !long ? await Promise.race([w, new Promise<null>((res) => setTimeout(() => res(null), 3000))]) : await w;
-    if (!r && ev.text) console.log(long ? `  (Whisper 실패 → macOS, 긴 말이라 뒷부분만 있을 수 있어요: ${ev.text})` : `  (Whisper 3초 초과 → macOS: ${ev.text})`);
+    if (!r && ev.text) console.log(long ? `  (Whisper failed → macOS, it was a long utterance so this may be only the last part: ${ev.text})` : `  (Whisper took over 3s → macOS: ${ev.text})`);
     if (r?.text) {
       text = r.text;
       console.log(`  (Whisper ${r.ms}ms, ${r.lang}${ev.text && ev.text !== r.text ? ` · macOS: ${ev.text}` : ""})`);
     }
   }
-  if (!text && ev.text) text = ev.text; // Whisper가 없거나 실패하면 macOS 결과
-  // 긴 말인데 Claude Code 받아쓰기가 아무것도 못 줬다: macOS 파일 받아쓰기는 쉬었다 말하면 앞의 말을 버려서 마지막 문장만 남는다
-  // (긴 말을 했는데 마지막 한 마디만 보내진 적이 있다). 그 조각을 보내지 않는다. 들은 데까지(실시간 자막과 파일 받아쓰기 중
-  // 긴 쪽)를 입력칸에 넣어서, 사용자가 보고 이어서 말하거나 고쳐서 보낸다.
+  if (!text && ev.text) text = ev.text; // The macOS result if Whisper is missing or fails
+  // It was long speech but Claude Code dictation gave nothing: macOS file dictation drops the earlier words when you pause and speak again, so only the last sentence remains
+  // (there was a time when long speech was said and only the last phrase got sent). Don't send that fragment. Put as much as was heard (the longer of the live captions
+  // and the file dictation) into the input field, so the user can see it and keep talking, or fix it and send.
   if (ccVoice && long && (live || text)) {
     const kept = live.length > text.length ? live : text;
     const ko = /^ko/i.test(String(process.env.VS_LOCALE ?? (settings() as any).locale ?? "ko"));
-    console.log(`  (긴 말의 받아쓰기가 끊김 → 들은 데까지 입력칸에: 자막 ${live.length}자 · macOS ${text.length}자)`);
+    console.log(`  (Dictation of a long utterance cut off → putting what was heard into the input box: captions ${live.length} chars · macOS ${text.length} chars)`);
     keepNewest(resolve(process.env.HOME ?? "", "Library/Caches/aide"), settings().keepRecordings, (f) => /^utt-.*\.(caf|wav)$/.test(f));
     return toDraft(rewrite(kept, text), ko ? "받아쓰기가 중간에 끊겼어요. 들은 데까지 입력칸에 넣었어요. 이어서 말하거나 고쳐서 보내 주세요." : "Transcription broke off. What I heard is in the input box: keep talking or edit and send it.");
   }
-  // 한국어로 쓰는 중: Whisper가 한글 없이 받아썼는데 macOS가 한글로 들었으면 macOS를 믿는다 (예: "그래" → Whisper "Today.")
+  // While using Korean: if Whisper transcribed with no Hangul but macOS heard Hangul, trust macOS (e.g. "okay" said in Korean → Whisper "Today.")
   if (/^ko/i.test(String((settings() as any).locale ?? "")) && ev.text && /[가-힣]/.test(ev.text) && !/[가-힣]/.test(text)) {
-    console.log(`  (Whisper "${text}" 대신 macOS "${ev.text}")`);
+    console.log(`  (Using macOS "${ev.text}" instead of Whisper "${text}")`);
     text = ev.text;
   }
-  // Whisper는 무음에서 말을 지어낸다 ("!", "감사합니다" 등). 그런 결과는 아무 말도 없던 것으로 본다.
+  // Whisper makes up speech out of silence ("!", "thank you", etc.). Treat such a result as if nothing was said.
   if (text && !/[\p{L}\p{N}]/u.test(text)) {
-    console.log(`  (글자 없는 받아쓰기 버림: "${text}")`);
+    console.log(`  (Discarded a transcription with no letters: "${text}")`);
     text = "";
   }
   const macSilent = !ev.text && /no speech/i.test(ev.error ?? "");
   if (text && macSilent && (WHISPER_SILENCE.test(text.trim()) || whisperMadeUp(text))) {
-    console.log(`  (무음에서 지어낸 말 버림: "${text}")`);
+    console.log(`  (Discarded words made up from silence: "${text}")`);
     text = "";
   }
-  // 내 목소리 녹음은 설정한 개수만 남긴다 (받아쓰기가 끝난 뒤에 정리)
+  // Keep only the configured number of recordings of my voice (clean up after dictation is done)
   keepNewest(resolve(process.env.HOME ?? "", "Library/Caches/aide"), settings().keepRecordings, (f) => /^utt-.*\.(caf|wav)$/.test(f));
   if (!text) {
-    console.log(`(받아쓰기 실패: ${ev.error ?? "말소리 없음"})`);
+    console.log(`(Transcription failed: ${ev.error ?? "no speech"})`);
     setMode("idle");
     releaseFloor();
-    heard = ""; // 듣는 동안 보인 자막을 지운다 (헬퍼는 Claude Code가 들을 때 이 칸을 건드리지 않는다)
-    // 말소리가 없었으면 에이드에게 보내지 않고 그렇다고만 알린다
+    heard = ""; // Clear the captions shown while listening (the helper doesn't touch this field when Claude Code is listening)
+    // If there was no speech, don't send it to Aide; just say so
     const silent = !ev.error || /no speech/i.test(ev.error);
     const ko = /^ko/i.test(String(process.env.VS_LOCALE ?? (settings() as any).locale ?? "ko"));
     ui("idle", silent ? (ko ? "입력된 내용이 없어요." : "Nothing was said.") : ko ? "못 알아들었어요." : "Sorry, I didn't catch that.");
@@ -1472,15 +1472,15 @@ async function onHeard(ev: { audio: string; text?: string; error?: string; early
   deliver(text);
 }
 
-// 녹음마다 한 번 넘긴다: Claude Code 글이 오면 바로, 못 주면 헬퍼의 "text"(macOS)가 온 뒤에 (heard-first.ts)
+// Handed off once per recording: right away when the Claude Code text arrives, or, if it can't provide one, after the helper's "text" (macOS) arrives (heard-first.ts)
 const hearing = heardFirst(
   (ev) => {
-    // handle()은 부르는 순간 inTurn을 올리므로, 여기서 내려도 대답이 끝나기 전에 미뤄 둔 말이 끼어들지 않는다
+    // handle() raises inTurn the moment it is called, so even if it is lowered here, deferred speech doesn't cut in before the answer is finished
     const mine = upAudio.delete(ev.audio);
     void onHeard(ev).finally(() => { if (mine) transcribing = Math.max(0, transcribing - 1); });
   },
   (ev) => {
-    if (ev.text) console.log(`  (뒤늦은 macOS: ${ev.text})`);
+    if (ev.text) console.log(`  (Late macOS result: ${ev.text})`);
     keepNewest(resolve(process.env.HOME ?? "", "Library/Caches/aide"), settings().keepRecordings, (f) => /^utt-.*\.(caf|wav)$/.test(f));
   },
 );
@@ -1506,7 +1506,7 @@ setInterval(() => {
       continue;
     }
     if (ev.event === "down") {
-      // 오래된 목록은 치운다: 목록은 방금 루틴이 물었을 때만 보인다
+      // Put away old lists: a list is shown only when a routine has just asked
       if (extra.list && Date.now() - listAt > 60_000) {
         uiPatch({ list: null });
         if (skills.state.awaiting === "taste") skills.state.awaiting = undefined;
@@ -1515,79 +1515,79 @@ setInterval(() => {
       firstRunCard.keyHeld(true); // the welcome page lights "Listening" (a no-op after the first run)
       if (extra.keyhint) uiPatch({ keyhint: null } as any); // the hint did its work
       talkDown = true;
-      pressWatch.down(); // 뗌 신호가 끝내 안 오면 듣기를 끝낸다
+      pressWatch.down(); // If the release signal never arrives, end listening
       floor = "listening";
-      holdUnspoken(); // 사용자 말이 먼저: 말을 끊고, 역할이 하던 말은 대답 뒤로 미룬다
-      heard = ""; // 지난 말이 새 자막 자리에 남지 않게
+      holdUnspoken(); // The user's speech comes first: cut off the speaking, and defer what a role was saying until after the answer
+      heard = ""; // So that past speech doesn't linger where the new captions go
       ccPhase = ccVoice ? "listening" : "off";
       ccVoice?.down();
-      brain.shotAtPress(); // 지금 화면: 사용자가 가리키는 것은 누른 순간의 화면이다
-      continuity.press(); // "이어서: …" 칩
-      console.log("(듣는 중…)");
+      brain.shotAtPress(); // The current screen: what the user is pointing at is the screen at the moment of pressing
+      continuity.press(); // The "Continuing: …" chip
+      console.log("(Listening…)");
     } else if (ev.event === "mic_stuck") {
       pressWatch.micStuck(ev.what);
     } else if (ev.event === "mic_back") {
       pressWatch.micBack();
     } else if (ev.event === "mic_quiet") {
-      console.log(`  (헬퍼의 마이크가 조용해요: ${ev.error ?? ""}. 듣기는 그대로 둬요)`);
+      console.log(`  (The helper's microphone is quiet: ${ev.error ?? ""}. Still listening)`);
     } else if (ev.event === "setup") {
-      console.log(ev.need ? `권한이 필요해요: ${ev.need} (열린 설정 화면에서 Aide를 허용하세요)` : `권한 허용됨: ${ev.granted}`);
+      console.log(ev.need ? `Permission needed: ${ev.need} (allow Aide in the settings screen that opened)` : `Permission granted: ${ev.granted}`);
     } else if (ev.event === "ready") {
-      console.log("준비됐어요.");
+      console.log("Ready.");
       boxUp = true;
       pressWatch.ready();
-      // 지난번에 하다 끊긴 일: 켜질 때 한 번 (상자가 뜬 뒤에 묻는다). 다시 켜기 단계의 "끊긴 일 N개 이어 맡기기" N은 실제로 찾은, 묻지 않고 이어 맡길 일 수
+      // Work cut off last time: once at startup (asks after the box appears). The N in the restart step "hand N interrupted tasks back to continue" is the number of tasks actually found that will be handed back without asking
       void resume.scan().then(() => {
         const auto = resume.autoItems;
         restarter.progress?.resumeFound(auto.length);
         try { restartBrief.arm({ done: countDone(taskLog.latest(), bootRestart?.at ?? 0), resuming: auto.length, waiting: inbox.waiting().length }); } catch {}
-        if (auto.length && !auto.some((i) => i.kind === "role")) setTimeout(() => restarter.progress?.resumeHanded(), 5000); // 따로 도는 일만이면 메인이 맡지 않는다
+        if (auto.length && !auto.some((i) => i.kind === "role")) setTimeout(() => restarter.progress?.resumeHanded(), 5000); // If it is only work running separately, the main doesn't take it on
       });
-      qfloor.reset(); inbox.restarted(); void login.boot(); // 상자가 (다시) 떴다: 아직 한 번도 안 물은 끝난 일 보고만 조용해지면 묻는다
-      restarter.progress?.ready(); // 다시 켜기로 켜졌으면 "켜졌어요"를 체크하고 끊긴 일 이어 맡기기로 넘어간다 (D59)
+      qfloor.reset(); inbox.restarted(); void login.boot(); // The box appeared (again): ask, once things are quiet, only about finished-work reports that have never been asked about
+      restarter.progress?.ready(); // If started by a restart, check off "I'm on" and move on to handing interrupted work back to continue (D59)
     } else if (ev.event === "cancel") {
       firstRunCard.keyHeld(false);
-      setMode("idle"); // 너무 짧게 눌러서 취소됨 · 글을 쓰기 시작해서 말하기 모드가 꺼짐 · 마이크가 죽음
+      setMode("idle"); // Canceled because the press was too short · talk mode turned off because typing started · the mic died
       talkDown = false;
       pressWatch.done();
       ccPhase = "off";
       ccVoice?.cancel();
       brain.dropPressShot();
       floor = null;
-      // 상자 파일에 "듣는 중"이 남지 않게. 듣다가 글을 보낸 것("sent")이면 쓰지 않는다: 곧 그 글의 "생각 중"이 온다
+      // So that "listening" doesn't linger in the box file. If text was sent while listening ("sent"), don't write it: that text's "thinking" is coming soon
       if (ev.reason !== "sent") { heard = ""; ui("idle", ""); }
-      if (ev.reason === "mic_dead") console.log(`(마이크에서 소리가 안 들어와서 듣기를 껐어요: ${ev.error ?? ""})`);
+      if (ev.reason === "mic_dead") console.log(`(Stopped listening because no sound was coming from the microphone: ${ev.error ?? ""})`);
     } else if (ev.event === "up") {
       firstRunCard.keyHeld(false);
-      // 녹음이 끝나는 즉시 Whisper 받아쓰기를 시작한다 (macOS 받아쓰기는 예비)
-      // 기다리는 시간은 녹음 길이에 맞춘다 (78초 녹음에 5초 걸렸다: 길이의 30% + 20초면 넉넉하다)
+      // Start Whisper dictation as soon as recording ends (macOS dictation is the backup)
+      // Fit the waiting time to the recording length (a 78-second recording took 5 seconds: 30% of the length + 20 seconds is plenty)
       uttMs.set(ev.audio, Number(ev.ms) || 0);
       pressWatch.done();
-      // 손은 뗐지만 받아쓴 글이 와서 대답이 시작되기까지는 아직 사용자 차례다
+      // The key is released, but it is still the user's turn until the transcribed text arrives and the answer starts
       talkDown = false;
       if (!upAudio.has(ev.audio)) {
         upAudio.add(ev.audio); transcribing++;
-        const a = ev.audio; // 받아쓴 글이 끝내 안 와도 미뤄 둔 말이 영영 묶이지 않게
+        const a = ev.audio; // So that deferred speech isn't held forever even if the transcribed text never arrives
         setTimeout(() => { if (upAudio.delete(a)) { transcribing = Math.max(0, transcribing - 1); releaseFloor(); } }, 180_000).unref?.();
       }
       if (ev.draft) draftAudio.add(ev.audio);
       if (ev.live) liveText.set(ev.audio, String(ev.live));
       ccPhase = ccVoice && !ev.draft ? "waiting" : "off";
-      // 뗀 순간부터 상자는 "생각 중"에 내 말 그대로 (자막이 아직 없으면 헬퍼가 보이는 것과 같은 "받아쓰는 중…")
+      // From the moment of release the box shows "thinking" with my words as they are (if there are no captions yet, the same "transcribing…" the helper shows)
       floor = ev.draft ? null : "thinking";
       if (!heard) heard = (process.env.VS_LOCALE ?? "ko").startsWith("en") ? "Transcribing…" : "받아쓰는 중…";
       ui(ev.draft ? "idle" : "thinking", "");
       if (ccVoice) {
         const said = ccVoice.up();
         pendingCc.set(ev.audio, said);
-        // 마지막 낱말까지 든 글이 오는 대로 같은 칸에 채운다 (보내는 것은 아래 "text"에서 예전 그대로)
+        // Fill the same field as soon as the text that includes the last word arrives (sending is done as before, in "text" below)
         if (!ev.draft) void said.then((t) => { if (t && floor === "thinking") { heard = rewrite(t); ui("thinking"); } });
         hearing.up(ev.audio, said);
       }
-      // noAudio: 헬퍼의 녹음이 없다 (켠 뒤 첫 누름에 마이크가 늦게 켜짐). Claude Code가 들은 것만 쓴다.
+      // noAudio: there is no recording from the helper (the mic turned on late on the first press after startup). Use only what Claude Code heard.
       if (whisperReady() && !ev.noAudio) pendingWhisper.set(ev.audio, whisper(ev.audio, 20_000 + Math.round((Number(ev.ms) || 0) * 0.3)));
     } else if (ev.event === "text") {
       hearing.mac(ev);
     }
   }
-}, 30); // 누른 것을 빨리 알아야 Claude Code 쪽 녹음도 빨리 켜진다 (100ms마다 보면 첫 낱말이 잘릴 수 있다)
+}, 30); // The press has to be noticed quickly so that recording on the Claude Code side also starts quickly (checking every 100ms can clip the first word)

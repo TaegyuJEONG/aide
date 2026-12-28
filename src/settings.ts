@@ -1,23 +1,23 @@
-// Aide 설정: 보관 개수 같은 오래 두고 바꾸는 값. config/settings.json에 저장한다.
-// 대시보드 설정 탭에서 바꾸면 바로 반영된다 (다시 시작할 필요 없음).
+// Aide settings: values that are kept for a long time and changed, such as retention counts. Saved in config/settings.json.
+// Changes made in the dashboard's settings tab apply immediately (no restart needed).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 const FILE = resolve("config/settings.json");
 
 export const DEFAULTS = {
-  keepRecordings: 10, // 내 목소리 녹음
-  keepScreenshots: 20, // 화면 캡처
-  keepHistory: 100, // 대화 기록 (텍스트)
-  showHistory: 0, // 1: 상자의 도구 줄을 늘 보인다. 0(기본): 모델 이름 옆 "히스토리"를 눌러야 보인다 (2026-12-07)
-  repeatCut: 0, // 1: 사용자가 말을 시작해 끊긴 역할의 말을 대답 뒤에 이어 읽는다. 0(기본): 끊은 말은 다시 읽지 않는다 (src/cut-speech.ts, 2026-12-07)
-  journalDays: 7, // 새 세션이 읽는 일지 기간 (일). Command Center → 에이드 → 설정에서 바꾼다 (2026-12-04)
-  applyBackground: 0, // 옛 길 (src/prefill.ts, 2026-12-01이 마지막): 1이면 "지원하자"가 그 길로 간다. 0(기본): 작성 역할과 손 (src/v2/ab.ts)
-  applyInUserChrome: 0, // 0(기본): 작성 역할이 에이드 전용 크롬의 뒤 탭에서 채운다 (2026-12-07). 1: 예전처럼 사용자 크롬의 뒤 탭에서 (되돌리기)
+  keepRecordings: 10, // Recordings of my voice
+  keepScreenshots: 20, // Screen captures
+  keepHistory: 100, // Conversation log (text)
+  showHistory: 0, // 1: always show the box's tool row. 0 (default): it shows only after pressing "히스토리" (History) next to the model name (2026-12-07)
+  repeatCut: 0, // 1: a role's speech that was cut off because the user started talking is read on after the reply. 0 (default): cut-off speech is not read again (src/cut-speech.ts, 2026-12-07)
+  journalDays: 7, // The journal period (days) a new session reads. Changed in Command Center → Aide → Settings (2026-12-04)
+  applyBackground: 0, // Old path (src/prefill.ts, last on 2026-12-01): if 1, "let's apply" goes that way. 0 (default): the writing role and hands (src/v2/ab.ts)
+  applyInUserChrome: 0, // 0 (default): the writing role fills in a background tab of Aide's dedicated Chrome (2026-12-07). 1: as before, in a background tab of the user's Chrome (revert)
 };
 export type Settings = typeof DEFAULTS;
 
-// 각 항목이 저장되는 곳 (설정 화면에 보여준다)
+// Where each item is saved (shown on the settings screen)
 const HOME = process.env.HOME ?? "";
 export const PATHS = {
   keepRecordings: resolve(HOME, "Library/Caches/aide"),
@@ -36,9 +36,9 @@ const LIMITS: Record<keyof Settings, [number, number]> = {
   journalDays: [1, 30],
 };
 
-// 모드: demo = 촬영용 서랍(~/.aide-demo, 영어, 외부 화면, 연출 파일), real = 매일 쓰는 서랍(~/.aide, 한국어, 연출 없음).
-// config/settings.json의 "mode"(또는 VS_MODE)로 고르고, 모드별 기본값 위에 파일 값이 덮인다.
-// 파일에 mode가 없으면 예전 그대로(파일 값만) 동작한다.
+// Mode: demo = drawer for filming (~/.aide-demo, English, external display, staging files), real = drawer for daily use (~/.aide, Korean, no staging).
+// Chosen with "mode" in config/settings.json (or VS_MODE), and the file's values are laid over the per-mode defaults.
+// If the file has no mode, it works as before (file values only).
 export type Mode = "demo" | "real";
 export const PROFILES: Record<Mode, Record<string, unknown>> = {
   demo: { aideHome: "~/.aide-demo", locale: "en-US", screen: "external" },
@@ -52,7 +52,7 @@ function load(): Settings {
   try {
     file = JSON.parse(readFileSync(FILE, "utf8"));
   } catch {}
-  // 시험(scripts/test-*)은 사용자가 고른 언어를 따르지 않는다: 기대 글이 한국어다
+  // Tests (scripts/test-*) don't follow the language the user chose: the expected text is Korean
   if (/\/scripts\/test-/.test(process.argv[1] ?? "")) delete file.locale;
   const mode = (process.env.VS_MODE ?? file.mode) as Mode | undefined;
   const profile = mode && PROFILES[mode] ? PROFILES[mode] : {};
@@ -64,7 +64,7 @@ export const settings = () => current;
 export const mode = (): Mode => ((current as any).mode === "real" ? "real" : "demo");
 export const isReal = () => mode() === "real";
 
-/** 값을 검사해서 저장한다. 잘못된 값은 범위 안으로 맞춘다. */
+/** Check the value and save it. A wrong value is brought within range. */
 export function updateSettings(patch: Partial<Record<keyof Settings, unknown>>): Settings {
   const next = { ...current };
   for (const k of Object.keys(DEFAULTS) as (keyof Settings)[]) {
@@ -87,10 +87,10 @@ export function updateSettings(patch: Partial<Record<keyof Settings, unknown>>):
 
 export const settingsFileExists = () => existsSync(FILE);
 
-// 일하는 모드 (2026-12-05): Aide 메인에만, 셋. 사용자가 Command Center → 에이드 → 설정에서 고르고, 고른 값은 계속 간다.
-// trust = 맡김 (짧은 말도 바로 하고 한 뒤 말함, 되돌릴 수 없는 일만 물음), normal = 보통 (기본), plan = 계획 (바꾸기·채우기·
-// 역할 맡기기 전에 계획을 말하고 '네'를 기다림). 메일 보내기와 결제는 어느 모드에서도 막힌다 (cc/main.ts permit, 프롬프트).
-// "mode"(demo/real)와는 다른 값이라 이름이 workMode. Command Center가 Aide가 꺼져 있어도 파일에 바로 쓰므로, 읽을 때마다 파일에서 읽는다.
+// Work mode (2026-12-05): only for the Aide main, three of them. The user picks in Command Center → Aide → Settings, and the chosen value carries on.
+// trust = entrusted (does even brief requests right away and tells afterwards, asks only about irreversible things), normal = normal (default), plan = plan (before changing, filling, or
+// handing work to a role, tells the plan and waits for '네' (yes)). Sending mail and payments are blocked in every mode (cc/main.ts permit, prompt).
+// It is a different value from "mode" (demo/real), so the name is workMode. Command Center writes it straight to the file even when Aide is off, so it is read from the file every time.
 export const WORK_MODES = ["trust", "normal", "plan"] as const;
 export type WorkMode = (typeof WORK_MODES)[number];
 export function workMode(): WorkMode {
@@ -101,10 +101,10 @@ export function workMode(): WorkMode {
   return "normal";
 }
 
-// 화면이 바뀐 일 보고 (2026-12-09, 이유: 선호가 다를 수 있으니 설정에 둔다): 셋. 커맨드 센터 → 에이드 → 설정.
-// ask = 물어보기 (기본: 둘러보기가 있으면 "둘러보기가 준비됐어요 …"만 먼저 묻고 고른 쪽으로), show = 바로 둘러보기 (대본이
-// 있으면 묻지 않고 튼다), tell = 말로만 (둘러보기를 내놓지 않고 보고를 읽는다). 켜고 끄기가 아니라 셋인 까닭: 매번 묻는 것이
-// 귀찮은 사람(바로 보기)과 화면을 안 보는 사람(말로만)이 다르다. workMode처럼 커맨드 센터가 파일에 바로 쓰니 읽을 때마다 읽는다.
+// Reporting work that changed the screen (2026-12-09, reason: preferences may differ, so it goes in settings): three options. Command Center → Aide → Settings.
+// ask = ask (default: if there is a tour, first ask only "The tour is ready …" and go whichever way is chosen), show = tour right away (if there is a script,
+// play it without asking), tell = words only (read the report without offering the tour). Why three rather than on/off: someone who finds being asked
+// every time a nuisance (show right away) differs from someone who doesn't look at the screen (words only). Like workMode, the Command Center writes it straight to the file, so it is read every time.
 export const TOUR_REPORTS = ["ask", "show", "tell"] as const;
 export type TourReport = (typeof TOUR_REPORTS)[number];
 export function tourReport(): TourReport {

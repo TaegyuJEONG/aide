@@ -1,22 +1,22 @@
-// 작업 보드 (2026-12-08, D56): 맡긴 일이 저절로 카드가 되고, 엮임이 보이는 보드. 커맨드 센터의 첫 화면이 이것을 그린다.
-// 사용자 결정: 손으로 관리하지 않는 보드. 말로 시킨 일이 카드가 되고, 엮인 일은 기다리고, 진행이 실시간으로 보이는 것.
-// 실측 근거: 지난 작업 기록. 섞인 사례 대부분은 이미 끝난 일이 커밋 안 하고 남긴 줄과
-// 뒤에 온 일이 겹친 것이었고, 코더는 셸로도 고쳐서 대화 기록만으로는 놓친다. 그래서 엮임의 사실은 저장소의 지금 상태
-// (git status)에서 읽고, 누가 고쳤는지는 기록(Edit/Write, 셸의 쓰기 명령)으로 붙인다.
+// Work board (2026-12-08, D56): a board where handed-off work turns into cards by itself and the entanglements show. The first screen of the command center draws this.
+// User's decision: a board nobody manages by hand. Work asked for by voice becomes a card, entangled work waits, and progress shows in real time.
+// Measured basis: past work records. Most of the mixed-up cases were lines that already finished work had left uncommitted
+// overlapping with work that came later, and the coder also edits through the shell, so conversation records alone miss things. So the fact of entanglement is read from the repository's current state
+// (git status), and who made the edit is attached from the records (Edit/Write, shell write commands).
 //
-// 읽는 것 (쓰지 않음): AIDE_HOME/tasks.jsonl (맡긴 일), 역할의 대화 파일, 프로젝트의 저장소(git), 같은 저장소의 다른 Claude 창 대화.
-// 쓰는 것: AIDE_HOME/work/board/ 아래만. notes.jsonl (말함, 계획, 손댐, 기다림, 확인), scan.json (대화 파일 읽은 자리 캐시).
+// Reads (never writes): AIDE_HOME/tasks.jsonl (handed-off tasks), the roles' conversation files, the project's repository (git), conversations of other Claude windows on the same repository.
+// Writes: only under AIDE_HOME/work/board/. notes.jsonl (said, plan, touched, waiting, check), scan.json (cache of how far each conversation file has been read).
 //
-//   node workboard.mjs json                       보드 한 장 (커맨드 센터 /api/work-board)
-//   node workboard.mjs prompt [--role aide:coder] 역할 지시 위에 붙일 글 (background.mjs가 씀)
+//   node workboard.mjs json                       one sheet of the board (command center /api/work-board)
+//   node workboard.mjs prompt [--role aide:coder] text to put on top of a role's instructions (used by background.mjs)
 //   node workboard.mjs plan --task ID --plan "…" --done "…" [--done "…"] --files "a, b" [--step "…" ×3~8 --role aide:coder]
-//                                                 첫 수정 전 계획 (훅이 시킴). --step을 주면 단계 기록(steps.mjs)도 같이
-//   node workboard.mjs wait --task ID --on OTHER [--max 100]                               엮인 일이 끝나기를 기다림
-//   node workboard.mjs done --task ID --check "기준: 무엇으로 확인했는지"                    끝 기준 확인 한 줄
-//   node workboard.mjs turn [--say]               확인 필요 (상자의 숫자, 말로 읽을 글)
-//   node workboard.mjs seen --task ID [--how 답]   사용자가 보드에서 넘기거나 확인함: 확인 필요에서 뺀다
-//   node workboard.mjs --hook                     역할의 Edit/Write 앞 훅 (stopguard.ts writeStopGuard)
-//   node workboard.mjs --stop                     역할이 끝날 때 훅: 커밋 안 하고 남긴 파일은 Coder가 담거나 물음으로 끝냄
+//                                                 plan before the first edit (the hook asks for it). With --step, the step record (steps.mjs) is written too
+//   node workboard.mjs wait --task ID --on OTHER [--max 100]                               wait for the entangled task to finish
+//   node workboard.mjs done --task ID --check "criterion: what it was checked with"         one line confirming a done criterion
+//   node workboard.mjs turn [--say]               needs checking (the number on the box, text to read aloud)
+//   node workboard.mjs seen --task ID [--how 답]   the user skipped or checked it on the board: remove it from needs checking
+//   node workboard.mjs --hook                     hook before a role's Edit/Write (stopguard.ts writeStopGuard)
+//   node workboard.mjs --stop                     hook when a role finishes: for files left uncommitted, the Coder commits them or ends with a question
 import { startedDirectly } from "./is-main.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -32,32 +32,32 @@ export const SCRIPT = fileURLToPath(import.meta.url);
 export const aideHome = (env = process.env) => resolve(String(env.AIDE_HOME || join(homedir(), ".aide")).replace(/^~(?=\/|$)/, homedir()));
 const boardDir = (h) => join(h, "work", "board");
 const HOUR = 3600_000;
-/** 보드에 올리는 일: 최근 36시간, 또는 커밋 안 한 줄이 남은 7일 안의 일 */
+/** Tasks that go on the board: those from the last 36 hours, or from within 7 days that still have uncommitted lines */
 const WINDOW_MS = 36 * HOUR, TAIL_MS = 7 * 24 * HOUR;
-/** 하는 중인데 역할의 대화 파일이 이만큼 조용하면 '멈춘 것' (2026-12-09 잰 값: 끝난 일 188건에서 일하는 중 가장 긴 조용함은
- *  가운데 0.3분, 99%가 9.7분, 가장 긴 것 9.9분). 다른 Claude 창이 '지금 고치는 중'인지도 이것으로 가른다. */
+/** In progress, but if the role's conversation file is quiet for this long it is 'stalled' (values measured 2026-12-09: across 188 finished tasks, the longest quiet spell while working had
+ *  a median of 0.3 min, 99% at 9.7 min, and a maximum of 9.9 min). This also decides whether another Claude window is 'editing right now'. */
 export const STALL_MS = 10 * 60_000;
 const QUIET_MS = STALL_MS;
-/** 셸 명령이 새 파일을 만들었다고 볼 수 있는 끝: 앞에서 도는 명령의 가장 긴 시간 (10분) */
+/** The limit for considering that a shell command created a new file: the longest time a foreground command runs (10 minutes) */
 const MADE_WITHIN_MS = 10 * 60_000;
-/** 답을 기다리는 물음은 이만큼 '확인 필요'에 남는다. 2026-12-09 기록: 7일로 하면 32개였고, 하루 넘은 30개는 대부분 그 뒤
- *  같은 세션에서 이어진 일(물음의 답으로 맡긴 일)이 있었다. 답 기록(reply)은 12-07부터라 그전 물음은 답해도 안 닫혀 있다. */
+/** A question waiting for an answer stays under 'needs checking' this long. Records of 2026-12-09: with 7 days there were 32, and most of the 30 that were over a day old had
+ *  work continued later in the same session (work handed off as the answer to the question). Answer records (reply) start on 12-07, so earlier questions are not closed even if answered. */
 const ASK_MS = 24 * HOUR;
-/** 런타임 파일: 코드가 아니다 (기록, 캐시, 맥 폴더 표시) */
+/** Runtime files: not code (records, caches, Mac folder metadata) */
 const NOISE = /(^|\/)\.DS_Store$|\.log$|^data\/|(^|\/)__pycache__\/|\.pyc$/;
-/** 문서·시안 파일: 계획을 묻지 않는다. 엮임 선에는 든다 (2026-12-09, 전에는 뺐다). */
+/** Document and mockup files: no plan is asked for. They do count for entanglement lines (2026-12-09, previously they were left out). */
 const DOC = /^docs\/|\.md$/;
-/** 계획을 물을 코드 파일 */
+/** Code files that a plan is asked for */
 const CODE = /\.(m?[jt]sx?|py|swift|html|css|json|sh|plist|toml|ya?ml)$/;
 
-// ── 쉬운 이름과 영역 ─────────────────────────────────────────────────────────────────────────────
-// 줄 위 라벨은 파일 경로가 아니라 쉬운 말이다 (사용자는 비개발자도 상정). 없으면 파일 이름.
+// ── Plain names and areas ─────────────────────────────────────────────────────────────────────────────
+// The label on a line is not a file path but plain words (users are assumed to include non-developers). If there is none, the file name.
 const NAMES = [
-  [/^cc\/app\.html$/, "커맨드 센터 화면"], [/^cc\/server\.py$/, "커맨드 센터 서버"], [/^cc\/(memmap|memview|memcheck)\.py$/, "기억 지도"],
-  [/^services\/[^/]+\/service\.json$/, "화면 메뉴"], [/^cc\/aide\.py$/, "커맨드 센터의 에이드 칸"],
-  [/^src\/cc\/main\.ts$/, "메인 두뇌"], [/^src\/cc\/prompts\.ts$/, "지시문"], [/^src\/coworker\.ts$/, "에이드 본체"],
-  [/^src\/press-watch\.ts$/, "누름 감지"], [/MicLine\.swift$/, "마이크"], [/^helper\/Sources\/fnhelper\/Look\.swift$/, "상자 모양"],
-  [/^helper\//, "상자 앱"], [/^src\/essay-bar\.ts$/, "서술형 버튼 줄"], [/^src\/essay-grounds\.ts$/, "서술형 근거"],
+  [/^cc\/app\.html$/, "Command Center screen"], [/^cc\/server\.py$/, "Command Center server"], [/^cc\/(memmap|memview|memcheck)\.py$/, "Memory map"],
+  [/^services\/[^/]+\/service\.json$/, "Screen menu"], [/^cc\/aide\.py$/, "Aide panel in Command Center"],
+  [/^src\/cc\/main\.ts$/, "Main brain"], [/^src\/cc\/prompts\.ts$/, "Instructions"], [/^src\/coworker\.ts$/, "Aide core"],
+  [/^src\/press-watch\.ts$/, "Press detection"], [/MicLine\.swift$/, "Microphone"], [/^helper\/Sources\/fnhelper\/Look\.swift$/, "Box appearance"],
+  [/^helper\//, "Box app"], [/^src\/essay-bar\.ts$/, "서술형 버튼 줄"], [/^src\/essay-grounds\.ts$/, "서술형 근거"],
   [/^src\/inbox\.ts$/, "끝난 일 대기함"], [/^src\/v2\/(ab\.ts|cdpmux\.mjs|bin\/ab)$/, "브라우저 손"], [/^src\/speech-plan\.ts$/, "말 쪼개기"],
   [/^src\/voice\.ts$/, "목소리"], [/^tts\//, "목소리 합성"], [/^src\/stt\.ts$/, "받아쓰기"], [/^src\/cc\/workboard\.mjs$/, "작업 보드"],
   [/^src\/cc\/(stopguard|background|guard|sidedoor)\.(mjs|ts)$/, "안전 훅"], [/^src\/cc\/sent\.ts$/, "보냄 판정"],
@@ -76,7 +76,7 @@ export function plainName(rel) {
   for (const [rx, n] of NAMES) if (rx.test(rel)) return L(n, NAMES_EN[n] ?? basename(rel).replace(/\.[^.]+$/, ""));
   return basename(rel).replace(/\.[^.]+$/, "");
 }
-// 가로줄 = 영역 (음성, 상자, 기억, 채우기 …). 파일로 먼저, 없으면 말과 설명의 낱말로.
+// Horizontal row = area (voice, box, memory, filling …). By file first; if there is none, by words in what was said and the description.
 const AREA_BY_FILE = [
   [/^helper\//, "상자"],
   [/^src\/(voice|stt|speech|speech-plan|press-watch|cut-speech|recorder|short-reply)\.ts$|^tts\//, "음성"],
@@ -94,7 +94,7 @@ const areaName = (a) => L(a, AREA_EN[a] ?? a);
 export function areaOfFile(rel) { for (const [rx, a] of AREA_BY_FILE) if (rx.test(rel)) return areaName(a); return ""; }
 export function areaOfWords(s) { for (const [rx, a] of AREA_BY_WORDS) if (rx.test(String(s ?? ""))) return areaName(a); return ""; }
 
-// ── 작은 도구 ──────────────────────────────────────────────────────────────────────────────────
+// ── Small tools ──────────────────────────────────────────────────────────────────────────────────
 const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, "utf8")); } catch { return d; } };
 const git = (repo, args, timeout = 8000) => { try { return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 32 << 20 }); } catch { return ""; } };
 const alive = (pid) => { if (!pid) return false; try { process.kill(Number(pid), 0); return true; } catch (e) { return e?.code === "EPERM"; } };
@@ -112,7 +112,7 @@ export function note(h, n) {
   appendFileSync(join(boardDir(h), "notes.jsonl"), JSON.stringify({ at: new Date().toISOString(), ...n }) + "\n");
 }
 
-/** 맡긴 일마다 마지막 상태 (같은 id의 줄을 앞에서부터 합침) */
+/** The latest state of each handed-off task (lines with the same id merged from the first one on) */
 export function readTasks(h) {
   const f = join(h, "tasks.jsonl"), last = new Map();
   if (!existsSync(f)) return [];
@@ -120,12 +120,12 @@ export function readTasks(h) {
     if (!l.trim()) continue;
     try { const t = JSON.parse(l); if (t?.id) last.set(t.id, { ...last.get(t.id), ...t, first_at: last.get(t.id)?.first_at ?? t.at }); } catch {}
   }
-  // 답 기록은 그 물음의 것이다: 같은 일이 이어져 답보다 뒤에 끝나면(새 끝 보고) 옛 답을 떼어, 새 물음이 답한 것으로 읽히지 않게 한다
+  // An answer record belongs to its question: if the same task continues and finishes after the answer (a new end report), the old answer is detached, so the new question is not read as answered
   for (const t of last.values()) if (t.status === "done" && t.reply && Date.parse(t.reply.at) < Date.parse(t.at) + (Number(t.ms) || 0)) delete t.reply;
   return [...last.values()];
 }
 
-/** 프로젝트 (AIDE_HOME/projects/<id>/project.json): 이름과 저장소 */
+/** Project (AIDE_HOME/projects/<id>/project.json): name and repository */
 export function readProjects(h) {
   const d = join(h, "projects"), out = [];
   let ids = [];
@@ -137,10 +137,10 @@ export function readProjects(h) {
   return out;
 }
 
-// ── 대화 파일 읽기 (덧붙기만 하는 파일이라 읽은 자리부터만) ──────────────────────────────────────
+// ── Reading conversation files (they are append-only, so only from where reading left off) ──────────────────────────────────────
 /**
- * 셸 명령이 실제로 쓰는 파일 (명령에 적힌 글 그대로). 파일 이름이 적혀 있기만 한 것(읽기, 실행, 점검)은 넣지 않는다.
- * 넘겨 쓰기(>, tee), 제자리 고치기(sed -i, perl -i), 옮기기·지우기·되돌리기, 패치, 스크립트 안의 쓰기 호출.
+ * The files a shell command actually writes (the text exactly as written in the command). A file name that is merely mentioned (reading, running, checking) is not included.
+ * Redirected writes (>, tee), in-place edits (sed -i, perl -i), moving, deleting, restoring, patches, write calls inside scripts.
  */
 export function writeTargets(command) {
   const cmd = String(command ?? ""), out = new Set();
@@ -158,7 +158,7 @@ export function writeTargets(command) {
     for (const a of /^(cp|ditto|rsync)$/.test(verb) ? rest.slice(-1) : rest) add(a);
   }
   for (const m of cmd.matchAll(/^(?:\+\+\+ (?:b\/)?|\*\*\* (?:Update|Add|Delete) File: )(\S+)/gm)) add(m[1]);
-  // 스크립트 안의 쓰기: 글자로 적힌 경로는 그대로, 이름(변수)으로 적힌 것은 그 이름에 넣은 글, 그것도 모르면 스크립트에 따옴표로 적힌 경로 모두
+  // Writes inside a script: a path written out literally is taken as is; one written as a name (variable) is the text put into that name; if even that is unknown, every quoted path in the script
   const names = new Set();
   const calls = [
     /(?:writeFileSync|appendFileSync|writeFile|appendFile)\s*\(\s*(?:(["'`])([^"'`\n]+)\1|([A-Za-z_]\w*))/g,
@@ -166,7 +166,7 @@ export function writeTargets(command) {
     /(?:\bPath\(\s*(["'])([^"'\n]+)\1\s*\)|\b([A-Za-z_]\w*))\.write_(?:text|bytes)\s*\(/g,
   ];
   for (const rx of calls) for (const m of cmd.matchAll(rx)) { if (m[2]) add(m[2]); else names.add(m[3]); }
-  // 셸 변수로 적힌 대상($f)은 그 변수에 넣은 글 (f=경로, for f in 경로 …)
+  // A target written as a shell variable ($f) is the text put into that variable (f=path, for f in path …)
   for (const t of [...out]) {
     const v = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(t)?.[1];
     if (!v) continue;
@@ -176,17 +176,17 @@ export function writeTargets(command) {
   for (const n of names) {
     const set = [...cmd.matchAll(new RegExp(`(?<![\\w.])${n}\\s*=\\s*(?:(?:pathlib\\.)?Path\\(\\s*)?(["'\`])([^"'\`\\n]+)\\1(?!\\s*[+/])`, "g"))];
     for (const m of set) add(m[2]);
-    // 함수의 인자로 받은 경로는 부르는 쪽에 적혀 있다
+    // A path received as a function argument is written at the calling site
     if (!set.length || new RegExp(`\\b(?:def|function)\\s+\\w+\\s*\\([^)]*\\b${n}\\b`).test(cmd)) unknown = true;
   }
   if (unknown) for (const m of cmd.matchAll(/(["'`])([^"'`\s]*[\w-]\.\w{1,5})\1/g)) add(m[2]);
   return [...out];
 }
-/** 커밋하는 명령은 파일을 고치지 않는다 (파일 이름이 적혀 있어도) */
+/** A committing command does not modify files (even if file names are written in it) */
 const COMMIT_CMD = /\bgit\s+(-C\s+\S+\s+)?commit\b|commit-mine\.mjs/;
 /**
- * 맡긴 지시가 '이 결정으로 처리된다'고 가리키는 물음의 일 id. 확실한 것만: '처리한 물음: id' 줄이 있거나, 그 일의 대화 기록
- * 파일을 승인·제안을 말하는 줄에서 가리킬 때. 참고로만 가리킨 것은 아니다. 코드가 붙인 보드와 최근 대화는 보지 않는다.
+ * The task ids of the questions that a handed-off instruction points to as 'handled by this decision'. Only certain cases: there is a '처리한 물음: id' (handled question: id) line, or the task's conversation record
+ * file is pointed to in a line that speaks of approval or a proposal. A mere reference does not count. The board and recent conversation attached by code are not looked at.
  */
 export function citesOf(prompt) {
   const text = String(prompt ?? "").replace(/\[지금 작업 보드[\s\S]*?(?:계획과 엮임 확인을 시켜\.|\n\n)/, "").split("\n[최근 대화 원문")[0];
@@ -203,9 +203,9 @@ export function citesOf(prompt) {
 }
 
 /**
- * 결정으로 처리된 물음: 아직 답 기록이 없는 물음을, 물은 뒤에 맡긴 일이 가리키면(citesOf) 닫는다. 답 기록이 있는데 보관함에
- * 남은 것도 닫는다. 지우는 것은 없고 notes에 적는다 (seen how "decided", unpark). 이 기능이 처음 돈 때(decide-since) 전의
- * 결정은 건드리지 않는다. 답: 닫힌 일 id의 Set.
+ * Questions handled by a decision: a question that has no answer record yet is closed when a task handed off after it was asked points to it (citesOf). Ones that have an answer record but
+ * are still in the holding box are closed too. Nothing is deleted; it is written to notes (seen how "decided", unpark). Decisions from before this feature first ran (decide-since)
+ * are not touched. Returns: a Set of the closed task ids.
  */
 function decide(h, cards, notes, now) {
   let since = Date.parse(notes.find((n) => n.kind === "decide-since")?.at ?? "");
@@ -235,10 +235,10 @@ function decide(h, cards, notes, now) {
   return out;
 }
 
-/** 결정으로 닫힌 일 id (에이드 상자가 그 물음 카드를 치운다: src/box-tidy.ts) */
+/** Task ids closed by a decision (the Aide box clears those question cards: src/box-tidy.ts) */
 export const decidedIds = (h) => new Set(readNotes(h).filter((n) => n.kind === "seen" && n.how === "decided").map((n) => n.task));
 
-/** 역할의 대화 줄에서 고른 것: 처음 지시(말 그대로), 고친 파일, 셸이 쓴 파일, 마지막 도구와 그 시각 */
+/** What is picked out of a role's conversation lines: the first instruction (verbatim), edited files, files written by the shell, the last tool and its time */
 export function scanLines(text, acc) {
   for (const raw of text.split("\n")) {
     if (!raw) continue;
@@ -261,7 +261,7 @@ export function scanLines(text, acc) {
       acc.last = { name, label: toolLabel(name, i), at };
       if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(name)) {
         const f = String(i.file_path ?? i.notebook_path ?? "");
-        if (f) (acc.edits ??= {})[f] = at; // 파일 → 마지막으로 고친 시각
+        if (f) (acc.edits ??= {})[f] = at; // file → time of the last edit
       } else if (name === "Bash" && !COMMIT_CMD.test(String(i.command ?? ""))) {
         const targets = writeTargets(i.command);
         if (targets.length) (acc.bash ??= []).push({ targets: targets.slice(0, 40), at });
@@ -286,7 +286,7 @@ function toolLabel(name, i) {
 }
 
 const SCAN_V = 7;
-/** 대화 파일을 읽은 자리부터 이어 읽는다. cache: {path: {size, off, acc}} */
+/** Continues reading a conversation file from where reading left off. cache: {path: {size, off, acc}} */
 export function scanFile(path, cache) {
   let st; try { st = statSync(path); } catch { return null; }
   let c = cache[path];
@@ -305,7 +305,7 @@ export function scanFile(path, cache) {
   return { ...c.acc, mtime: st.mtimeMs };
 }
 
-/** "사용자 말 그대로: "…"" 줄에서 사용자가 한 말 (메인이 지시 첫머리에 적는다: 공통 규칙). 없으면 [] */
+/** What the user said, from the "사용자 말 그대로: "…"" (the user's words verbatim: "…") line (the main agent writes it at the top of the instruction: common rules). [] if none */
 export function wordsOf(prompt) {
   const m = String(prompt ?? "").match(/사용자\s*말\s*그대로[^\n:]*:\s*([\s\S]*?)(?:\n\s*\n|$)/);
   if (!m) return [];
@@ -313,16 +313,16 @@ export function wordsOf(prompt) {
   return q.length ? q : [m[1].trim()].filter(Boolean);
 }
 
-// ── 끝 보고의 물음 (src/asks.ts questionIn과 같은 뜻, 모델 없이) ─────────────────────────────────────────
+// ── Questions in end reports (same meaning as questionIn in src/asks.ts, without a model) ─────────────────────────────────────────
 const ASKING = /[?？]|까요|해\s?주세요|눌러\s?주세요/;
 const OPEN_Q = /어느|어떤|어떻게|무엇|무슨|뭐|뭘|몇|어디|언제|누구|아니면/;
 const YES_NO = /(까요|까|래요|나요|죠|겠어요)\s*[?？]?\s*$/;
-/** 보는 법을 묻는 물음 (코드가 붙이는 '둘러보기 / 말로 설명'): 사람이 막는 일이 아니다 */
+/** A question asking how to view it ('Look around / Explain out loud', attached by code): not something a person is blocking */
 const VIEW_Q = /둘러\s?볼까요|보여\s?드릴까요|말로\s?설명할까요|or just tell you\?|want a tour\?/i;
 const IF_THEN_TELL = /^[^?？]*면[^?？]*(말해|말씀해|알려)\s?주세요[.!]?\s*$/;
 /**
- * 끝 보고가 물음으로 끝나면 그 물음: 소리 부분 첫 줄의 마지막 문장(따옴표 속 물음은 아님). '§답 긍정 | 아니요'가 있으면 그 이름.
- * yes가 ""면 네/아니요로 답할 수 없는 열린 물음이다. 없으면 null.
+ * If the end report ends with a question, that question: the last sentence of the first line of the spoken part (not a question inside quotes). If there is '§답 긍정 | 아니요' (§answer affirmative | no), those names.
+ * If yes is "", it is an open question that cannot be answered with yes/no. null if there is none.
  */
 export function askOf(summary) {
   const raw = String(summary ?? ""), head = raw.split("§")[0].split("\n")[0].replace(/\*\*|__|`/g, "").trim();
@@ -332,7 +332,7 @@ export function askOf(summary) {
   const ctx = raw.split("\n").map((l) => /^\s*§\s*맥락[:\s]+(.+)$/.exec(l)?.[1]).filter(Boolean)[0] ?? "";
   const ans = raw.split("\n").map((l) => /^\s*§\s*답[:\s]+([^|\n]+)\|([^|\n]+)$/.exec(l)).filter(Boolean).pop();
   let yes = "", no = "";
-  // 둘 중 고르는 물음에는 네 · 아니요를 붙이지 않는다 (src/choice.mjs): 보드는 '보기 · 넘기기'
+  // A question that picks between two does not get Yes · No attached (src/choice.mjs): the board shows 'View · Skip'
   const choice = isChoice(head);
   if (ans && !(choice && /^(네|예)$/.test(ans[1].trim())) && !(choice && /^(아니(요|오)?|아뇨)$/.test(ans[2].trim()))) { yes = clip(ans[1], 14); no = clip(ans[2], 14); }
   else if (!choice && YES_NO.test(last) && !OPEN_Q.test(last)) { yes = "네"; no = "아니요"; }
@@ -340,8 +340,8 @@ export function askOf(summary) {
 }
 
 /**
- * 사용자 화면의 줄 (2026-12-09): mine 확인 필요 (need answer = 물음에 답, check = 끝났는데 남긴 줄을 확인) · running 진행 중 ·
- * stuck 멈춘 것 (stall = 오래 조용함, cut = 끊김, limit = 사용 한도) · done 화면에 안 보임.
+ * Lines on the user's screen (2026-12-09): mine needs checking (need answer = answer a question, check = check the lines left after it finished) · running in progress ·
+ * stuck stopped (stall = quiet for a long time, cut = cut off, limit = usage limit) · done not shown on screen.
  */
 export function laneOf(c, o = {}) {
   const seen = o.seen ?? new Set();
@@ -357,8 +357,8 @@ export function laneOf(c, o = {}) {
   return { lane: "done" };
 }
 
-// ── 저장소의 지금 상태 ─────────────────────────────────────────────────────────────────────────
-/** 커밋 안 한 파일과 줄 수. 새 파일(추적 안 함)은 줄 수 전체. 런타임 파일은 뺀다. */
+// ── Current state of the repository ─────────────────────────────────────────────────────────────────────────
+/** Uncommitted files and line counts. A new (untracked) file counts all its lines. Runtime files are excluded. */
 export function repoState(repo) {
   const files = new Map(), untrackedDirs = [];
   const st = git(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=normal"]);
@@ -367,7 +367,7 @@ export function repoState(repo) {
   for (let i = 0; i < parts.length; i++) {
     const e = parts[i]; if (!e) continue;
     const code = e.slice(0, 2), rel = e.slice(3);
-    if (/^R|^C/.test(code)) i++; // 옮긴 파일은 뒤에 옛 이름이 한 칸 더
+    if (/^R|^C/.test(code)) i++; // A renamed file has the old name one more field after it
     if (code === "??" && rel.endsWith("/")) { untrackedDirs.push(rel); continue; }
     if (NOISE.test(rel)) continue;
     files.set(rel, { rel, code: code.trim() || code, lines: 0, untracked: code === "??" });
@@ -382,7 +382,7 @@ export function repoState(repo) {
 const countLines = (p) => { try { const s = statSync(p); if (s.size > 4 << 20) return 0; return readFileSync(p, "utf8").split("\n").length; } catch { return 0; } };
 const repoOf = (repos, abs) => repos.filter((r) => abs === r || abs.startsWith(r + "/")).sort((a, b) => b.length - a.length)[0];
 
-/** 한 파일이 지금 커밋 안 한 변경인가 (새 폴더 안의 새 파일도) */
+/** Whether a file is currently an uncommitted change (including new files inside new folders) */
 function dirtyEntry(state, rel, abs) {
   const f = state.files.get(rel);
   if (f) return f;
@@ -394,10 +394,10 @@ function dirtyEntry(state, rel, abs) {
   return null;
 }
 
-// ── 보드 ───────────────────────────────────────────────────────────────────────────────────────
+// ── Board ───────────────────────────────────────────────────────────────────────────────────────
 /**
- * 보드 한 장. o.now (시험용 시각), o.home (AIDE_HOME), o.claudeProjects (다른 Claude 창의 대화 폴더, 시험용).
- * 카드 열: said 말한 것 · doing 하는 중 · waiting 기다림 · done 끝남.
+ * One sheet of the board. o.now (time for testing), o.home (AIDE_HOME), o.claudeProjects (conversation folder of other Claude windows, for testing).
+ * Card columns: said what was said · doing in progress · waiting waiting · done finished.
  */
 export function board(o = {}) {
   const h = o.home ?? aideHome(), now = o.now ?? Date.now();
@@ -413,7 +413,7 @@ export function board(o = {}) {
   const projOfPack = (pack) => projects.find((p) => p.name === pack || p.name_ko === pack || p.id === String(pack ?? "").toLowerCase());
   const projOfRepo = (r) => projects.find((p) => p.repos.includes(r));
 
-  // 카드: 맡긴 일
+  // Cards: handed-off tasks
   const cards = [];
   for (const t of tasks) {
     const at = Date.parse(t.at ?? t.first_at ?? "") || 0;
@@ -421,7 +421,7 @@ export function board(o = {}) {
     const quietMs = sc?.mtime ? now - sc.mtime : t.runner === "project" && at ? now - at : Infinity; // its chat file comes a moment after its start
     cards.push({ id: t.id, kind: "task", t, sc, at, quietMs });
   }
-  // 말한 것: 메인이 맡긴 순간(background.mjs의 said 줄)인데 아직 일로 안 잡힌 것. 2분 지나면 버린다.
+  // What was said: the moment the main agent handed it off (the said line in background.mjs), not yet picked up as a task. Dropped after 2 minutes.
   for (const n of notes.filter((x) => x.kind === "said")) {
     const at = Date.parse(n.at) || 0;
     if (now - at > 120_000) continue;
@@ -429,7 +429,7 @@ export function board(o = {}) {
     if (!started) cards.push({ id: `said-${n.call ?? at}`, kind: "said", n, at, quietMs: now - at });
   }
 
-  // 다른 Claude 창 (데스크톱 세션): 같은 저장소 폴더의 대화 가운데 에이드가 아닌 것. 커밋 안 한 줄을 가진 것만 카드가 된다.
+  // Other Claude windows (desktop sessions): conversations in the same repository folder that are not Aide's. Only those holding uncommitted lines become cards.
   const aideSessions = new Set(tasks.map((t) => t.session).filter(Boolean));
   const ccs = readJson(join(h, "work", "cc-session.json"), null); if (ccs?.id) aideSessions.add(String(ccs.id));
   const cp = o.claudeProjects ?? join(homedir(), ".claude", "projects");
@@ -448,15 +448,15 @@ export function board(o = {}) {
     }
   }
 
-  // 새 파일(추적 안 함)은 명령 글만으로 주인을 정하지 않는다: 그 명령 뒤로 파일이 바뀐 적이 없거나, 파일이 명령보다 한참 뒤에
-  // 생겼으면 그 명령이 쓴 것이 아니다 (2026-12-10: 시험 코드를 고치는 명령에 적힌 이름이 시험이 남긴 파일에 붙었다)
+  // For new (untracked) files, the command text alone does not decide the owner: if the file has not changed since that command, or appeared long after
+  // the command, then that command did not write it (2026-12-10: a name written in a command that fixed test code got attached to a file a test had left behind)
   const couldWrite = (abs, at) => {
     const r = repoOf(repos, abs), t = Date.parse(at ?? "") || 0; if (!r || !t) return true;
     const st = states.get(r), rel = relative(r, abs);
     if (!st.files.get(rel)?.untracked && !st.untrackedDirs.some((d) => rel.startsWith(d))) return true;
     try { const s = statSync(abs); return s.ctimeMs >= t - 2000 && s.birthtimeMs <= t + MADE_WITHIN_MS; } catch { return true; }
   };
-  // 누가 어느 파일을 고쳤나: Edit/Write, 셸 명령이 실제로 쓴 파일(writeTargets). 읽거나 돌리기만 한 것은 아니다. 마지막으로 손댄 시각과 함께.
+  // Who edited which file: Edit/Write, and files a shell command actually wrote (writeTargets). Only reading or running them does not count. Recorded with the last time they were touched.
   const claim = (c) => {
     const files = new Map();
     const add = (abs, how, at) => {
@@ -471,7 +471,7 @@ export function board(o = {}) {
     for (const b of c.sc?.bash ?? []) for (const w of b.targets ?? []) {
       const t = w.replace(/^~(?=\/|$)/, homedir());
       if (t.startsWith("/")) { if (couldWrite(resolve(t), b.at)) add(resolve(t), "shell", b.at); continue; }
-      // 상대 경로는 저장소 뿌리에서 본 이름 그대로인 안 담긴 파일만 (tour.json이 docs/…/tour.json에 걸리지 않게)
+      // For relative paths, only untracked files whose name matches as seen from the repository root (so that tour.json does not match docs/…/tour.json)
       for (const [r, st] of states) if (st.files.has(t) && couldWrite(join(r, t), b.at)) add(join(r, t), "shell", b.at);
     }
     return files;
@@ -479,8 +479,8 @@ export function board(o = {}) {
   const all = [...cards, ...outside];
   for (const c of all) c.files = claim(c);
 
-  // 커밋 안 한 줄의 주인: 지금 커밋 안 한 변경이 있는 파일을, 그 파일의 마지막 커밋보다 뒤에 손댄 일.
-  // (전에 고치고 커밋한 일은 주인이 아니다. 남이 그 줄까지 커밋했어도 주인이 아니다.)
+  // Owner of uncommitted lines: a task that touched a file that now has uncommitted changes, later than that file's last commit.
+  // (A task that edited and committed earlier is not the owner. Even if someone else committed up to those lines, it is not the owner.)
   const lastCommit = new Map(); // repo\0rel → ms
   for (const r of repos) {
     let t = 0;
@@ -493,17 +493,17 @@ export function board(o = {}) {
   for (const c of all) for (const [k, f] of c.files) {
     const st = states.get(f.repo); if (!st) continue;
     const e = dirtyEntry(st, f.rel, join(f.repo, f.rel));
-    if (!e || f.t <= (lastCommit.get(k) ?? 0) + 2000) continue; // 커밋 시각은 초 단위라 2초 여유
+    if (!e || f.t <= (lastCommit.get(k) ?? 0) + 2000) continue; // Commit times are in seconds, so allow 2 seconds of slack
     f.dirty = true; f.lines = e.lines;
     if (!owners.has(k)) owners.set(k, []);
     owners.get(k).push(c.id);
   }
 
-  // 계획, 기다림, 확인 (작업 보드 notes)
+  // Plans, waiting, confirmation (workboard notes)
   const plans = new Map(), waits = new Map(), checks = new Map(), seen = new Set(), seenAt = new Map();
-  // 상자에서 "지금 듣기"를 기다리는 보고 (src/inbox.ts의 대기함): 커맨드 센터의 확인 필요 맨 위에 선다
+  // Reports waiting for "listen now" in the box (the waiting tray in src/inbox.ts): they sit at the top of the command center's "needs your check"
   const unheard = new Map((readJson(join(h, "work", "inbox.json"), []) || []).filter((i) => i?.task).map((i) => [i.task, i.at]));
-  // 에이드 상자에서 보관함으로 옮긴 물음 (src/box-tidy.ts): 오래돼도 답할 때까지 확인 필요에 남는다
+  // Questions moved from the Aide box to the archive (src/box-tidy.ts): however old, they stay in "needs your check" until answered
   const parked = new Map();
   for (const n of notes) {
     if (n.kind === "seen" && n.task && n.how !== "decided") { seen.add(n.task); seenAt.set(n.task, Date.parse(n.at) || 0); }
@@ -518,12 +518,12 @@ export function board(o = {}) {
   const decided = decide(h, cards, notes, now);
   for (const id of decided) parked.delete(id);
 
-  // push 안 된 commit과 일의 연결: 일이 고친 파일마다 고친 뒤의 첫 commit이 아직 안 올라갔으면 그 일의 것
+  // Linking unpushed commits to tasks: for each file a task edited, if the first commit after the edit has not been pushed yet, it belongs to that task
   const first = Math.min(now, ...all.flatMap((c) => [...c.files.values()].map((f) => f.t).filter(Boolean)));
   // not pushed: what no branch of the remote has (a branch folder has no upstream, D96)
   // a project with no remote has nowhere to send to: nothing of it waits for a push
   const unpushed = new Map(repos.map((r) => [r, new Set((git(r, ["remote"]).trim() ? git(r, ["rev-list", "HEAD", "--not", "--remotes"]) : "").split("\n").filter(Boolean))]));
-  const history = new Map(); // repo → [{h, t, files}] 오래된 것부터
+  const history = new Map(); // repo → [{h, t, files}] oldest first
   for (const r of repos) {
     if (!unpushed.get(r).size) continue;
     const log = git(r, ["-c", "core.quotepath=false", "log", `--since=@${Math.floor(first / 1000) - 60}`, "--format=%x01%H %ct", "--name-only"]);
@@ -578,7 +578,7 @@ export function board(o = {}) {
     }
     const files = [...c.files.values()].map((f) => ({ repo: f.repo, rel: f.rel, name: plainName(f.rel), area: areaOfFile(f.rel), dirty: !!f.dirty, lines: f.lines ?? 0, how: f.how, doc: DOC.test(f.rel) }));
     const tail = files.filter((f) => f.dirty).reduce((a, f) => a + f.lines, 0);
-    // 보드에 올릴지: 최근 일, 지금 일, 커밋 안 한 줄이 남은 일
+    // Whether to put it on the board: recent tasks, current tasks, tasks with uncommitted lines left
     const active = status !== "done" || (tail > 0 && !seen.has(c.id) && now - c.at < TAIL_MS);
     if (c.kind === "outside" && !tail) continue;
     const left = status === "done" ? unpushedOf(c) : [];
@@ -587,10 +587,10 @@ export function board(o = {}) {
     const area = mode(areas) || areaOfWords(`${words.join(" ")} ${goal}`) || L("그 밖", "Other");
     const plan = plans.get(c.id);
     const proj = c.kind === "outside" ? projOfRepo(c.repo) : projOfPack(pack);
-    // 응답 크기 (2026-12-08, 250KB·한글이라 실제 400KB 넘음): 오래된 끝난 일은 끝 보고를 빼고(칩에 첫 줄), 끝난 일의 파일은 안 담긴 것만
+    // Response size (2026-12-08, 250KB, and actually over 400KB because it is Korean): old finished tasks drop the final report (first line on the chip), and finished tasks keep only their untracked files
     const stale = status === "done" && !tail && now - c.at > 12 * HOUR;
     const shownFiles = status === "done" ? files.filter((f) => f.dirty) : files;
-    // 단계 (steps.mjs): "4/8단계 · 30초째" 가 지금 도구 앞에
+    // Steps (steps.mjs): "step 4/8 · 30 seconds" goes in front of the current tool
     const p = status === "doing" || status === "waiting" ? progress(h, c.id, now) : null;
     if (p && status === "doing" && c.quietMs <= STALL_MS) chip = `${progressLine(h, c.id, now)} · ${chip}`;
     const ln = laneOf({ id: c.id, kind: c.kind, status, why, quietMs: c.quietMs, tail, cut: c.t?.cut, look: !!c.t?.look }, { seen });
@@ -599,7 +599,7 @@ export function board(o = {}) {
       steps: c.sc?.tools ?? 0, files: shownFiles, tail, area, page: !!c.t?.page, undone: !!c.t?.undone,
       plan: plan ? { plan: plan.plan, done: plan.done ?? [], files: plan.files ?? [], near: plan.near ?? [], specs: plan.specs ?? [], tests: plan.tests ?? [] } : null,
       step: p ? { n: Math.min(p.n, p.total), total: p.total, name: p.name, sec: Math.round(p.elapsedMs / 1000) } : null,
-      // 상자에서 보관함으로 옮긴 물음 (box-tidy.ts "park"): 커맨드 센터가 따로 묶어 보여 준다
+      // Questions moved from the box to the archive (box-tidy.ts "park"): the command center shows them grouped separately
       parked: parked.has(c.id) ? { at: parked.get(c.id).at, question: parked.get(c.id).ask?.question ?? "", context: parked.get(c.id).ask?.context ?? "" } : null,
       hear: unheard.get(c.id) ?? null,
       unpushed: left.length ? { repos: [...new Set(left.map(([, r]) => r))], commits: left.map(([h]) => h) } : null,
@@ -608,8 +608,8 @@ export function board(o = {}) {
     out.push(card); byId.set(card.id, card);
   }
 
-  // 엮임: 실선 = 같은 파일에 둘 다 손댔고 그 파일에 커밋 안 한 줄이 있음 (사실), 기다림.
-  //       점선 = 계획한 파일이 다른 일의 커밋 안 한 파일이거나, 계획 때 찾은 '부르는 곳'이 다른 일이 고친 파일 (예측).
+  // Links: solid line = both touched the same file and that file has uncommitted lines (fact), or waiting.
+  //       dotted line = a planned file is another task's uncommitted file, or a "caller" found during planning is a file another task edited (prediction).
   const edges = new Map();
   const edge = (a, b, kind, label, file) => {
     if (!byId.has(a) || !byId.has(b) || a === b) return;
@@ -624,7 +624,7 @@ export function board(o = {}) {
     const live = ids.filter((id) => byId.has(id));
     for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
       const A = byId.get(live[i]), B = byId.get(live[j]);
-      if (A.lane === "done" || B.lane === "done") continue; // 화면에 없는 일과는 잇지 않는다 (역할 지시 글에는 꼬리로 있음)
+      if (A.lane === "done" || B.lane === "done") continue; // Do not link to tasks that are not on screen (they are in the role instruction text as a tail)
       edge(live[i], live[j], "strong", plainName(rel), k.replace("\0", "/"));
     }
   }
@@ -641,15 +641,15 @@ export function board(o = {}) {
       for (const d of out) if (d.id !== c.id && d.status !== "done" && d.files.some((x) => `${x.repo}/${x.rel}` === f)) edge(c.id, d.id, "weak", L(`${plainName(relative(repoOf(repos, f) ?? "/", f))}을(를) 부름`, `calls ${plainName(relative(repoOf(repos, f) ?? "/", f))}`), f);
     }
   }
-  // 실선이 있는 쌍의 점선은 지운다
+  // Remove the dotted line for pairs that have a solid line
   for (const [k, e] of edges) if (e.kind === "weak" && edges.has(`${e.a}|${e.b}|strong`)) edges.delete(k);
 
-  // 주인 모를 변경: 커밋 안 한 줄인데 어느 카드도 손댄 기록이 없는 것
+  // Changes with unknown owner: uncommitted lines that no card has any record of touching
   const claimed = new Set(owners.keys());
   const unknown = [];
   for (const [r, st] of states) for (const f of st.files.values()) {
     if (claimed.has(`${r}\0${f.rel}`)) continue;
-    // 오래 묵은 새 파일(실험 결과, 내려받은 것)은 일이 아니다: 이틀 안에 생긴 것만
+    // Long-stale new files (experiment results, downloads) are not tasks: only ones created within two days
     if (f.untracked) { try { if (now - statSync(join(r, f.rel)).mtimeMs > 48 * HOUR) continue; } catch { continue; } }
     unknown.push({ repo: r, rel: f.rel, name: plainName(f.rel), lines: f.lines, doc: DOC.test(f.rel) });
   }
@@ -658,26 +658,26 @@ export function board(o = {}) {
   try { mkdirSync(boardDir(h), { recursive: true }); const tmp = `${cacheFile}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(cache)); renameSync(tmp, cacheFile); } catch {}
   const order = { said: 0, doing: 1, waiting: 2, done: 3 };
   out.sort((a, b) => order[a.status] - order[b.status] || b.at.localeCompare(a.at));
-  return { at: new Date(now).toISOString(), // 커맨드 센터의 프로젝트 탭: 개발 역할(Coder)이 있는 프로젝트는 늘 탭이 있고, 나머지는 보일 것이 있을 때만
+  return { at: new Date(now).toISOString(), // Project tabs in the command center: projects with a development role (Coder) always have a tab, the rest only when there is something to show
     projects: projects.map((p) => ({ id: p.id, name: p.name, name_ko: p.name_ko ?? "", name_en: p.name_en ?? "", repos: p.repos, build: p.roles.includes("Coder") })),
     repos: mains.map((r) => ({ repo: r, name: basename(r), dirty: states.get(r)?.files.size ?? 0 })),
     cards: out, edges: [...edges.values()], unknown, done_today: done.length, done_ids: done };
 }
-/** 오늘(이 맥의 날짜) 끝난 맡긴 일의 id. 커맨드 센터의 '오늘 끝난 일 N'과 누르면 나오는 목록이 같은 것을 쓴다 */
+/** ids of delegated tasks that finished today (this Mac's date). The command center's "N tasks finished today" and the list shown on clicking it use the same thing */
 function doneToday(tasks, now) {
   const day = new Date(now).toDateString();
   return tasks.filter((t) => t.status === "done" && new Date(Date.parse(t.at ?? "") || 0).toDateString() === day).map((t) => t.id);
 }
 
-// ── 확인 필요 (상자의 숫자, 말로 "확인할 거 뭐야?") ─────────────────────────────────────────────────────
-/** 확인 필요 카드만, 오래된 것부터 (먼저 기다린 것이 위) */
+// ── Needs your check (the number on the box, asking aloud "what do I need to check?") ─────────────────────────────────────────────────────
+/** Only the "needs your check" cards, oldest first (the one that has waited longest is on top) */
 export function myTurn(b) {
   const items = b.cards.filter((c) => c.lane === "mine").sort((x, y) => x.at.localeCompare(y.at))
     .map((c) => ({ id: c.id, role: c.role, need: c.need, question: c.ask?.question ?? "", what: clip(c.goal || c.title || c.words[0] || "", 60), at: c.at }));
   const stuck = b.cards.filter((c) => c.lane === "stuck").length;
   return { n: items.length, items, stuck };
 }
-/** 소리로 읽을 글 (메인이 그대로 읽는다) */
+/** Text to be read aloud (the main agent reads it as is) */
 export function turnSay(t) {
   if (!t.n) return L(`지금 확인할 일은 없어요.${t.stuck ? ` 멈춘 일은 ${t.stuck}개 있어요.` : ""}`, `Nothing needs you right now.${t.stuck ? ` Stopped pieces of work: ${t.stuck}.` : ""}`);
   const out = [L(`확인 필요가 ${t.n}개예요.`, `Things that need you: ${t.n}.`)];
@@ -688,8 +688,8 @@ export function turnSay(t) {
 }
 const mode = (xs) => { const m = new Map(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ""; };
 
-// ── 역할 지시 위에 붙일 보드 ───────────────────────────────────────────────────────────────────
-/** 역할의 저장소 (그 역할 파일의 "[이 팩의 저장소]" 줄). 모르면 null = 모든 저장소 */
+// ── The board to attach above the role instructions ───────────────────────────────────────────────────────────────────
+/** The role's repository (the "[이 팩의 저장소]" (this pack's repository) line in that role file). null if unknown = all repositories */
 export function roleRepos(h, agentType) {
   const [plugin, role] = String(agentType ?? "").split(":");
   if (!plugin || !role) return null;
@@ -700,8 +700,8 @@ export function roleRepos(h, agentType) {
   } catch { return null; }
 }
 const said = (c) => c.words.length ? `"${clip(c.words.join(" / "), 90)}"` : clip(c.title || c.goal, 90);
-const fileList = (fs, n = 4) => fs.slice(0, n).map((f) => `${f.name}(${f.rel}${f.lines ? ` ${f.lines}줄` : ""})`).join(", ") + (fs.length > n ? ` 외 ${fs.length - n}` : "");
-/** 보드의 글 (역할 지시 첫머리). 저장소가 상관없거나 볼 것이 없으면 "" */
+const fileList = (fs, n = 4) => fs.slice(0, n).map((f) => `${f.name}(${f.rel}${f.lines ? ` ${f.lines} lines` : ""})`).join(", ") + (fs.length > n ? ` +${fs.length - n} more` : "");
+/** The board text (at the head of the role instructions). "" if the repository is irrelevant or there is nothing to see */
 export function promptBlock(b, repos = null) {
   const inRepo = (f) => !repos || repos.includes(f.repo);
   const lines = [];
@@ -709,35 +709,35 @@ export function promptBlock(b, repos = null) {
   for (const c of act) {
     const fs = c.files.filter((f) => f.dirty && inRepo(f));
     if (repos && !fs.length && !(c.plan?.files ?? []).some((f) => repos.some((r) => f.startsWith(r + "/")))) continue;
-    const st = { said: "맡김", doing: "하는 중", waiting: "기다림" }[c.status];
-    lines.push(`- ${st} · ${c.role} · ${said(c)}${fs.length ? ` · 고친 파일: ${fileList(fs)}` : ""}${c.plan ? ` · 계획: ${clip(c.plan.plan, 80)}` : ""} (일 id ${c.id})`);
+    const st = { said: "맡김", doing: "하는 중", waiting: "waiting" }[c.status];
+    lines.push(`- ${st} · ${c.role} · ${said(c)}${fs.length ? ` · files changed: ${fileList(fs)}` : ""}${c.plan ? ` · plan: ${clip(c.plan.plan, 80)}` : ""} (task id ${c.id})`);
   }
   const left = b.cards.filter((c) => c.status === "done" && c.kind === "task" && c.files.some((f) => f.dirty && inRepo(f)));
-  for (const c of left) lines.push(`- 끝났는데 커밋 안 한 줄 · ${c.role} · ${said(c)} · ${fileList(c.files.filter((f) => f.dirty && inRepo(f)))}`);
+  for (const c of left) lines.push(`- Finished but not committed · ${c.role} · ${said(c)} · ${fileList(c.files.filter((f) => f.dirty && inRepo(f)))}`);
   for (const c of b.cards.filter((c) => c.kind === "outside")) {
     const fs = c.files.filter((f) => f.dirty && inRepo(f)); if (!fs.length) continue;
-    lines.push(`- 에이드 밖 다른 Claude 창${c.status === "doing" ? "(지금 고치는 중)" : ""} · "${clip(c.title, 60)}" · ${fileList(fs, 6)}`);
+    lines.push(`- Another Claude window outside Aide${c.status === "doing" ? " (editing now)" : ""} · "${clip(c.title, 60)}" · ${fileList(fs, 6)}`);
   }
   const unk = b.unknown.filter((f) => (!repos || repos.includes(f.repo)) && !f.doc);
-  if (unk.length) lines.push(`- 누가 고쳤는지 모르는 커밋 안 한 변경: ${unk.slice(0, 8).map((f) => f.rel).join(", ")}${unk.length > 8 ? ` 외 ${unk.length - 8}` : ""}`);
+  if (unk.length) lines.push(`- Uncommitted changes by an unknown author: ${unk.slice(0, 8).map((f) => f.rel).join(", ")}${unk.length > 8 ? ` +${unk.length - 8} more` : ""}`);
   if (!lines.length) return "";
   return [
-    "[지금 작업 보드: 에이드가 맡긴 다른 일과 저장소의 커밋 안 한 변경. 코드가 방금 실제 기록과 git에서 읽었어]",
+    "[Current work board: other tasks Aide has delegated and uncommitted changes in the repository. The code just read this from the actual records and git]",
     ...lines,
-    "위 파일의 남의 변경은 되돌리거나 네 커밋에 섞지 마. 하는 중인 일과 같은 파일을 고쳐야 하면 다른 부분부터 하고, 코드를 고치는 일이면 첫 수정 때 훅이 계획과 엮임 확인을 시켜.",
+    "Don't revert other people's changes in the files above or mix them into your commit. If you have to edit the same file as a task in progress, do the other parts first. If your job involves changing code, a hook will have you do the plan and overlap check at your first edit.",
     "",
   ].join("\n");
 }
 
-// ── 계획 (첫 수정 전): 부르는 곳, 스펙 약속, 시험, 다른 일과의 엮임 ─────────────────────────────────
+// ── Plan (before the first edit): callers, spec promises, tests, links with other tasks ─────────────────────────────────
 const SRC_GLOBS = ["*.ts", "*.mts", "*.mjs", "*.js", "*.py", "*.swift", "*.html"];
-/** 이 파일을 부르는 곳 (같은 저장소에서 이름이 낱말로 나오는 코드 파일). 실험·문서 폴더는 뺀다. */
+/** Places that call this file (code files in the same repository where its name appears as a word). Experiment and documentation folders are excluded. */
 export function callers(repo, rel, n = 10) {
   const base = basename(rel).replace(/\.[^.]+$/, "");
   if (base.length < 3) return [];
   return git(repo, ["grep", "-l", "-w", "-F", "-e", base, "--", ...SRC_GLOBS]).split("\n").filter((f) => f && f !== rel && !/archeval|^docs\/|node_modules/.test(f)).slice(0, n);
 }
-/** 스펙이 이 파일에 건 약속 (aide 저장소 docs/spec에서 경로가 나오는 줄; 결정 기록이면 그 결정 제목) */
+/** Promises the spec makes about this file (lines in docs/spec of the aide repository where the path appears; for a decision record, that decision's title) */
 export function specPromises(aideRepo, repoName, rel, n = 6) {
   if (!aideRepo || !existsSync(join(aideRepo, "docs", "spec"))) return [];
   const pat = `${repoName}:${rel}`;
@@ -756,7 +756,7 @@ export function specPromises(aideRepo, repoName, rel, n = 6) {
   }
   return out;
 }
-/** 돌릴 시험: 이 파일 이름이 나오는 시험 파일 */
+/** Tests to run: test files where this file's name appears */
 export function testsFor(repo, rel, n = 5) {
   const base = basename(rel).replace(/\.[^.]+$/, "");
   if (base.length < 3) return [];
@@ -785,66 +785,66 @@ export function plan(h, a, o = {}) {
       (c.status === "doing" || c.status === "waiting" || c.status === "said" ? tangled : left).push({ c, f });
     }
   }
-  // 부르는 곳을 하는 중인 다른 일이 고쳤으면 약한 엮임
+  // Weak link if another task in progress edited a caller
   const nearTangled = [];
   for (const p of near) for (const c of b.cards) if (c.id !== me && c.status !== "done" && c.files.some((x) => `${x.repo}/${x.rel}` === p)) nearTangled.push({ c, p });
   note(h, { kind: "plan", task: me, plan: a.plan, done: a.done, files, near: near.slice(0, 20), specs, tests });
   const L = [];
-  L.push(`계획을 보드에 적었어 (일 ${me}).`);
+  L.push(`Your plan is written on the board (task ${me}).`);
   if (tangled.length) {
-    L.push("엮임 (순서대로 해야 함): 하는 중인 다른 일이 이 파일에 커밋 안 한 변경을 갖고 있어.");
-    for (const { c, f } of tangled) L.push(`- ${f.name} (${f.rel}): ${c.role} · ${said(c)} · 일 id ${c.id}`);
-    L.push(`그 파일은 그 일이 끝날 때까지 고치지 말고, 다른 파일부터 해. 기다리려면: node "${SCRIPT}" wait --task ${me} --on <그 일 id> (한 번에 100초, 끝나면 다시 고쳐도 돼).`);
-  } else L.push("엮임: 하는 중인 다른 일과 같은 파일은 없어. 동시에 해도 돼.");
+    L.push("Overlap (must be done in order): another task in progress has uncommitted changes in these files.");
+    for (const { c, f } of tangled) L.push(`- ${f.name} (${f.rel}): ${c.role} · ${said(c)} · task id ${c.id}`);
+    L.push(`Don't edit those files until that task is finished; work on other files first. To wait: node "${SCRIPT}" wait --task ${me} --on <that task id> (100 seconds at a time; once it's finished you can edit them).`);
+  } else L.push("Overlap: no task in progress shares these files. You can work at the same time.");
   if (left.length) {
-    L.push("끝난 일이 커밋 안 하고 남긴 줄이 있는 파일 (네 것이 아님: 되돌리지 말고, 네 커밋에 이 파일을 넣지 말고 끝 보고 §에 적어):");
-    for (const { c, f } of left) L.push(`- ${f.name} (${f.rel}, ${f.lines}줄): ${c.role} · ${said(c)}`);
+    L.push("Files with lines that a finished task left uncommitted (not yours: don't revert them, don't put these files in your commit, and note it in the § of your final report):");
+    for (const { c, f } of left) L.push(`- ${f.name} (${f.rel}, ${f.lines} lines): ${c.role} · ${said(c)}`);
   }
-  if (nearTangled.length) { L.push("가까운 일 (약한 엮임, 기다릴 필요는 없음): 이 파일을 부르는 곳을 다른 일이 고치는 중이야."); for (const { c, p } of nearTangled.slice(0, 5)) L.push(`- ${basename(p)}: ${c.role} · ${said(c)}`); }
-  if (near.length) L.push(`이 파일을 부르는 곳 (바꾸면 같이 봐): ${near.slice(0, 10).map((p) => relative(repoOf(repos, p) ?? "/", p)).join(", ")}`);
-  if (specs.length) { L.push("스펙이 건 약속 (깨지 마):"); for (const s of specs) L.push(`- ${s}`); }
-  if (tests.length) L.push(`끝내기 전에 돌릴 기존 시험: ${tests.join(", ")}`);
-  L.push(`끝낼 때 끝 기준마다 무엇으로 확인했는지 한 줄씩: node "${SCRIPT}" done --task ${me} --check "기준: 확인한 방법과 결과"`);
+  if (nearTangled.length) { L.push("Nearby tasks (weak overlap, no need to wait): another task is editing a place that calls these files."); for (const { c, p } of nearTangled.slice(0, 5)) L.push(`- ${basename(p)}: ${c.role} · ${said(c)}`); }
+  if (near.length) L.push(`Places that call these files (check them too if you change something): ${near.slice(0, 10).map((p) => relative(repoOf(repos, p) ?? "/", p)).join(", ")}`);
+  if (specs.length) { L.push("Promises made by the specs (don't break them):"); for (const s of specs) L.push(`- ${s}`); }
+  if (tests.length) L.push(`Existing tests to run before you finish: ${tests.join(", ")}`);
+  L.push(`When you finish, give one line per done criterion saying how you verified it: node "${SCRIPT}" done --task ${me} --check "criterion: how you verified it and the result"`);
   return L.join("\n");
 }
 
-/** 엮인 일이 끝나기를 기다린다 (한 번에 max초). 끝나면 "resume"을 적는다. */
+/** Waits for the linked task to finish (up to max seconds at a time). When it finishes, writes "resume". */
 export async function waitFor(h, a, o = {}) {
   const max = Math.min(Number(a.max ?? 100), 540) * 1000, step = o.step ?? 5000, t0 = Date.now();
   note(h, { kind: "wait", task: a.task, on: a.on });
   const running = () => { const t = readTasks(h).find((x) => x.id === a.on); return t ? t.status === "running" && (!t.aide || alive(t.aide)) : false; };
   while (running()) {
-    if (Date.now() - t0 >= max) return `아직 하는 중이야 (${a.on}). 다른 부분을 하거나 같은 명령으로 다시 기다려.`;
+    if (Date.now() - t0 >= max) return `Still in progress (${a.on}). Work on another part, or wait again with the same command.`;
     await new Promise((r) => setTimeout(r, step));
   }
   note(h, { kind: "resume", task: a.task, on: a.on });
-  return `끝났어 (${a.on}). 이제 그 파일을 고쳐도 돼: 고치기 전에 그 일이 남긴 변경이 커밋됐는지 git status로 봐.`;
+  return `It's finished (${a.on}). You can edit those files now: before editing, check with git status whether the changes that task left have been committed.`;
 }
 
-// ── 훅: 역할의 Edit/Write 앞 ───────────────────────────────────────────────────────────────────
-/** 훅의 답 (deny면 이유와 함께), 아니면 null. 어떤 오류든 null (일을 막지 않는다). */
+// ── Hook: before a role's Edit/Write ───────────────────────────────────────────────────────────────────
+/** The hook's answer (with a reason if deny), otherwise null. Any error gives null (it does not block the work). */
 export function hookDecide(input, o = {}) {
   try {
-    if (!input?.agent_id) return null; // 메인은 손대지 않는다
+    if (!input?.agent_id) return null; // The main agent is left alone
     if (!/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(String(input.tool_name ?? ""))) return null;
     const h = o.home ?? aideHome();
     const raw = String(input.tool_input?.file_path ?? input.tool_input?.notebook_path ?? "");
     if (!raw) return null;
-    // 단계 (steps.mjs): 코드가 아닌 파일은 여기서 바로, 코드 파일은 계획을 물은 뒤에
+    // Steps (steps.mjs): non-code files right here, code files after asking for a plan
     const steps = () => gate(input, { home: h });
     const abs = resolve(String(input.cwd ?? h), raw.replace(/^~(?=\/|$)/, homedir()));
-    if (abs === h || abs.startsWith(h + "/")) return null; // 에이드 기억과 작업 폴더
+    if (abs === h || abs.startsWith(h + "/")) return null; // Aide memory and work folders
     const repos = [...new Set(readProjects(h).flatMap((p) => p.repos))];
-    const r = (repoOf(repos, abs) && treeOf(abs)) || repoOf(repos, abs); if (!r) return steps(); // 프로젝트 저장소 밖 (가지 폴더는 그 자체가 저장소, D96)
+    const r = (repoOf(repos, abs) && treeOf(abs)) || repoOf(repos, abs); if (!r) return steps(); // Outside the project repository (a branch folder is itself a repository, D96)
     const rel = relative(r, abs);
-    if (DOC.test(rel) || NOISE.test(rel) || !CODE.test(rel)) return steps(); // 문서, 시안 글, 기록은 계획을 묻지 않는다
-    if (isIgnored(r, rel)) return steps(); // git이 무시하는 파일 (빌드 결과, 기록)
+    if (DOC.test(rel) || NOISE.test(rel) || !CODE.test(rel)) return steps(); // Documents, draft text, and logs are not asked for a plan
+    if (isIgnored(r, rel)) return steps(); // Files git ignores (build output, logs)
     const me = String(input.agent_id), notes = readNotes(h);
     const deny = (why) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } });
     if (!notes.some((n) => n.kind === "plan" && n.task === me)) {
-      return deny(`에이드 작업 보드: 코드를 처음 고치기 전에 계획을 한 번 적어 줘. Bash 한 번: node "${SCRIPT}" plan --task ${me} --plan "무엇을 어떻게 (한 줄)" --done "끝났다고 볼 기준 1" --done "기준 2 (있으면)" --files "건드릴 파일의 전체 경로, 쉼표로"${progress(h, me) ? "" : ` --role ${input.agent_type ?? "aide:coder"} --step "첫 단계" --step "둘째" --step "셋째" (이 일을 ${MIN_STEPS}~${MAX_STEPS}단계로)`}. 결과로 그 파일을 부르는 곳, 스펙의 약속, 돌릴 시험, 다른 일과의 엮임이 나와. 읽고 나서 같은 고치기를 다시 보내.`);
+      return deny(`Aide workboard: before your first code edit, write down your plan once. One Bash call: node "${SCRIPT}" plan --task ${me} --plan "what and how (one line)" --done "criterion for calling it done 1" --done "criterion 2 (if any)" --files "full paths of the files you'll touch, comma-separated"${progress(h, me) ? "" : ` --role ${input.agent_type ?? "aide:coder"} --step "first step" --step "second" --step "third" (this task in ${MIN_STEPS}~${MAX_STEPS} steps)`}. The result shows the places that call those files, the promises in the specs, the tests to run, and any overlap with other tasks. Read it, then send the same edit again.`);
     }
-    // 엮임: 이 파일에 커밋 안 한 변경이 있는데 이 일이 손댄 기록이 없다
+    // Link: this file has uncommitted changes, and there is no record of this task touching it
     const st = repoState(r);
     const dirty = dirtyEntry(st, rel, abs);
     const mine = notes.some((n) => n.kind === "touch" && n.task === me && n.file === abs);
@@ -858,12 +858,12 @@ export function hookDecide(input, o = {}) {
         if (busy.length) {
           const c = busy[0];
           note(h, { kind: "blocked", task: me, on: c.id, file: abs });
-          return deny(`에이드 작업 보드: 엮임. ${plainName(rel)}(${rel})에는 지금 하는 중인 다른 일(${c.role} · ${said(c)}, 일 id ${c.id})의 커밋 안 한 변경이 있어. 이 파일은 그 일이 끝난 뒤에 고쳐: 다른 부분부터 하거나, 기다리려면 node "${SCRIPT}" wait --task ${me} --on ${c.id}`);
+          return deny(`Aide workboard: overlap. ${plainName(rel)}(${rel}) has uncommitted changes from another task that is in progress (${c.role} · ${said(c)}, task id ${c.id}). Edit this file after that task is finished: do other parts first, or to wait, run node "${SCRIPT}" wait --task ${me} --on ${c.id}`);
         }
         if (!notes.some((n) => n.kind === "ack" && n.task === me && n.file === abs)) {
           note(h, { kind: "ack", task: me, file: abs });
-          const who = others.length ? `끝난 일(${others[0].role} · ${said(others[0])})이` : "누군가(에이드 밖일 수 있음)";
-          return deny(`에이드 작업 보드: ${plainName(rel)}(${rel})에는 ${who} 커밋 안 하고 남긴 변경 ${dirty.lines}줄이 있어. 그 줄은 되돌리지 말고 네 변경만 더해. 이 파일은 네 커밋에 넣지 말고 끝 보고 §에 적어. 알았으면 같은 고치기를 다시 보내 (이번엔 통과해).`);
+          const who = others.length ? `a finished task (${others[0].role} · ${said(others[0])})` : "someone (possibly outside Aide)";
+          return deny(`Aide work board: ${plainName(rel)}(${rel}) has ${dirty.lines} changed lines left uncommitted by ${who}. Don't revert those lines; only add your own changes. Don't include this file in your commit, and note it in the § part of your final report. Once you've understood this, send the same edit again (it will go through this time).`);
         }
       }
     }
@@ -873,12 +873,12 @@ export function hookDecide(input, o = {}) {
     return null;
   } catch { return null; }
 }
-// ── 역할이 끝날 때: 커밋 안 하고 남긴 파일은 그냥 두지 않는다 ───────────────────────────────────
+// ── When a role finishes: files left uncommitted are not just left there ───────────────────────────────────
 /**
- * Coder가 끝내려는데 자기가 고친 안 담긴 파일이 있으면 한 번 돌려보낸다. 스스로 담을 수 있으면 묻지 않고 commit하고,
- * 사용자가 정해야 하면 끝 보고를 물음으로 끝낸다 (그 물음은 에이드 상자에 답 버튼과 함께 뜬다).
- * 끝난 다른 일도 갖고 있는 파일은 겹친 줄까지 담는다. 하는 중·답을 기다리는·끊긴 일과 겹친 파일은 그 일이 끝날 때의 몫.
- * 답: { decision: "block", reason } 또는 null. 어떤 오류든 null.
+ * When Coder is about to finish and there are untracked files it edited, send it back once. If it can commit them itself, it commits without asking,
+ * and if the user has to decide, it ends the final report with a question (that question appears in the Aide box with answer buttons).
+ * For files that another finished task also has, commit them including the overlapping lines. Files overlapping with tasks that are in progress, waiting for an answer, or cut off are left for when that task finishes.
+ * Answer: { decision: "block", reason } or null. Any error gives null.
  */
 export function stopDecide(input, o = {}) {
   try {
@@ -895,24 +895,24 @@ export function stopDecide(input, o = {}) {
       if (!others.length) own.push({ f, others });
       else if (others.every((c) => c.kind === "task" && c.status === "done" && c.why !== "stopped")) shared.push({ f, others });
     }
-    // 한 파일은 한 번만 (handoff 줄)
+    // Each file only once (handoff line)
     const handed = new Set(readNotes(h).filter((n) => n.kind === "handoff" && n.task === me).map((n) => n.file));
     const todo = [...shared, ...own].filter(({ f }) => !handed.has(join(f.repo, f.rel)));
     if (!todo.length) return null;
     for (const { f } of todo) note(h, { kind: "handoff", task: me, file: join(f.repo, f.rel) });
     const commit = join(dirname(SCRIPT), "..", "..", "scripts", "commit-mine.mjs");
     return { decision: "block", reason: [
-      "에이드 작업 보드: 네가 고친 파일이 커밋 안 된 채 남아 있어. 남겨 두고 끝내지 마:",
-      ...todo.map(({ f, others }) => `- ${join(f.repo, f.rel)}${others.length ? ` (끝난 다른 일의 줄이 겹침: ${others.map((c) => `${c.role} · ${said(c)}`).join(" / ")})` : ""}`),
-      `1) 스스로 끝낼 수 있으면 사용자에게 묻지 말고 끝내: git diff로 줄을 읽고, 시험이 실패하면 고치고, 통과하면 그 저장소 폴더에서 node ${commit} -m "무엇을 바꿨는지" 파일 …. 겹친 일의 줄도 다 만든 것이면 함께 담고 커밋 말에 그렇다고 적어. 네가 만든 임시 파일이면 치워.`,
-      "2) 사용자가 정해야만 하면(누가 남겼는지 모르는 줄이 섞임, 덜 만든 남의 줄, 지시가 커밋을 막음, 버릴지 남길지 모름) 끝 보고 첫 부분을 무엇이 왜 남았는지와 물음으로 끝내고 §맥락, §답 줄을 적어: 에이드 상자가 그 물음을 띄워.",
-      "네가 고친 파일이 아니면 건드리지 말고 끝 보고 §에 한 줄만 적어. 남의 줄은 되돌리지 마.",
+      "Aide work board: files you edited are still uncommitted. Don't finish and leave them like that:",
+      ...todo.map(({ f, others }) => `- ${join(f.repo, f.rel)}${others.length ? ` (lines from other finished tasks overlap: ${others.map((c) => `${c.role} · ${said(c)}`).join(" / ")})` : ""}`),
+      `1) If you can finish this yourself, do it without asking the user: read the lines with git diff, fix any failing tests, and once they pass, run node ${commit} -m "what you changed" file … in that repository's folder. If the lines from overlapping tasks are also complete, include them and say so in the commit message. If it's a temporary file you made, clean it up.`,
+      "2) Only if the user has to decide (lines of unknown origin are mixed in, someone else's lines are unfinished, an instruction forbids committing, or you don't know whether to discard or keep them), end the first part of your final report with what is left, why, and your question, then write the §맥락 (context) and §답 (answer) lines: the Aide box will show that question.",
+      "Don't touch any file you didn't edit; just note it in one line in your final report §. Don't revert anyone else's lines.",
     ].join("\n") };
   } catch { return null; }
 }
 const isIgnored = (r, rel) => { try { execFileSync("git", ["-C", r, "check-ignore", "-q", rel], { stdio: "ignore", timeout: 3000 }); return true; } catch { return false; } };
 
-// ── 명령 줄 ────────────────────────────────────────────────────────────────────────────────────
+// ── Command line ────────────────────────────────────────────────────────────────────────────────────
 function args(argv) {
   const a = { done: [], files: [], step: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -942,30 +942,30 @@ if (startedDirectly(import.meta.url)) {
     process.stdout.write(promptBlock(board({ home: h }), a.role ? roleRepos(h, a.role) : null));
   } else if (cmd === "plan") {
     const a = args(rest);
-    if (!a.task || !a.plan || !a.done.length || !a.files.length) { console.error('필요한 것: --task ID --plan "한 줄" --done "기준" --files "경로, 경로"'); process.exit(1); }
+    if (!a.task || !a.plan || !a.done.length || !a.files.length) { console.error('Required: --task ID --plan "one line" --done "criterion" --files "path, path"'); process.exit(1); }
     if (a.step.length) {
-      if (a.step.length < MIN_STEPS || a.step.length > MAX_STEPS) { console.error(`단계는 ${MIN_STEPS}~${MAX_STEPS}개: --step "…"를 그만큼 적어.`); process.exit(1); }
+      if (a.step.length < MIN_STEPS || a.step.length > MAX_STEPS) { console.error(`There must be ${MIN_STEPS}~${MAX_STEPS} steps: write --step "…" that many times.`); process.exit(1); }
       setSteps(h, a.task, a.role ?? "", a.step);
-      console.log(`${a.step.length}단계를 적었어. 하나 끝낼 때마다: node "${join(dirname(SCRIPT), "steps.mjs")}" done --task ${a.task} --n <번호>`);
+      console.log(`Recorded ${a.step.length} steps. Each time you finish one: node "${join(dirname(SCRIPT), "steps.mjs")}" done --task ${a.task} --n <number>`);
     }
     console.log(plan(h, a));
   } else if (cmd === "wait") {
     const a = args(rest);
-    if (!a.task || !a.on) { console.error("필요한 것: --task ID --on 그 일 ID"); process.exit(1); }
+    if (!a.task || !a.on) { console.error("Required: --task ID --on ID of that task"); process.exit(1); }
     console.log(await waitFor(h, a));
   } else if (cmd === "turn") {
     const t = myTurn(board({ home: h }));
     process.stdout.write(rest.includes("--say") ? turnSay(t) + "\n" : JSON.stringify(t));
   } else if (cmd === "seen") {
     const a = args(rest);
-    if (!a.task) { console.error("필요한 것: --task ID [--how 답]"); process.exit(1); }
+    if (!a.task) { console.error("Required: --task ID [--how 답 (answer)]"); process.exit(1); }
     note(h, { kind: "seen", task: a.task, how: a.how ?? "" });
-    console.log("보드에 적었어.");
+    console.log("Recorded on the board.");
   } else if (cmd === "done") {
     const a = args(rest);
-    if (!a.task || !a.check) { console.error('필요한 것: --task ID --check "기준: 확인한 방법"'); process.exit(1); }
+    if (!a.task || !a.check) { console.error('Required: --task ID --check "criterion: how you verified it"'); process.exit(1); }
     note(h, { kind: "check", task: a.task, check: a.check });
-    console.log("보드에 적었어.");
+    console.log("Recorded on the board.");
   } else {
     console.error("json | turn [--say] | seen --task ID | prompt | plan | wait | done | --hook");
     process.exit(1);

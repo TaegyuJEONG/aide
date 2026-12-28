@@ -11,7 +11,7 @@ import { AIDE_HOME } from "../aide-memory.js";
 
 export const CLAUDE = () => join(homedir(), ".claude", "projects");
 export const KEPT = () => P.sessionsDir();
-export const PHOTO = "[화면 사진: 일이 끝나서 지웠어요]", FILE = "[파일 내용: 일이 끝나서 지웠어요]";
+export const PHOTO = "[Screenshot: deleted because the task finished]", FILE = "[File contents: deleted because the task finished]";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export type Part = { id: string; who: string };
 

@@ -1,7 +1,7 @@
-"""Later 칸: 나중에 돌릴 일의 줄 (커맨드 센터 보드, aide docs/spec/10장).
+"""The Later column: a queue of jobs to run later (Command Center board, aide docs/spec chapter 10).
 
-data/later.json 한 파일. 줄에는 되돌릴 수 있는 일만 둔다: Now는 에이드에게 '그 일 하나만 지금 해 줘'라고 말해 주고,
-'다 돌리기'는 차례로 전부 해 달라고 말한다. 말에는 push·보내기·지우기·결제·로그인은 하지 말라는 줄이 늘 붙는다.
+A single file, data/later.json. Only reversible jobs go in the queue: Now tells Aide 'do just this one job now', and
+'Run all' asks it to do all of them in order. The message always carries a line saying not to push, send, delete, pay or log in.
 """
 import json
 import secrets
@@ -64,7 +64,7 @@ class LaterStore:
         return L(f"나중에 둔 일을 차례로 전부 돌려 줘: {names}. {GUARD}", f"Do all the jobs from my Later list, one after another: {names}. {GUARD}")[:480]
 
     def now(self, body, send):
-        """{id} 하나만, {ids: [...]} 그것들을, {all: true} 전부 차례로. send(text) → 에이드가 받았는지. 받아야 줄에서 뺀다."""
+        """Just one with {id}, those listed with {ids: [...]}, or all in order with {all: true}. send(text) → whether Aide received it. Remove from the queue only once received."""
         items = self.list()
         ids = body.get("ids") or [body.get("id")]
         pick = items if body.get("all") else [i for i in items if i["id"] in ids]

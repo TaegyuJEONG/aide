@@ -1,5 +1,5 @@
 // Work decided but handed to no one goes to Command Center's Later column (2026-12-10, docs/spec/10-cc-screens-frame.md 10.45, D85). A yes
-// to a role's "…할까요?" whose turn started no role is one Later line with its source (the task id): it is seen, and its "Now"
+// to a role's "…shall I?" whose turn started no role is one Later line with its source (the task id): it is seen, and its "Now"
 // hands it to Aide. Same file and shape as command-center cc/later.py (LaterStore). Code only, no model.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";

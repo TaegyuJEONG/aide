@@ -7,7 +7,7 @@ export const READ_ONLY = new Set(["Read", "Glob", "Grep", "WebSearch", "WebFetch
   "read_posting", "company", "ats_map", "salary", "essay_basis", "TodoWrite", "TaskList", "TaskGet"]);
 
 const READS = /^(ls|cat|head|tail|wc|grep|rg|find|ps|pgrep|stat|file|which|echo|pwd|date|diff|du|test|sleep|sed -n|awk|sort|uniq|cut|tr|jq|python3 -c|git (status|log|diff|show|branch|rev-parse))\b/;
-/** Aide's own bookkeeping (단계 기록, 작업 보드, 걸리는 시간): quick, safe to repeat, nothing of the work changes */
+/** Aide's own bookkeeping (step records, task board, time taken): quick, safe to repeat, nothing of the work changes */
 const BOOKKEEPING = /^node\s+(\S*\/)?(steps|workboard|durations)\.mjs(\s|$)/;
 
 /** reading commands only (ls, cat, grep, git status/log/diff, ps …): nothing changes if it is cut */

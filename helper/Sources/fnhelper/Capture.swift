@@ -1,11 +1,11 @@
-// 화면 전체 캡처: 맨 앞 앱의 창이 있는 화면(없으면 마우스가 있는 화면)을 PNG로 저장한다.
+// Full-screen capture: saves the screen that has the frontmost app's window (otherwise the screen with the mouse) as a PNG.
 //   fnhelper --capture /path/out.png [--max 1600]
-// 화면 기록 권한은 Fnhelper 앱 기준으로 한 번만 허용하면 된다 (고정 서명이라 다시 빌드해도 유지).
+// The screen recording permission only needs to be allowed once for the Fnhelper app (it is kept across rebuilds because of the fixed signature).
 import AppKit
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
-/// mark: 클릭할 위치(전역 화면 좌표, 위 기준)에 빨간 표시를 그린다
+/// mark: draws a red mark at the position to be clicked (global screen coordinates, top-based)
 func runCapture(out: String, maxWidth: Int, mark: CGPoint? = nil) {
     if !CGPreflightScreenCaptureAccess() {
         // never asks here: only "Show me the switch" asks (Perms.swift)
@@ -16,11 +16,11 @@ func runCapture(out: String, maxWidth: Int, mark: CGPoint? = nil) {
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             let mouse = NSEvent.mouseLocation
-            // 마우스가 있는 NSScreen의 displayID와 같은 SCDisplay를 고른다
-            // 클릭 표시가 있으면 그 위치가 있는 화면을, 없으면 마우스가 있는 화면을 찍는다
+            // Picks the SCDisplay that matches the displayID of the NSScreen with the mouse
+            // If there is a click mark, captures the screen containing that position; otherwise, the screen with the mouse
             let primaryTop = NSScreen.screens.first?.frame.height ?? 0
-            // 순서: 클릭 표시 위치 → 맨 앞 앱의 창이 있는 화면 → 마우스가 있는 화면
-            // (모니터가 두 대면 마우스는 노트북에, 작업 창은 외장 모니터에 있을 수 있다)
+            // Order: click mark position → screen with the frontmost app's window → screen with the mouse
+            // (with two monitors, the mouse may be on the laptop and the working window on the external monitor)
             let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
             let frontWin = content.windows
                 .filter { $0.owningApplication?.processID == frontPID && frontPID != ProcessInfo.processInfo.processIdentifier
@@ -33,7 +33,7 @@ func runCapture(out: String, maxWidth: Int, mark: CGPoint? = nil) {
             guard let display = content.displays.first(where: { $0.displayID == wantID }) ?? content.displays.first else {
                 throw NSError(domain: "capture", code: 1, userInfo: [NSLocalizedDescriptionKey: "no display"])
             }
-            // 오른쪽 위 Aide 창은 빼고 찍는다
+            // Captures without the Aide window at the top right
             let mine = content.windows.filter { $0.owningApplication?.processID == ProcessInfo.processInfo.processIdentifier }
             let filter = SCContentFilter(display: display, excludingWindows: mine)
             let cfg = SCStreamConfiguration()
@@ -45,7 +45,7 @@ func runCapture(out: String, maxWidth: Int, mark: CGPoint? = nil) {
             if let mark, let f = screen?.frame {
                 let primaryH = NSScreen.screens.first?.frame.height ?? 0
                 let pxPerPt = Double(cfg.width) / f.width
-                // 전역 좌표 → 이 스크린샷의 픽셀 (CGContext는 아래 기준이라 y를 뒤집는다)
+                // Global coordinates → pixels of this screenshot (CGContext is bottom-based, so y is flipped)
                 let px = (mark.x - f.minX) * pxPerPt
                 let pyTop = (mark.y - (primaryH - f.maxY)) * pxPerPt
                 if let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -66,7 +66,7 @@ func runCapture(out: String, maxWidth: Int, mark: CGPoint? = nil) {
             }
             CGImageDestinationAddImage(dest, image, nil)
             CGImageDestinationFinalize(dest)
-            // 스크린샷 픽셀 → 전역 화면 좌표(위 기준) 변환용: 이 화면의 왼쪽 위 위치와 배율
+            // For converting screenshot pixels → global screen coordinates (top-based): this screen's top-left position and scale
             let primaryH = NSScreen.screens.first?.frame.height ?? 0
             let f = screen?.frame ?? .zero
             emit(["event": "capture", "out": out, "width": cfg.width, "height": cfg.height, "display": screen?.localizedName ?? "",

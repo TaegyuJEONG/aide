@@ -1,9 +1,9 @@
-// 레시피: 뇌가 화면을 보며(컴퓨터 사용) 한 번 해낸 일을, 다음부터 AI 없이 코드로 다시 하는 순서 (실행 사다리 L4 → L1).
-//   언제 생기나: 앞단 턴이 브라우저 동작(열기·이동·클릭)으로 끝났고, 오류·차단·되돌리기 어려운 동작이 없으면 자동으로 남는다.
-//   언제 쓰나:  다음에 같은(비슷한) 말을 하면 뇌를 부르기 전에 코드로 그대로 다시 한다.
-//   깨지면:    한 단계라도 실패하면(버튼 이름이 바뀜 등) 뇌에게 넘기고, 뇌가 다시 해내면 새 순서로 덮어쓴다.
-//   정리:      90일 동안 안 쓴 레시피는 지운다.
-// 클릭은 화면 위치나 번호가 아니라 버튼 이름(글자·툴팁)으로 남는다. 그래서 목록 순서가 바뀌어도 된다.
+// Recipe: something the brain did once while watching the screen (computer use), kept as a sequence that code repeats from then on without AI (execution ladder L4 → L1).
+//   When it is created: if a front-stage turn ended with browser actions (open, navigate, click) and had no errors, blocks or hard-to-undo actions, it is saved automatically.
+//   When it is used:    the next time the same (similar) thing is said, code repeats it as is before the brain is called.
+//   When it breaks:     if even one step fails (a button name changed, etc.), it is handed to the brain, and once the brain does it again, it is overwritten with the new sequence.
+//   Cleanup:            recipes unused for 90 days are deleted.
+// Clicks are saved by button name (text, tooltip), not by screen position or number. So it still works if the list order changes.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AIDE_HOME } from "./aide-memory.js";
@@ -36,7 +36,7 @@ function save(all: Recipe[]) {
   writeFileSync(FILE(), JSON.stringify(all, null, 2) + "\n");
 }
 
-/** 같은 말이거나, 낱말이 거의 겹치면(80% 이상) 같은 일로 본다 */
+/** Treated as the same task if the words are the same, or if they overlap almost entirely (80% or more) */
 export function match(said: string): Recipe | null {
   const w = new Set(words(said));
   if (!w.size) return null;
@@ -70,7 +70,7 @@ export function used(r: Recipe, ok: boolean) {
   save(all);
 }
 
-/** 스킬 작성자(Opus)가 고친 순서로 바꾼다 */
+/** Replaces it with the sequence fixed by the skill author (Opus) */
 export function update(index: number, d: { said?: string; steps: RecipeStep[]; reply?: string }): boolean {
   const all = load();
   const x = all[index];
@@ -81,7 +81,7 @@ export function update(index: number, d: { said?: string; steps: RecipeStep[]; r
   return true;
 }
 
-/** 정리: 고른 번호만 남긴다. 지우기 전 파일은 backups/recipes-<시각>.json에 둔다. */
+/** Cleanup: keep only the chosen numbers. The file from before deletion is kept in backups/recipes-<시각>.json. */
 export function keepOnly(keep: Set<number>, rename: Record<string, string> = {}): { kept: number; removed: string[] } {
   const all = load();
   const dir = join(AIDE_HOME(), "backups");

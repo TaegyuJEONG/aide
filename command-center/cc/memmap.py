@@ -1,11 +1,11 @@
-"""기억 지도 (memory map, 2026-12-07): how Aide's memory (~/.aide) wraps Claude Code's memory (~/.claude/projects/*/memory,
+"""Memory map (2026-12-07): how Aide's memory (~/.aide) wraps Claude Code's memory (~/.claude/projects/*/memory,
 CLAUDE.md, AGENTS.md), and who reads which part, how and when. Shown in Command Center › Aide › Memory › Map and, in
 short, in Aide › Structure.
 
 Every number is read, none is assumed:
 
   main    Aide's open Claude Code session (cwd = mainCwd, aide src/cc/main.ts Cc.mainCwd)
-          - its first message "[새 세션] … [나] … [팩 목록] … [일지]" as kept in the session file (what it got at open)
+          - its first message "[New session] … [Me] … [Pack list] … [Journal]" as kept in the session file (what it got at open)
           - Aide's instructions to it (aide src/cc/prompts.ts MAIN + MODE), measured by importing that file
           - the files Claude Code itself attached: the transcript's "instructions" attachment lists them (path, type)
   roles   "pack:role" subagents: the agent files Aide writes whenever a session opens (~/.aide/plugins/<pack>/agents/<role>.md,
@@ -329,7 +329,7 @@ def _label(p, lang="ko"):
 
 
 def _josa(word, a, b):
-    """은/는, 이/가 after a name: by its last syllable, or the Korean reading of a short acronym (PM → 이)."""
+    """Topic (eun/neun) or subject (i/ga) particle after a name: by its last syllable, or the Korean reading of a short acronym (PM → i)."""
     t = str(word).strip()
     if not t:
         return b
@@ -552,7 +552,7 @@ def build(project=None):
                 parts.append({"key": "rules", "label_ko": "일하는 법 (에이드가 준 지시문)", "label_en": "How to work (Aide's instructions)",
                               "chars": a["rules"] + a["front"] + max(0, len(a["ccblock"]) - sum(len(v) for v in blocks.values())),
                               "layer": "rules", "stores": []})
-                if t["me"]:  # '나', small: its notes and lines, no tastes (aide src/v2/context.ts roleMeCard, D47)
+                if t["me"]:  # 'Me', small: its notes and lines, no tastes (aide src/v2/context.ts roleMeCard, D47)
                     parts.append({"key": "me", "label_ko": f"[나] 사용자에 대한 기억 {_bullets(t['me'])}개", "label_en": f"Me: {_bullets(t['me'])}",
                                   "chars": len(t["me"]), "layer": "aide", "stores": ["aide:me", "aide:mem:me"]})
                     wire("aide:mem:me", rid, "start", "aide", "code", "역할이 시작할 때 작은 [나]로", "At role start, a small me block",

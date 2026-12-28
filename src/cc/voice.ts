@@ -63,9 +63,9 @@ export class CcVoice {
   /** Open the hidden Claude Code. Called once; it reopens itself when it ends. */
   start() {
     if (this.p || this.closed) return;
-    if (!existsSync(AIDE_APP)) { this.o.log?.("Claude Code 받아쓰기: Aide.app이 없어서 쓰지 않아요."); return; }
+    if (!existsSync(AIDE_APP)) { this.o.log?.("Claude Code dictation: not used because Aide.app is missing."); return; }
     this.starts = this.starts.filter((t) => Date.now() - t < 120_000).concat(Date.now());
-    if (this.starts.length > 4) { this.o.log?.("Claude Code 받아쓰기: 계속 꺼져서 그만 띄워요 (Whisper로 받아써요)."); return; }
+    if (this.starts.length > 4) { this.o.log?.("Claude Code dictation: it keeps shutting down, so it will not be launched again (transcribing with Whisper)."); return; }
     mkdirSync(this.dir, { recursive: true });
     // what was said is the work session's business, not this one's: drop what Claude Code kept of the last run
     try { rmSync(join(homedir(), ".claude", "projects", this.dir.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true, force: true }); } catch {}
@@ -92,10 +92,10 @@ export class CcVoice {
       if (this.p !== p) return;
       this.p = null; this.input = null; this.ready = false; this.recording = false;
       this.finish(null);
-      if (!this.closed) { this.o.log?.("Claude Code 받아쓰기가 꺼져서 다시 띄워요."); setTimeout(() => this.start(), 1500); }
+      if (!this.closed) { this.o.log?.("Claude Code dictation shut down, launching it again."); setTimeout(() => this.start(), 1500); }
     });
     if (!this.poll) this.poll = setInterval(() => this.readLog(), 60);
-    setTimeout(() => { if (this.p === p && !this.ready) this.o.log?.("Claude Code 받아쓰기: 20초가 지나도 준비되지 않았어요 (Whisper로 받아써요)."); }, 20_000).unref?.();
+    setTimeout(() => { if (this.p === p && !this.ready) this.o.log?.("Claude Code dictation: still not ready after 20 seconds (transcribing with Whisper)."); }, 20_000).unref?.();
   }
 
   /** The login changed (src/login.ts): open it again so it listens with the new login. */
@@ -134,7 +134,7 @@ export class CcVoice {
   private showPartial() {
     const u = this.now;
     // Not after the key is released: Claude Code then redraws the box word by word at fixed columns, and that frame
-    // reads with stray spaces ("일어 나 서", measured 2026-12-05). The last partial stays until the hook's text replaces it.
+    // reads with stray spaces ("일어 나 서", "getting up" split apart, measured 2026-12-05). The last partial stays until the hook's text replaces it.
     if (!u || u.discard || !u.acked || u.stopped || !this.o.onPartial) return;
     const box = this.term.inputBox();
     if (!box || /^Try "/.test(box)) return; // empty, or the placeholder of an empty box
@@ -166,7 +166,7 @@ export class CcVoice {
       } catch {}
       this.logRest += "\n";
       this.logPos = 0;
-      this.o.log?.("Claude Code 받아쓰기: 기록 파일이 새로 시작돼서 처음부터 읽어요.");
+      this.o.log?.("Claude Code dictation: the log file was started over, so reading it from the beginning.");
     } else if (size < this.logPos) { this.logPos = 0; this.logRest = ""; } // emptied in place
     this.logIno = ino;
     if (size <= this.logPos && !this.logRest.includes("\n")) return this.guard();
@@ -178,11 +178,11 @@ export class CcVoice {
     this.logRest = lines.pop() ?? "";
     for (const l of lines) {
       // the prompt is up (the footer's "space to speak" can be hidden behind other notices, so the screen is not asked)
-      if (!this.ready && l.includes("[REPL:mount] REPL mounted")) { this.ready = true; this.o.log?.("받아쓰기: Claude Code (숨은 터미널, 탭 모드)"); continue; }
+      if (!this.ready && l.includes("[REPL:mount] REPL mounted")) { this.ready = true; this.o.log?.("Dictation: Claude Code (hidden terminal, tap mode)"); continue; }
       const i = l.indexOf("[voice] "); if (i < 0) continue;
       const m = l.slice(i + 8);
       // Claude Code has heard words but the box gave the caption nothing: say once what the hidden screen showed
-      // (2026-12-05: the user saw only "듣는 중" for a whole utterance; this was not reproduced, so the next time is recorded)
+      // (2026-12-05: the user saw only "listening" for a whole utterance; this was not reproduced, so the next time is recorded)
       const tc = /^onTranscript: isFinal=false \((\d+) chars\)/.exec(m);
       if (tc && Number(tc[1]) >= 12) {
         const u = this.now;
@@ -191,7 +191,7 @@ export class CcVoice {
           setTimeout(() => {
             if (this.now !== u || this.partial || u.stopped) return;
             const rows = this.term.lines().filter((r) => r.trim()).slice(-8).map((r) => r.slice(0, 100));
-            this.o.log?.(`  (자막 없음: Claude Code는 ${tc[1]}자를 들었는데 입력칸에서 못 읽었어요 · acked=${u.acked} · 칸="${this.term.inputBox().slice(0, 60)}" · 화면 끝:\n    ${rows.join("\n    ")})`);
+            this.o.log?.(`  (No transcript: Claude Code heard ${tc[1]} characters but they could not be read from the input box · acked=${u.acked} · box="${this.term.inputBox().slice(0, 60)}" · end of screen:\n    ${rows.join("\n    ")})`);
           }, 1500);
         }
       }
@@ -230,7 +230,7 @@ export class CcVoice {
       }
     }
     this.guard();
-    if (size > LOG_MAX && !this.now && !this.recording) { this.o.log?.("Claude Code 받아쓰기: 로그가 커져서 다시 띄워요."); this.kill(); }
+    if (size > LOG_MAX && !this.now && !this.recording) { this.o.log?.("Claude Code dictation: the log grew too large, launching it again."); this.kill(); }
   }
 
   /** The microphone must never stay on when nobody is listening. A Space sent right after the start is ignored by
@@ -282,7 +282,7 @@ export class CcVoice {
       if (this.now !== u || u.stopped) return;
       this.tap();
       await sleep(700);
-      if (this.now === u && !u.acked) { this.soil(); this.o.log?.("  (Claude Code 받아쓰기가 듣기를 시작하지 못했어요)"); }
+      if (this.now === u && !u.acked) { this.soil(); this.o.log?.("  (Claude Code dictation could not start listening)"); }
     })();
     // a release that never comes must not leave the microphone on
     u.timer = setTimeout(() => { if (this.now === u && !u.stopped) this.cancel(); }, 11 * 60_000);
@@ -308,7 +308,7 @@ export class CcVoice {
     if (u.resuming) return;
     u.resuming = true;
     u.acked = false;
-    this.o.log?.("  (Claude Code 받아쓰기가 듣는 중에 멈춰서 다시 켜요)");
+    this.o.log?.("  (Claude Code dictation stopped while listening, turning it on again)");
     void (async () => {
       await sleep(400); // the blocked prompt comes back into the box a moment after the hook: clear it first
       await this.clear();

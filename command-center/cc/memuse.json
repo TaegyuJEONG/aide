@@ -1,5 +1,5 @@
 {
-  "_about": "에이드 › 기억의 '쓰임' 보기와 '저장' 보기의 '쓰는 곳'이 함께 읽는 한 벌. 줄마다 src는 그 말이 사실인 코드 자리([파일, 그 안의 글]). 파일은 aide: 또는 cc: 로 시작해요. cc/memuse.py check()가 자리가 사라지면 알려 줘요 (python3 -m cc.memuse).",
+  "_about": "One list read by both the Used view and the Saved view under Aide > Memory. Each line's src is the place in code where the statement is true ([file, text inside it]). Files start with aide: or cc:. cc/memuse.py check() reports places that disappear (python3 -m cc.memuse).",
 
   "places": {
     "me": ["나", "You"],

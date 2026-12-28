@@ -1,6 +1,6 @@
-"""백로그 칸: 지금 하지 않기로 한 일(예: MVP 완성 뒤에 할 일)의 목록 (커맨드 센터 보드).
+"""Backlog column: the list of things we decided not to do now (e.g. to do after the MVP is finished) (command center board).
 
-data/backlog.json 한 파일. '나중에'(Later)와 달리 에이드에게 돌리라고 말하지 않는다: 보기, 더하기, 완료 표시, 지우기만 한다.
+A single file, data/backlog.json. Unlike 'Later', it never tells Aide to run these: it only views, adds, marks done and deletes.
 """
 import json
 import secrets
@@ -35,7 +35,7 @@ class BacklogStore:
     def add(self, title, source="", project=""):
         title = str(title or "").strip()
         if not title:
-            raise ValueError("백로그 항목 이름이 필요해요")
+            raise ValueError("A backlog item needs a name")
         item = {"id": "b" + secrets.token_hex(4), "title": title[:600], "done": False,
                 "source": str(source or "")[:60], "project": str(project or "")[:40], "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
         with _lock:
@@ -52,7 +52,7 @@ class BacklogStore:
                     i["done"] = (not i.get("done")) if done is None else bool(done)
                     self._write(items)
                     return i
-        raise ValueError("그 항목이 백로그에 없어요")
+        raise ValueError("That item is not in the backlog")
 
     def remove(self, id_):
         with _lock:

@@ -114,7 +114,7 @@ export function progress(h, task, now = Date.now()) {
 }
 const secs = (ms) => (ms < 90_000 ? L(`${Math.round(ms / 1000)}초째`, `${Math.round(ms / 1000)}s in`) : L(`${Math.round(ms / 60_000)}분째`, `${Math.round(ms / 60_000)} min in`));
 const stepOf = (n, total) => L(`${n}/${total}단계`, `step ${n}/${total}`);
-/** "4/8단계 · 30초째" (the board), with the record's usual length of one step when there is one */
+/** "step 4/8 · 30 s in" (the board), with the record's usual length of one step when there is one */
 export function progressLine(h, task, now = Date.now()) {
   const p = progress(h, task, now);
   if (!p) return "";
@@ -139,16 +139,16 @@ export function labelOf(command, h = aideHome()) {
 export function stepBrief(h, task) {
   const p = progress(h, task);
   if (!p) return [];
-  const some = (xs) => (xs.length > 8 ? `${xs.slice(0, 8).join(", ")} 외 ${xs.length - 8}` : xs.join(", "));
-  const out = [`단계 기록 (전체 ${p.total}, 끝난 것 ${p.n - 1}):`];
-  for (const s of p.steps.filter((x) => x.end)) out.push(`  ${s.n}. 끝남 · ${s.name}${s.out ? ` · ${s.out}` : ""}${s.files.length ? ` · 바뀐 파일: ${some(s.files)}` : ""}${s.commits.length ? ` · 커밋: ${some(s.commits)}` : ""}`);
+  const some = (xs) => (xs.length > 8 ? `${xs.slice(0, 8).join(", ")} and ${xs.length - 8} more` : xs.join(", "));
+  const out = [`Step log (${p.total} total, ${p.n - 1} done):`];
+  for (const s of p.steps.filter((x) => x.end)) out.push(`  ${s.n}. Done · ${s.name}${s.out ? ` · ${s.out}` : ""}${s.files.length ? ` · changed files: ${some(s.files)}` : ""}${s.commits.length ? ` · commits: ${some(s.commits)}` : ""}`);
   const cur = p.steps[p.n - 1];
   if (cur) {
     const d = cur.snap ? changedSince(cur.snap, snapshot(cur.snap.map((x) => x.repo))) : { files: [], commits: [] };
-    out.push(`  ${cur.n}. 하던 중 · ${cur.name} · ${d.files.length || d.commits.length
-      ? `이 단계를 시작한 뒤 바뀐 것: ${some([...d.files, ...d.commits])}. 반쯤 됐을 수 있으니 git diff로 먼저 확인하고 같은 것을 두 번 하지 마 (남의 일이 바꾼 것일 수도 있어: 되돌리지 마)`
-      : "시작한 뒤 바뀐 파일 없음: 처음부터 다시 해"}`);
-    for (const s of p.steps.slice(p.n)) out.push(`  ${s.n}. 남음 · ${s.name}`);
+    out.push(`  ${cur.n}. In progress · ${cur.name} · ${d.files.length || d.commits.length
+      ? `Changed since this step started: ${some([...d.files, ...d.commits])}. It may be half done, so check with git diff first and don't do the same thing twice (someone else's work may have changed these: don't revert them)`
+      : "No files changed since it started: do it again from the beginning"}`);
+    for (const s of p.steps.slice(p.n)) out.push(`  ${s.n}. Remaining · ${s.name}`);
   }
   return out;
 }
@@ -160,16 +160,16 @@ export function setSteps(h, task, role, names, now) {
 }
 export function doneStep(h, task, n, out = "", now = Date.now()) {
   const p = progress(h, task, now);
-  if (!p) return "단계 목록이 없어. 먼저 set으로 적어.";
+  if (!p) return "There is no step list. Write one with set first.";
   const s = p.steps[n - 1];
-  if (!s) return `${n}번째 단계는 없어 (전체 ${p.total}).`;
-  if (s.end) return `${n}번째는 이미 끝났다고 적혀 있어. 지금은 ${p.n > p.total ? "모두 끝" : `${p.n}번째`}.`;
-  if (n !== p.n) return `지금은 ${p.n}번째야 (${p.name}). 순서대로 끝내거나, 계획이 바뀌었으면 set으로 남은 단계를 다시 적어.`;
+  if (!s) return `There is no step ${n} (${p.total} total).`;
+  if (s.end) return `Step ${n} is already recorded as done. Current: ${p.n > p.total ? "all done" : `step ${p.n}`}.`;
+  if (n !== p.n) return `You are now on step ${p.n} (${p.name}). Finish the steps in order, or if the plan has changed, rewrite the remaining steps with set.`;
   const repos = (s.snap ?? []).map((x) => x.repo), snap = snapshot(repos);
   const d = changedSince(s.snap ?? [], snap);
   write(h, { kind: "step", task, n, state: "done", role: p.role, ms: s.start ? now - Date.parse(s.start) : 0, files: d.files, commits: d.commits, ...(out ? { out } : {}) }, now);
   if (n < p.total) write(h, { kind: "step", task, n: n + 1, state: "start", snap }, now);
-  return n < p.total ? `${n}/${p.total}단계 끝. 이제 ${n + 1}번째: ${p.steps[n].name}` : `${p.total}단계 모두 끝.`;
+  return n < p.total ? `Step ${n}/${p.total} done. Now step ${n + 1}: ${p.steps[n].name}` : `All ${p.total} steps done.`;
 }
 
 // ── the gate ─────────────────────────────────────────────────────────────────────────────────────
@@ -193,9 +193,9 @@ export function gate(input, o = {}) {
     const id = String(input.agent_id);
     if (progress(h, id)) return null;
     return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason:
-      `에이드 단계 기록: 무언가를 바꾸기 전에 이 일을 ${MIN_STEPS}~${MAX_STEPS}단계로 나눠 적어 줘 (한 단계는 끝나면 남는 것이 있는 크기). Bash 한 번: `
-      + `node "${SCRIPT}" set --task ${id} --role ${input.agent_type} --step "첫 단계" --step "둘째" --step "셋째". `
-      + `단계 하나를 끝낼 때마다: node "${SCRIPT}" done --task ${id} --n <끝낸 번호> (다음 명령 앞에 && 로 붙여도 돼). 적은 뒤 같은 호출을 다시 보내.` } };
+      `Aide step log: before changing anything, break this task into ${MIN_STEPS}~${MAX_STEPS} steps and write them down (each step should be big enough to leave something behind when it's finished). Run Bash once: `
+      + `node "${SCRIPT}" set --task ${id} --role ${input.agent_type} --step "first step" --step "second" --step "third". `
+      + `Each time you finish a step: node "${SCRIPT}" done --task ${id} --n <number of the finished step> (you can put it in front of your next command with &&). After writing the steps, send the same call again.` } };
   } catch { return null; }
 }
 
@@ -210,16 +210,16 @@ if (startedDirectly(import.meta.url)) {
   }
   const h = aideHome();
   const fail = (m) => { console.error(m); process.exit(1); };
-  if (!a.task) fail("필요한 것: --task ID");
+  if (!a.task) fail("Required: --task ID");
   if (cmd === "set") {
-    if (a.step.length < MIN_STEPS || a.step.length > MAX_STEPS) fail(`단계는 ${MIN_STEPS}~${MAX_STEPS}개: --step "…"를 그만큼 적어.`);
+    if (a.step.length < MIN_STEPS || a.step.length > MAX_STEPS) fail(`There must be ${MIN_STEPS}~${MAX_STEPS} steps: give that many --step "…".`);
     setSteps(h, a.task, a.role ?? "", a.step);
     const est = stepEstimate(h, a.role ?? "", a.step.length);
-    console.log(`${a.step.length}단계를 적었어. 지금 1번째: ${a.step[0]}${est ? ` (기록 기준 한 단계 보통 ${mins(est)})` : ""}`);
+    console.log(`Wrote ${a.step.length} steps. Now on step 1: ${a.step[0]}${est ? ` (from past records, one step usually takes ${mins(est)})` : ""}`);
   } else if (cmd === "done") {
     const m = doneStep(h, a.task, Number(a.n), a.out ?? "");
     console.log(m);
   } else if (cmd === "show") {
-    console.log([progressLine(h, a.task), ...stepBrief(h, a.task)].filter(Boolean).join("\n") || "적힌 단계가 없어.");
+    console.log([progressLine(h, a.task), ...stepBrief(h, a.task)].filter(Boolean).join("\n") || "No steps have been written.");
   } else fail("set | done | show");
 }

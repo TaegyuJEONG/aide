@@ -1,6 +1,6 @@
 // What code said and heard without the main: an answer to code's own question lost its context.
-// The inbox asked "끝난 일이 몇 개 있어요 … 들으실래요?", code took the first "네" and read a
-// report ending in "둘러볼까요?". The main saw none of it, so the second "네" came to it bare and it asked back about
+// The inbox asked "A few things have finished … want to hear them?" ("끝난 일이 몇 개 있어요 … 들으실래요?"), code took the first "yes" ("네") and read a
+// report ending in "shall we take a look?" ("둘러볼까요?"). The main saw none of it, so the second "yes" ("네") came to it bare and it asked back about
 // something else. Now what code says aloud (inbox and resume questions, reports the inbox reads) and the answers code takes
 // are kept here and given to the main with the next words it gets (coworker.ts handleTurn → brain.turn note).
 
@@ -23,6 +23,6 @@ export class CodeTalk {
     if (!this.lines.length) return undefined;
     const l = this.lines;
     this.lines = [];
-    return `[네가 못 본 사이에 에이드가 코드로 한 말과 받은 대답, 일어난 차례대로. 사용자의 이번 말은 이 마지막 물음의 대답일 수 있어]\n${l.map((x) => `- ${x}`).join("\n")}`;
+    return `[What Aide said through code and the answers it got while you weren't looking, in the order they happened. What the user says this time may be the answer to the last question here]\n${l.map((x) => `- ${x}`).join("\n")}`;
   }
 }

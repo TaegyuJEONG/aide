@@ -1,9 +1,9 @@
-// Screen photos out of Aide's Claude Code session files (design: 사진이 쌓이니 자동으로 비운다).
+// Screen photos out of Aide's Claude Code session files (design: photos pile up, so clear them automatically).
 // Every utterance sends the screen as a base64 picture in the user message, and Claude Code writes it to the session file twice
 // (the message line and its api-request-blob copy). Measured that day: the open main was 236 MB, 221 MB of it 463 photos.
 // The photo cannot stay out of the file (the model sees what the file keeps), so the file is lightened afterwards: every photo
 // becomes a short note, every line stays (uuid, parent, order, Claude Code's bookkeeping), so --resume, compaction and the
-// running process go on. Tested on copies before use (docs/spec/memory.md, "세션 사진").
+// running process go on. Tested on copies before use (docs/spec/memory.md, "세션 사진" (session photos)).
 //
 // Only sessions Aide opened (their lines carry "entrypoint":"aide", set by CLAUDE_CODE_ENTRYPOINT): the user's own Claude Code
 // sessions (claude-desktop, cli) are never touched. Off until the user says yes (config/settings.json clearSessionPhotos: 1).
@@ -12,7 +12,7 @@ import { appendFile, open, rename, rm, stat, writeFile, type FileHandle } from "
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
-export const NOTE = "[화면 사진: 용량 때문에 지웠어요]", FILE_NOTE = "[첨부 파일: 용량 때문에 지웠어요]";
+export const NOTE = "[Screenshot: removed to save space]", FILE_NOTE = "[Attached file: removed to save space]";
 const PROJECTS = () => join(homedir(), ".claude", "projects");
 const SETTINGS = () => resolve("config/settings.json");
 
@@ -149,9 +149,9 @@ export function clear(files: string[], log?: (s: string) => void): Promise<{ bef
         const r = await lighten(f);
         seen.set(f, r.after);
         sum.before += r.before; sum.after += r.after; sum.photos += r.photos;
-      } catch (e: any) { log?.(`  (세션 사진 비우기 실패: ${basename(f)} ${e?.message ?? e})`); }
+      } catch (e: any) { log?.(`  (failed to clear session photos: ${basename(f)} ${e?.message ?? e})`); }
     }
-    if (sum.photos) log?.(`  (세션 사진 비움: ${sum.photos}장 · ${(sum.before / 1e6).toFixed(1)}MB → ${(sum.after / 1e6).toFixed(1)}MB)`);
+    if (sum.photos) log?.(`  (cleared session photos: ${sum.photos} photos · ${(sum.before / 1e6).toFixed(1)}MB → ${(sum.after / 1e6).toFixed(1)}MB)`);
     return sum;
   };
   const p = chain.then(run, run);

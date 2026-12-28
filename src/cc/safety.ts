@@ -23,7 +23,7 @@ export const BUILTIN = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSea
 /** Core tools every role may be given (Aide's own MCP server), whatever pack it is in. remember still needs the user's yes,
  *  checked in code whoever calls it (memask.mjs), then Opus (memory-gate.ts). */
 export const CORE = ["read_session", "look", "mac_script", "recall", "read_entry", "browse", "remember"];
-/** Core tools every role gets even when its pack did not list them: seeing the screen and the browser rungs (03장 '사다리', 2026-12-09) */
+/** Core tools every role gets even when its pack did not list them: seeing the screen and the browser rungs (section 03 'ladder', 2026-12-09) */
 export const ALWAYS = ["browse"];
 
 /** The tools a role is given: what it declared, kept only when the core has it and (for a pack tool) the pack declared it.

@@ -1,5 +1,5 @@
-// 작업 세션 기록 (아키텍처 18절): 에이드가 Claude Code 작업 세션에 넘긴 일.
-// ~/.aide/tasks.jsonl 한 줄 = 한 사건(시작·끝·실패). 같은 id의 마지막 줄이 지금 상태다. 커맨드 센터가 읽는다.
+// Work session records (architecture section 18): work that Aide handed to a Claude Code work session.
+// One line of ~/.aide/tasks.jsonl = one event (start, end, failure). The last line with the same id is the current state. The command center reads it.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,21 +7,21 @@ import { AIDE_HOME } from "./aide-memory.js";
 
 export type TaskStatus = "running" | "done" | "failed";
 export type Task = {
-  id: string; // = Claude Code 세션 id (claude --resume <id>), 역할(하위 에이전트)이면 그 역할의 id
-  session?: string; // 역할이 돌던 Claude Code 세션 id (claude --resume <session>)
+  id: string; // = Claude Code session id (claude --resume <id>), or for a role (subagent) that role's id
+  session?: string; // the id of the Claude Code session the role was running in (claude --resume <session>)
   at: string;
   status: TaskStatus;
   pack?: string;
   role: string;
   model: string;
   goal: string;
-  words?: string; // 사용자가 한 말 그대로
+  words?: string; // exactly what the user said
   cwd: string;
   session_file: string;
-  resume: string; // 사용자가 이어서 볼 명령
+  resume: string; // the command the user uses to continue viewing
   summary?: string;
   ms?: number;
-  /** the role's own guess at the start of this run ("예상 N분", src/cc/durations.mjs estimateIn): kept to compare with ms */
+  /** the role's own guess at the start of this run ("예상 N분" (expected N minutes), src/cc/durations.mjs estimateIn): kept to compare with ms */
   estimate_ms?: number;
   /** ended without finishing its own work (src/resume.ts): Aide restarted under it, Claude Code's usage limit, its session
    *  process died, or it was stopped by something other than the user (an interrupt, 2026-12-06). A user's stop is not a cut. */
@@ -36,7 +36,7 @@ export type Task = {
   /** the task whose question or report this work was started from (inbox.ts followOf): kept so a restart still knows that
    *  question was answered by this work (src/settled.ts) */
   follows?: string;
-  /** the user's answer to "이어서 할까요?" about this cut (asked once, at Aide's next start) */
+  /** the user's answer to "이어서 할까요?" (shall I continue?) about this cut (asked once, at Aide's next start) */
   answered?: "continued" | "dropped";
   /** continued by Aide itself at its start, without asking (src/resume.ts auto, 2026-12-06) */
   auto?: boolean;
@@ -70,7 +70,7 @@ export const LIMIT_RX = /usage limit|limit reached|hit your (usage )?limit|rate[
 
 const FILE = () => join(AIDE_HOME(), "tasks.jsonl");
 
-/** Claude Code가 세션을 적는 파일. 폴더 이름은 작업 폴더 경로의 글자·숫자 아닌 것을 -로 바꾼 것. */
+/** The file where Claude Code records a session. The folder name is the working folder path with everything that is not a letter or digit replaced by -. */
 export function sessionFile(cwd: string, id: string): string {
   return join(homedir(), ".claude", "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"), `${id}.jsonl`);
 }
@@ -80,7 +80,7 @@ export function record(t: Task) {
   appendFileSync(FILE(), JSON.stringify(t) + "\n");
 }
 
-/** 작업마다 마지막 줄 그대로 (앞 줄과 합치지 않는다: 한 번 대답한 끊김이 이어 부른 뒤의 새 끊김에 붙지 않게). 오래된 것이 앞. */
+/** The last line of each task as it is (not merged with earlier lines: so an interruption already answered does not stick to a new interruption after it was resumed). Oldest first. */
 export function latest(): Task[] {
   if (!existsSync(FILE())) return [];
   const last = new Map<string, Task>();
@@ -91,7 +91,7 @@ export function latest(): Task[] {
   return [...last.values()];
 }
 
-/** 작업마다 마지막 상태. 최근 것이 앞. */
+/** The last state of each task. Most recent first. */
 export function tasks(limit = 20): Task[] {
   if (!existsSync(FILE())) return [];
   const last = new Map<string, Task>();

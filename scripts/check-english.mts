@@ -138,7 +138,7 @@ if (run("box") && repo === "aide") {
     "Claude Code index (aide, role card): 12 lines", "Claude Code guide files (2): CLAUDE.md, AGENTS.md · some only in part", "Applicant profile: 30 items (P1~P30)", "Resume: 12 pieces (R1~R12)", "CLAUDE.md: 12 lines"]);
   const cutTitle = "기억 들고 옴: 나 21 · 프로젝트 9 · 일지 40줄 · 자동 목차 60/120줄 · 확인한 답 4 · 프로필 30 · 글쓰기".padEnd(60, "기").slice(0, 60);
   english("a kept memory title cut inside a word", (lang.english({ kind: "tool", title: cutTitle, details: [] }, []) as any).title);
-  // the mark on a thinking task's title (2026-12-17: "Aide PM (고민 · Skydive vs Aide direction)")
+  // the mark on a thinking task's title (2026-12-17: "Aide PM (고민 (thinking) · Skydive vs Aide direction)")
   const marked: string[] = [];
   const titles: any = lang.english({ roles: [{ title: "고민 · Skydive vs Aide direction", role: "고민" }, { title: "되물음 · Plan" }], ask: "Aide PM (고민 · Skydive vs Aide direction)" }, marked);
   is("thinking titles", [titles.roles[0].title, titles.roles[0].role, titles.roles[1].title, titles.ask], ["Thinking · Skydive vs Aide direction", "Thinking", "Follow-up · Plan", "Aide PM (Thinking · Skydive vs Aide direction)"]);

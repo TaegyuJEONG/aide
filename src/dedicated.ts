@@ -4,7 +4,7 @@
 // Measured 2026-12-06: `open -g -j -n` alone is not enough (Chrome activates itself when its first window opens: the front app
 // changed ~1.5 s later). With --no-startup-window Chrome starts with no window at all, the front app stays put, and a tab made
 // afterwards with Target.createTarget {background:true} (cdp.ts newBackgroundTab) opens without raising anything.
-// A tab the user asks to see ("열어서 보기") is raised on purpose elsewhere (activate / mux activate), not here.
+// A tab the user asks to see ("open and show me") is raised on purpose elsewhere (activate / mux activate), not here.
 import { spawnSync } from "node:child_process";
 import { userInfo } from "node:os";
 
@@ -37,7 +37,7 @@ export async function launchDedicatedChrome(port: number, profile: string): Prom
 }
 
 // ---- Back to hidden (2026-12-09, Globex: the application window came up over the user's Chrome and was filled in view) ----
-// Started with `open -j`, Chrome stays hidden through new windows and tabs. Raised once ("열어서 보기" activates it), it is no
+// Started with `open -j`, Chrome stays hidden through new windows and tabs. Raised once ("open and view" activates it), it is no
 // longer hidden: the next window it opens (the anchor window when it has none) shows on the user's screen. Hiding it again
 // (NSRunningApplication hide) does not hold: the next background tab shows the window again, above the user's other windows
 // (measured on a test Chrome). So it is started again, hidden, when nothing in it is lost by that.

@@ -48,20 +48,20 @@ export function pushHint(root, { allow = ALLOWED } = {}) {
     const ship = fileURLToPath(new URL("./branches.mjs", import.meta.url));
     return noQa.length
       ? `push는 안 했어. 가지 ${branch}에 main에 없는 commit ${own}개. 기능·버그 수정이면 끝 보고 §에 'QA 확인 남음: commit ${noQa.map((c) => c.sha.slice(0, 7)).join(", ")} (폴더 ${root})'을 적어 (코드가 QA를 저절로 시작해). 말·지시문 고치기나 조사였으면 커밋할 때 --no-qa "이유"를 붙였어야 해.`
-      : `push는 안 했어. 가지 ${branch}에 main에 없는 commit ${own}개, QA는 다 됐어. 사용자가 좋다고 하면 메인이: node "${ship}" ship "${root}" (main에 하나씩 넣고 올림)`;
+      : `Not pushed. Branch ${branch} has ${own} commit(s) that are not in main, and QA is all done. If the user says yes, the main agent runs: node "${ship}" ship "${root}" (puts them into main one at a time and pushes)`;
   }
-  const n = ahead(root), left = Number.isFinite(n) ? ` 안 올린 commit ${n}개.` : "";
-  if (!target(root, allow)) return `push는 안 했어.${left} 이 저장소는 사용자가 직접 올려.`;
+  const n = ahead(root), left = Number.isFinite(n) ? ` Unpushed commits: ${n}.` : "";
+  if (!target(root, allow)) return `Not pushed.${left} The user pushes this repository themselves.`;
   const noQa = qaMissing(root); // D89: a feature or a bug fix is pushed after the QA role passed it
   return noQa.length
     ? `push는 안 했어.${left} QA 통과가 없는 commit ${noQa.length}개: 기능·버그 수정이면 push를 묻지 말고 끝 보고 §에 'QA 확인 남음: commit ${noQa.map((c) => c.sha.slice(0, 7)).join(", ")}'을 적어 (코드가 QA를 저절로 시작해). 말·지시문 고치기나 조사였으면 커밋할 때 --no-qa "이유"를 붙였어야 해.`
-    : `push는 안 했어.${left} 통과 기준을 통과했으면 사용자에게 push할지 묻고, 좋다고 한 뒤에만: node "${fileURLToPath(import.meta.url)}" --push "${root}"`;
+    : `Not pushed.${left} If the pass criteria are met, ask the user whether to push, and only after they say yes, run: node "${fileURLToPath(import.meta.url)}" --push "${root}"`;
 }
 
 /** Key-like text in the commits of `range` (added lines, messages, file names). Returns places, never the value. */
 export function scanSecrets(root, range) {
   const r = run(root, ["log", "--diff-merges=first-parent", "-p", "-U0", "--no-color", "--text", "--no-textconv", "--no-ext-diff", "--no-renames", "--format=%x01%h%n%B", range], 300_000);
-  if (r.status !== 0) throw new Error("커밋 내용을 읽지 못했어");
+  if (r.status !== 0) throw new Error("Could not read the commit contents");
   const hits = new Map();
   for (const block of r.stdout.split("\x01").slice(1)) {
     const lines = block.split("\n"), commit = lines[0];
@@ -72,16 +72,16 @@ export function scanSecrets(root, range) {
         inDiff = true; file = l.slice(l.lastIndexOf(" b/") + 3);
         continue;
       }
-      if (l.startsWith("new file mode") && SECRET_NAME.test(basename(file))) hit("비밀 파일 이름");
+      if (l.startsWith("new file mode") && SECRET_NAME.test(basename(file))) hit("secret file name");
       if (inDiff && (!l.startsWith("+") || l.startsWith("+++ "))) continue;
-      if (SECRET_TEXT[0].test(l)) hit("키 모양");
-      else if (SECRET_TEXT[1].test(l)) hit("비밀값처럼 적힌 줄");
+      if (SECRET_TEXT[0].test(l)) hit("key pattern");
+      else if (SECRET_TEXT[1].test(l)) hit("line that looks like a secret value");
     }
   }
   return [...hits.values()];
 }
 
-// The user's words quoted next to who said them ("사용자: \"…\"", "사용자가 정함. \"…\""): the repo's design notes
+// The user's words quoted next to who said them ("사용자: \"…\"" (User: "…"), "사용자가 정함. \"…\"" (Decided by the user. "…")): the repo's design notes
 // and comments say what was decided, in their own wording. Prose only (.md, comment lines, commit messages).
 const QUOTED = /(?:사용자(?:가 (?:정함|요청|승인|말[^"“\n]{0,6}))?\s*[:.(]\s*\(?|the user:\s*)["“](?=[^"”\n]*[가-힣])[^"”\n]{12,}/;
 const COMMENT = /^\s*(?:\/\/|\/\*|\*|#|<!--)|\s\/\/\s/;
@@ -93,11 +93,11 @@ export const quotedLine = (file, text) => QUOTED.test(text) && (file === null ||
 /** Quoted words of the user in the lines `range` adds, intermediate commits included. Returns places, never the words. */
 export function scanQuotes(root, range) {
   const r = run(root, ["log", "--diff-merges=first-parent", "-p", "-U0", "--no-color", "--no-textconv", "--no-ext-diff", "--no-renames", "--format=%x01%h%n%B", range], 300_000);
-  if (r.status !== 0) throw new Error("커밋 내용을 읽지 못했어");
+  if (r.status !== 0) throw new Error("Could not read the commit contents");
   const hits = new Map();
   for (const block of r.stdout.split("\x01").slice(1)) {
     const lines = block.split("\n"), commit = lines[0];
-    let file = "(커밋 설명)", inDiff = false;
+    let file = "(commit message)", inDiff = false;
     for (const l of lines.slice(1)) {
       if (l.startsWith("diff --git ")) { inDiff = true; file = l.slice(l.lastIndexOf(" b/") + 3); continue; }
       if (inDiff && (!l.startsWith("+") || l.startsWith("+++ "))) continue;
@@ -214,11 +214,11 @@ export function pushApproved(root, { allow = ALLOWED, visibility = ghVisibility,
 
 if (startedDirectly(import.meta.url)) {
   const [flag, repo] = process.argv.slice(2);
-  if (!repo || !["--scan", "--push"].includes(flag)) { console.error("쓰는 법: autopush.mjs --scan <저장소> | --push <저장소>"); process.exit(2); }
+  if (!repo || !["--scan", "--push"].includes(flag)) { console.error("Usage: autopush.mjs --scan <repository> | --push <repository>"); process.exit(2); }
   const root = execFileSync("git", ["-C", repo, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   if (flag === "--scan") {
     const hits = scanSecrets(root, "@{u}..HEAD");
-    console.log(`안 올린 커밋 ${ahead(root)}개, 의심 ${hits.length}곳`);
+    console.log(`Unpushed commits: ${ahead(root)}, suspicious places: ${hits.length}`);
     for (const h of hits) console.log(`${h.commit} ${h.file} ${h.kind}`);
   } else {
     const r = pushApproved(root);

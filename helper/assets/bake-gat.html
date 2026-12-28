@@ -1,10 +1,10 @@
-<!doctype html><meta charset="utf-8"><title>갓 그림 굽기</title>
-<!-- 헤드리스 크롬으로 연다 (bake-gat.mjs). 역할 색마다 · 상태마다 미리 그린 그림을 한 장의 판(가로 12칸)에 모아 PNG 글로 내놓는다. -->
+<!doctype html><meta charset="utf-8"><title>Bake the hat pictures</title>
+<!-- Opened with headless Chrome (bake-gat.mjs). Collects the pre-drawn images for each role color and each state onto one sheet (12 cells across) and outputs it as PNG text. -->
 <script src="gat.js"></script>
 <body><pre id="out">working</pre>
 <script>
-const BOX = [-70, -56, 140, 152];   // 꼬리 끝까지 담는 영역 (시안 viewBox -58 -50 116 110보다 넓게)
-const PX = 106, PY = Math.round(PX * BOX[3] / BOX[2]); // 한 칸: 44pt 역할 상자의 2배 화소 (116 단위 = 88px)
+const BOX = [-70, -56, 140, 152];   // The area that holds everything to the tip of the tail (wider than the mockup viewBox -58 -50 116 110)
+const PX = 106, PY = Math.round(PX * BOX[3] / BOX[2]); // One cell: 2x the pixels of the 44pt role box (116 units = 88px)
 const FPS = 12, COLS = 12;
 const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
 (async () => {

@@ -1,18 +1,18 @@
-// 에이드가 앞서 한 말 (2026-12-10, 이유: 읽는 중에 새 말로 바뀌거나 사라지면 커맨드 센터까지 가야 다시 볼 수 있었다).
-// 에이드 상자의 ‹ › 로 넘겨 본다. 새 말이 오면 상자는 늘 새 말을 보인다 (2026-12-10 사용자): 못 읽은 것은 ‹ 로 돌아가 본다.
-// 창과 상관없는 계산만 둔다: scripts/test-said-log.mts
+// What Aide said earlier (2026-12-10, reason: if it changed to a new utterance or disappeared while being read, you had to go to the command center to see it again).
+// Page through it with ‹ › in the Aide box. When a new utterance arrives, the box always shows the new one (2026-12-10 user): go back with ‹ to see what you didn't read.
+// Keep only calculations unrelated to the window here: scripts/test-said-log.mts
 import Foundation
 
 struct SaidLog: Equatable {
     static let keep = 30
     private(set) var items: [String] = []
-    private(set) var pin: Int?          // 지금 넘겨 보는 말. nil이면 지금 말(상자의 reply)
+    private(set) var pin: Int?          // The utterance currently being paged to. If nil, the current utterance (the box's reply)
 
     init(_ items: [String] = []) { self.items = Array(items.suffix(Self.keep)) }
 
     var shown: String? { pin.map { items[$0] } }
 
-    /// 상자에 온 말. 이어 붙는 글(문장이 늘어난다)은 같은 말이다. 새 말이 오면 넘겨 보기를 끝낸다.
+    /// An utterance that arrived in the box. Text that continues on (the sentence grows) is the same utterance. When a new utterance arrives, paging back ends.
     mutating func add(_ text: String) {
         guard !text.isEmpty, text != items.last else { return }
         if let last = items.last, text.hasPrefix(last) { items[items.count - 1] = text }
@@ -21,7 +21,7 @@ struct SaidLog: Equatable {
         pin = nil
     }
 
-    /// 지금 상자에 이 글(live)이 보일 때의 자리 (0부터). 지금 말이 없으면 맨 끝 다음.
+    /// Position (from 0) when this text (live) is showing in the box now. If there is no current utterance, one past the end.
     func at(live: String) -> Int { pin ?? (live.isEmpty ? items.count : max(0, items.count - 1)) }
 
     mutating func back(live: String) {
@@ -30,7 +30,7 @@ struct SaidLog: Equatable {
         pin = i - 1
     }
 
-    /// 맨 끝까지 오면 넘겨 보기를 끝낸다 (지금 말을 다시 따라간다). 지금 말이 비어 있으면 마지막 말에 머문다 (놓으면 보일 글이 없다)
+    /// Reaching the very end ends paging back (follows the current utterance again). If the current utterance is empty, stays on the last one (letting go would leave no text to show)
     mutating func forward(live: String) {
         guard let p = pin else { return }
         let last = items.count - 1

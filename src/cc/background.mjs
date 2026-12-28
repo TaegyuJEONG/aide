@@ -1,5 +1,5 @@
 // PreToolUse hook on Agent (stopguard.ts writeStopGuard): the main never waits in front for a role (2026-12-07, D48).
-// Rule: 메인은 오래 걸리는 일을 직접 하지 않는다
+// Rule: the main does not do long-running work itself
 // The main once waited in front for a docs check (Agent without run_in_background) and nothing else could be heard.
 // So every Agent call of the main runs in the background: the hook adds run_in_background: true (updatedInput). Inside a
 // subagent (agent_id in the hook input) it decides nothing. stdin: Claude Code's hook input. Any error: no decision.
@@ -34,11 +34,11 @@ export function decide(input, env = process.env) {
     updatedInput: { ...ti, run_in_background: true } } };
 }
 
-/** 작업 보드 (D56, workboard.mjs): 메인이 역할에게 일을 맡기는 순간, 사용자 말 그대로 '말한 것' 카드를 적고, 지시 첫머리에
- *  지금 보드(다른 일, 커밋 안 한 변경)를 붙인다. 역할은 다른 역할이나 데스크톱 세션의 일을 알 길이 없었다. 볼 것이 없거나
- *  어떤 오류든 out 그대로 (일을 막지 않는다). board: 시험에서 보드 글을 넣어 볼 때.
- *  보드 아래에 그 역할의 걸리는 시간 기록 한 줄(durations.mjs, 2026-12-09)도 붙인다: 예상을 사람 시절 기준이 아니라 기록으로.
- *  time: 시험에서 넣어 볼 때 (board를 넣었으면 기본은 없음). */
+/** Work board (D56, workboard.mjs): the moment the main hands work to a role, write a 'what was said' card with the user's words as they are, and attach
+ *  the current board (other work, uncommitted changes) at the top of the instructions. A role had no way to know what other roles or desktop sessions were doing. If there is nothing to see or
+ *  on any error, out is returned as is (the work is not blocked). board: for putting in board text in a test.
+ *  Below the board, one line of that role's time-taken record (durations.mjs, 2026-12-09) is attached too: so estimates come from the record, not from human-era standards.
+ *  time: for putting one in during a test (if board was given, the default is none). */
 export async function withBoard(input, out, board = null, time = null) {
   try {
     if (!input || input.agent_id || input.tool_name !== "Agent") return out;
@@ -58,9 +58,9 @@ export async function withBoard(input, out, board = null, time = null) {
   } catch { return out; }
 }
 
-/** 최근 대화 원문 (2026-12-10, D80): 메인이 역할에게 맡기는 순간, 지시 끝에 메인 세션에서 사용자와 나눈 말 그대로(흐름 기록의
- *  들은 말·한 말·맡김 줄)와 메인 세션 파일 경로를 코드가 붙인다. 메인이 대화를 줄여 옮기다 맥락이 빠지던 것을 막는다.
- *  흐름 기록: AIDE_HOME/me/sessions/<MM-DD>-<id8>/flow.jsonl (cc/flow.ts). 없거나 어떤 오류든 out 그대로. */
+/** Recent conversation verbatim (2026-12-10, D80): the moment the main hands work to a role, code appends to the end of the instruction the words exchanged
+ *  with the user in the main session, exactly as they were (the heard, said and handoff lines of the flow record), and the main session file path. This stops context being lost when the main shortened the conversation in passing it on.
+ *  Flow record: AIDE_HOME/me/sessions/<MM-DD>-<id8>/flow.jsonl (cc/flow.ts). If it is missing or on any error, out is returned unchanged. */
 export const TALK_HEAD = "[최근 대화 원문";
 export function talkBlock(input, o = {}) {
   const id = String(input?.session_id ?? ""), home = o.home ?? resolve(String(process.env.AIDE_HOME || join(homedir(), ".aide")));
@@ -79,15 +79,15 @@ export function talkBlock(input, o = {}) {
     const t = String(e.type === "role" ? e.title ?? e.text ?? "" : e.text ?? "").replace(/\s+/g, " ").trim();
     if (!t) continue;
     const cut = (s, n) => (s.length > n ? s.slice(0, n) + "…" : s);
-    said.push(e.type === "heard" ? `사용자: ${cut(t, 700)}` : e.type === "say" ? `에이드: ${cut(t, 500)}` : `  (맡김 ${e.role ?? ""}: ${cut(t, 160)})`);
+    said.push(e.type === "heard" ? `User: ${cut(t, 700)}` : e.type === "say" ? `Aide: ${cut(t, 500)}` : `  (delegated to ${e.role ?? ""}: ${cut(t, 160)})`);
   }
   const n = o.turns ?? 14, max = o.max ?? 5000;
   let pick = said.slice(-n);
   while (pick.length > 1 && pick.join("\n").length > max) pick = pick.slice(1);
   const path = String(input?.transcript_path ?? "");
   if (!pick.length && !path) return "";
-  return `\n\n${TALK_HEAD} · 코드가 붙임: 메인 세션에서 사용자와 나눈 말 그대로, 마지막 ${pick.length}줄]\n${pick.join("\n") || "(아직 없음)"}`
-    + (path ? `\n[메인 세션 대화 전체] ${path} (더 앞이나 도구 결과가 필요하면 read_session으로)` : "");
+  return `\n\n${TALK_HEAD} (recent conversation, verbatim) · appended by code: the exact words exchanged with the user in the main session, last ${pick.length} lines]\n${pick.join("\n") || "(none yet)"}`
+    + (path ? `\n[Full main session conversation] ${path} (if you need earlier parts or tool results, use read_session)` : "");
 }
 export function withTalk(input, out, o = {}) {
   try {
