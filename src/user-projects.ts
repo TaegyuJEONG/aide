@@ -11,7 +11,7 @@ import { isOff, onFolders, switches } from "./claude-projects.js";
 import { manifests } from "./cc/packfolder.js";
 
 /** A worker of a project. access "read": it has no tool that can write (src/project-gate.mjs holds that). */
-export type Worker = { name: string; job: string; access: "read" | "change"; web?: boolean; why?: string; words?: string[]; from?: "ready" | "opus" };
+export type Worker = { name: string; job: string; access: "read" | "change"; web?: boolean; why?: string; words?: string[]; from?: "ready" | "opus"; /** made with the user's yes on the first run's last page (first-job-agents.ts) */ team?: boolean };
 export type Folder = { cwd: string; name: string; names: string[]; last: number; latest: string };
 /** ours: made by code from a Claude Code folder */
 export type Entry = { id: string; name: string; cwd: string; workers: Worker[]; ours: boolean };
@@ -70,7 +70,7 @@ export const hidden = (p: any): boolean => isOurs(p) && (p.repos ?? []).some((r:
 export function workersOf(meta: any): Worker[] {
   const saved = Object.entries((meta?.workers ?? {}) as Record<string, any>)
     .filter(([n, w]) => !READY.some((r) => r.name === n) && (w?.access === "read" || w?.access === "change"))
-    .map(([name, w]) => ({ name, job: String(w.job ?? ""), access: w.access, web: w.access === "read" && !!w.web, why: w.why, words: Array.isArray(w.words) ? w.words.map(String) : [], from: "opus" as const }));
+    .map(([name, w]) => ({ name, job: String(w.job ?? ""), access: w.access, web: w.access === "read" && !!w.web, why: w.why, words: Array.isArray(w.words) ? w.words.map(String) : [], from: "opus" as const, ...(w.team ? { team: true } : {}) }));
   return [...READY, ...saved];
 }
 const saved = ({ name: _n, from: _f, ...w }: Worker) => w;
@@ -79,6 +79,13 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 export function entryOf(cwd: string): Entry | null {
   const m = metaOf(cwd);
   return m && { id: m.id, name: String(m.meta.name ?? m.id), cwd, workers: workersOf(m.meta), ours: isOurs(m.meta) };
+}
+
+/** The user said no to reading their past Claude Code chats of this folder: nothing of Aide's reads or resumes them */
+export const chatsClosed = (cwd: string): boolean => { const e = entryOf(cwd); return !!e && P.loadPack(e.id)?.read_chats === false; };
+export function setChats(cwd: string, read: boolean) {
+  const e = entryOf(cwd), pack = e && P.loadPack(e.id);
+  if (e && pack && (pack.read_chats === false) === read) P.savePack(e.id, { ...pack, read_chats: read ? undefined : false });
 }
 
 /** The project of a folder that is on; made now when there is none. null: the folder is switched off. */
@@ -247,14 +254,19 @@ export function kindOf(text: string): "change" | "research" | "question" | "" {
   return c >= 0 ? "change" : "";
 }
 
+/** The agent the user said yes to whose words these are, of one access */
+const ofTeam = (text: string, workers: Worker[], access: Worker["access"]) => { const t = words(text); return workers.find((w) => w.team && w.access === access && (w.words ?? []).some((x) => places(t, words(x)).length)); };
+/** Who changes things for these words: a matching agent of the project, else its Coder, else the ready Builder */
+export const changer = (text: string, workers: Worker[]): Worker => ofTeam(text, workers, "change") ?? workers.find((w) => w.team && w.name === "Coder") ?? BUILDER;
+
 /** The saved worker for a request, or null when none fits (then Opus picks one, src/project-work.ts). A clear change goes
  *  straight to the Builder. hint: the worker Aide's main named. */
 export function fit(text: string, workers: Worker[], hint = ""): Worker | null {
   const kind = kindOf(text), h = workers.find((w) => w.name.toLowerCase() === hint.trim().toLowerCase());
   const own = workers.filter((w) => w.from === "opus");
-  if (kind === "change") return h?.access === "change" ? h : BUILDER;
+  if (kind === "change") return h?.access === "change" ? h : changer(text, workers);
   if (kind === "research") return (h?.web ? h : null) ?? own.find((w) => w.web) ?? null;
-  if (kind === "question") return h?.access === "read" ? h : READER;
+  if (kind === "question") return h?.access === "read" ? h : ofTeam(text, workers, "read") ?? READER;
   if (h) return h;
   const t = words(text);
   return own.find((w) => (w.words ?? []).some((x) => places(t, words(x)).length)) ?? null;

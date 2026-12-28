@@ -322,6 +322,7 @@ final class OverlayState: ObservableObject {
     @Published var heardOpen = false             // 접힌 내 말을 펼침 (내 말은 한 번 보여 준 뒤 한 줄로 접힌다)
     @Published var notice: String?        // 입력줄 위에 잠깐 보이는 안내 (예: 입력된 내용이 없어요)
     @Published var why = ""                      // first run: one short reason under what Aide does now ("" hides it)
+    @Published var light = ""                    // first run guide: the lit part of Aide's card ("mine", "now", "arrow"; "" none)
     @Published var activity: [ActivityItem] = [] // 이번 말에서 쓴 도구·기억
     @Published var expanded: Set<String> = []    // 펼친 활동 줄
     @Published var usageOpen = false             // Claude Code 사용량 칸을 폈다 (ClaudeUsage.swift)
@@ -836,6 +837,7 @@ struct OverlayView: View {
                     ContinueRow(mark: c).transition(.opacity)
                 }
                 if !s.heard.isEmpty || s.mode == "listening" {
+                  Group {
                     if heardFolded {
                         // 접힌 내 말: 한 줄 + 펼치기 (한 줄에 다 들어가면 단추 없이 그대로)
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -853,6 +855,7 @@ struct OverlayView: View {
                         // 왼쪽 정렬 (2026-12-03, 이유: 오른쪽 정렬이면 받아쓰는 글이 아랍어처럼 오른쪽부터 왼쪽으로 나온다)
                         if s.heardOpen && s.mode != "listening" { heardToggle }
                     }
+                  }.guideLight(s.light == "mine")
                 }
                 if let n = s.notice {
                     Label(n, systemImage: "exclamationmark.circle.fill").font(.system(size: 12, weight: .bold)).foregroundColor(ink)
@@ -1331,7 +1334,7 @@ struct OverlayView: View {
                     historyBox.transition(.opacity)
                 } else if (busy && (s.mode != "speaking" || toolRunning)) || !s.why.isEmpty {
                     // 접혀 있어도 지금 하는 일은 보인다. In the first run (a Why is set) also while Aide waits for the user
-                    NowChip(items: actions, s: s).transition(.opacity)
+                    NowChip(items: actions, s: s).guideLight(s.light == "now").transition(.opacity)
                 }
                 if !s.why.isEmpty { WhyLine(text: s.why).padding(.top, -4).transition(.opacity) }
                 // 에이드가 본 화면: 에이드 아래. 새로 찍으면 3초 펼치고 접힌다
@@ -2845,6 +2848,8 @@ final class Overlay {
             if self.away != away { self.away = away; if away { panel?.orderOut(nil) } else { fadeIn() } }
             let why = text(obj["why"]) ?? ""
             if state.why != why { withAnimation(smooth) { state.why = why }; relayout() }
+            let light = (obj["light"] as? String) ?? ""
+            if state.light != light { withAnimation(smooth) { state.light = light } }
             let eng = obj["engine"] as? [String: Any]
             let em = (eng?["model"] as? String) ?? "", ecu = (eng?["cu"] as? Bool) ?? false
             if state.engineModel != em || state.engineCU != ecu { withAnimation(smooth) { state.engineModel = em; state.engineCU = ecu }; relayout() }

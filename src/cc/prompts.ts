@@ -3,6 +3,8 @@
 // subagents by itself, answers "네" after a role's question, continues a role with SendMessage, stops one with TaskStop.
 import { fileURLToPath } from "node:url";
 import type { McpTool } from "../aide-mcp.js";
+import { join } from "node:path";
+import { AIDE_HOME } from "../aide-paths.js";
 import { readFileSync } from "node:fs";
 import { isEn } from "../lang.mjs";
 import { AIDE_ROOT } from "../install-root.js";
@@ -156,6 +158,12 @@ export const MAIN = `너는 Aide야. 사용자와 같은 맥 화면을 보면서
 - "[지식 지도]"로 시작하는 말은 지식 지도 보드의 버튼(같이 보기 중 고른 선택지, 칸 같이 보기, 질문하기, 갈래 고르기)이야: Knowledge Map 팩의 Tutor에게 그 말 그대로 맡겨 (같은 세션에서 Tutor가 이미 일했으면 SendMessage로 이어서). 보드를 보며 사용자가 말로 묻는 것도 같아.
 - 지식 지도의 스텝 말은 보드가 에이드 목소리로 직접 읽어. 그래서 Tutor의 끝 보고에 새로 알릴 것이 없으면 "${PASSED}"이라고만 답해.
 - 연봉 칸은 Application Writer가 묻지 않고 조사해 넣고, 얼마로 넣었는지 보고해. 근거는 그 연봉 칸을 누르면 보여. 연봉을 넣어도 되는지 묻지 마. 사용자가 다른 금액을 말하면("아니 4만으로") 그 Writer를 SendMessage로 이어 불러 그 말을 그대로 전해. 사용자가 근거를 고치면(그 경험 없어, 그건 과장이야) 고친 사실을 JobSearch 서랍에 remember로 남기고(코드가 사용자에게 물어. 다음 연봉 판단이 그것을 읽어), Writer를 이어 불러 그 말을 그대로 전해.
+
+만들 수 있는 것 (커맨드 센터의 탭, 기억, 저장한 스킬)
+- 사용자가 "~하는 탭 만들어 줘", "~를 모아 둘 곳"이라고 하면 만들 수 있어: 단계를 따라 카드가 움직이는 탭 하나(파이프라인), 그 프로젝트의 기억(remember), 말 한마디로 카드를 더하는 저장한 스킬. 만드는 일은 general-purpose에게 맡기고 아래 꼴을 지시에 그대로 적어.
+  · 탭: ${join(AIDE_HOME(), "services")}/<id>/service.json = {"id":"<폴더 이름과 같게, 소문자-대시>","name_en":"…","name_ko":"…","views":[{"id":"board","kind":"pipeline","title_en":"…","title_ko":"…","stages":[{"id":"idea","en":"Idea","ko":"아이디어"}]}]} 와 같은 폴더의 records.jsonl (카드 한 줄: {"key","at","by":"aide","stage","title"}). 있는 폴더는 덮어쓰지 마.
+  · 스킬: ${join(AIDE_HOME(), "skills")}/<이름-대시>/card.json = {"name":"New idea","service":"<id>","view":"board","stage":"<첫 단계 id>","tab":"<탭 이름>"}. 사용자가 그 name으로 말을 시작하면 코드가 뒤의 말을 카드로 더해 (모델 없이, 바로).
+- 못 만드는 것: 때가 되면 스스로 알리는 알림, 마음대로 그린 화면(탭은 이 파이프라인 꼴뿐). 그렇게 말하고 가능한 꼴을 한 문장으로 권해. 다른 서비스 연결은 사용자가 Claude에 이미 연결해 둔 것만 돼.
 
 ${BUILD_MAIN}
 

@@ -6,12 +6,15 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createServer } from "node:net";
 import WebSocket from "ws";
 import { checkTour } from "../src/tour/check.js";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CC = join(ROOT, "command-center");
-const PORT = Number(process.env.DEMO_TEST_PORT ?? 8963);
+// two runs at the same time must not share a Chrome or a server
+const freePort = () => new Promise<number>((done) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as any).port; s.close(() => done(p)); }); });
+const PORT = Number(process.env.DEMO_TEST_PORT ?? await freePort());
 const BASE = `http://127.0.0.1:${PORT}`;
 const CHROME = process.env.AIDE_CHECK_CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const HOME = mkdtempSync(join(tmpdir(), "aide-demo-test-"));
@@ -31,7 +34,7 @@ const board = async () => (await (await get("/api/work-board")).json()).cards as
 
 async function main() {
   // ---- a Command Center of its own, with the example project seeded in a temporary home
-  const env = { ...process.env, HOME, AIDE_HOME, CC_DIR: CC, AIDE_RUNNING_FILE: "", CC_DATA: join(HOME, "ccdata"), CC_NO_REFRESH: "1" };
+  const env = { ...process.env, HOME, AIDE_HOME, CC_DIR: CC, AIDE_RUNNING_FILE: "", CC_DATA: join(HOME, "ccdata"), CC_NO_REFRESH: "1", AIDE_URL: "http://127.0.0.1:9" };
   const seed = spawnSync("python3", ["-m", "cc.fundraising", "seed", "--home", AIDE_HOME, "--data", env.CC_DATA], { cwd: CC, env, encoding: "utf8" });
   ok(seed.status === 0, "the example project seeds into a temp home", seed.stderr);
   const srv = spawn("python3", ["-m", "cc.server", "--port", String(PORT)], { cwd: CC, env, stdio: "ignore" });
@@ -67,18 +70,27 @@ async function main() {
   // someone else's lines must come through every phase untouched, also a line separator inside a text
   const tasksFile = join(AIDE_HOME, "tasks.jsonl"), theirs = JSON.stringify({ id: "own-1", at: "2020-01-01T00:00:00.000Z", status: "done", role: "PM", goal: "Theirs \u2028 stays", summary: "ok" }) + "\n";
   writeFileSync(tasksFile, theirs);
-  const LANES: Record<string, string[]> = { run: ["running", "running"], ask: ["running", "mine/answer"], mark: ["running", "running"], half: ["mine/check", "running"], review: ["mine/check", "mine/check"] };
+  const LANES: Record<string, string[]> = { run: ["running", "running"], ask: ["running", "mine/answer"], mark: ["running", "running"], half: ["mine/check", "running"], review: ["mine/check", "mine/check"], end: ["mine/check", "mine/check"] };
   const demoCards = async () => (await board()).filter((c) => /^demo-/.test(c.id)).sort((a, b) => a.id.localeCompare(b.id));
   const laneOf = (c: any) => c.lane + (c.need ? `/${c.need}` : "");
   let cards: any[] = [];
   for (const [phase, want] of Object.entries(LANES)) {
     await post("/api/demo/board", { phase });
     cards = await demoCards();   // read once, right after the answer: the board must be ready by then
-    ok(JSON.stringify(cards.map(laneOf)) === JSON.stringify(want), `${phase}: Coder ${want[0]}, Designer ${want[1]}`, JSON.stringify(cards.map(laneOf)));
-    ok(cards[0]?.goal === "Find the AI signals" && cards[1]?.goal === "Design how they are marked", `${phase}: the cards have the design's words`);
+    ok(JSON.stringify(cards.map(laneOf)) === JSON.stringify(["mine/check", ...want]), `${phase}: Applier finished, Coder ${want[0]}, Designer ${want[1]}`, JSON.stringify(cards.map(laneOf)));
+    ok(cards.map((c) => c.goal).join("|") === "Fill the YC application|Find the AI signals|Design how they are marked", `${phase}: the cards have the design's words`);
     ok(cards.every((c) => !HANGUL.test(`${c.goal} ${c.chip} ${String(c.summary).split("\u00a7")[0]}`)), `${phase}: no Korean on the cards`);
-    if (phase === "ask") ok(cards[1].ask?.question === "How should I mark an AI signal in your answer?" && cards[1].ask?.context === "I can color the words, or put a line under them." && !cards[1].ask?.yes, "ask: the Designer's question, open (no yes or no)");
+    if (phase === "ask") ok(cards[2].ask?.question === "How should I mark an AI signal in your answer?" && cards[2].ask?.context === "I can color the words, or put a line under them." && !cards[2].ask?.yes, "ask: the Designer's question, with no answer buttons", JSON.stringify(cards[2].ask));
   }
+  // the Designer's words follow the user's answer
+  mkdirSync(join(AIDE_HOME, "me"), { recursive: true });
+  for (const [mark, want, not] of [["color", /color/i, /underlin/i], ["underline", /underlin/i, /colou?r/i]] as const) {
+    writeFileSync(join(AIDE_HOME, "me", "first-run.json"), JSON.stringify({ step: "build", view: "both", mark }));
+    await post("/api/demo/board", { phase: "review" });
+    const said = String((await demoCards())[2].summary);
+    ok(want.test(said) && !not.test(said), `after "${mark}" the Designer's finished card says ${mark}`, said);
+  }
+  rmSync(join(AIDE_HOME, "me", "first-run.json"));
   const bp = await (await get("/api/work-board")).json();
   ok(bp.projects.some((p: any) => p.id === "demo-command-center" && p.name === "Command Center") && bp.projects.some((p: any) => p.name === "Program Apply"), "the board tabs are named Command Center and Program Apply");
   // what a user can press on an example card leaves with it
@@ -98,8 +110,8 @@ async function main() {
   // ---- 4. the pages in a real (headless) Chrome, and Fix / Ignore / Fix all while the tour runs
   const dir = mkdtempSync(join(tmpdir(), "aide-demo-chrome-"));
   // a test Chrome of its own: its own port (not the user's) and its own temporary profile folder
-  const port = String(process.env.DEMO_TEST_CDP ?? 9763);
-  const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+  const port = String(process.env.DEMO_TEST_CDP ?? await freePort());
+  const chrome = spawn(CHROME, ["--headless=new", "--mute-audio", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   kids.push(chrome);
   let up = false;
   for (let i = 0; i < 80 && !up; i++) { await sleep(150); try { up = (await fetch(`http://127.0.0.1:${port}/json/version`)).ok; } catch {} }
@@ -130,10 +142,10 @@ async function main() {
   const waitFor = async (expr: string, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await ev(`!!(${expr})`).catch(() => false)) return true; return false; };
   await cdp("Page.enable");
   await cdp("Page.navigate", { url: `${BASE}/?all&embed=1#svc=fundraising/programs` });
-  ok(await waitFor("document.querySelector('#fr-pane table')"), "project: the Programs page opens");
-  ok((await ev("document.querySelector('#fr-side').innerText.split('\\n').filter(Boolean).join('|')")) === "Program Apply|Programs|Shortlist|Application material|Skills", "project: the side panel is Program Apply with Skills");
+  ok(await waitFor("document.querySelector('#fr-pane #fr-collected')"), "project: the Programs page opens");
+  ok((await ev("document.querySelector('#fr-side').innerText.split('\\n').filter(Boolean).join('|')")) === "Program Apply|Startup programs|Application material|Agents|2|Skills", "project: the side panel is Program Apply with Skills");
   await ev("location.hash='#svc=fundraising/material'");
-  ok(await waitFor("document.querySelectorAll('#fr-profile .fr-row').length === 11"), "project: the memory page shows the ten facts and the rule");
+  ok(await waitFor("document.querySelectorAll('#fr-profile .fr-row').length === 13"), "project: the memory page shows the twelve facts and the rule");
   await ev("location.hash='#svc=fundraising/skills'");
   ok(await waitFor("document.querySelectorAll('#fr-skills .fr-sk').length === 3 && !document.querySelector('.fr-sk.hot')"), "project: three skills, none lit yet");
   ok(await waitFor("document.querySelector('#fr-skill-0').classList.contains('hot')", 5000), "project: then Let's apply this lights up");
@@ -142,22 +154,22 @@ async function main() {
   await cdp("Page.navigate", { url: "about:blank" }); await sleep(200);
   await post("/api/demo/board", { phase: "run" });
   await cdp("Page.navigate", { url: `${BASE}/?all&embed=1#svc=cc/work` });
-  ok(await waitFor("document.querySelectorAll('.bd-col.run .wc').length === 2"), "board: two cards in progress");
-  ok(await waitFor("document.querySelector('#wb-tabs').innerText.replace(/\\n/g,'|') === 'Command Center|Program Apply'", 3000), "board: a lost Later and Backlog answer is asked for again");
-  ok((await ev("document.querySelectorAll('.wc .wc-ex').length")) === 2 && (await ev("document.querySelector('.wc .wc-ex').textContent")) === "Example", "board: every example card says Example");
+  ok(await waitFor("document.querySelectorAll('.bd-col.run .wc').length === 2 && document.querySelector('.bd-col.mine .wc[data-wid=demo-applier]')"), "board: two cards in progress, the Applier's finished one beside them");
+  ok(await waitFor("document.querySelector('#wb-tabs').innerText.replace(/\\n/g,'|') === 'Command Center1|Program Apply'", 3000), "board: a lost Later and Backlog answer is asked for again", await ev("document.querySelector('#wb-tabs').innerText.replace(/\\n/g,'|')"));
+  ok((await ev("document.querySelectorAll('.wc .wc-ex').length")) === 3 && (await ev("document.querySelector('.wc .wc-ex').textContent")) === "Example", "board: every example card says Example");
   const see = async (phase: string, expr: string, name: string) => {
     await ev(`window.__t=0;(()=>{const t0=performance.now(),i=setInterval(()=>{if(${expr}){__t=performance.now()-t0;clearInterval(i)}},10)})()`);
     const t0 = Date.now(); await post("/api/demo/board", { phase }); const made = Date.now() - t0;
     const seen = await waitFor("window.__t", 7000), late = Math.round((await ev("window.__t")) - made);
     ok(seen && late < 500, `board: ${name}, ${late} ms after the answer`, `late ${late}`);
   };
-  await see("ask", "document.querySelector('.bd-col.mine .wc[data-wid=demo-designer] .wc-act')?.innerText.replace(/\\n/g,'|') === 'Answer|Later|Backlog' && /How should I mark/.test(document.querySelector('.bd-col.mine').innerText)", "the Designer waits with its question");
+  await see("ask", "!/Answer/.test(document.querySelector('.bd-col.mine .wc[data-wid=demo-designer]')?.innerText ?? 'Answer') && /Aide is asking you/.test(document.querySelector('.bd-col.mine').innerText) && /How should I mark/.test(document.querySelector('.bd-col.mine').innerText)", "the Designer waits with its question");
   await see("mark", "document.querySelectorAll('.bd-col.run .wc').length === 2", "both are building again");
   await see("half", "document.querySelector('.bd-col.mine .wc[data-wid=demo-coder]') && document.querySelector('.bd-col.run .wc[data-wid=demo-designer]')", "the Coder is done first");
-  await see("review", "document.querySelectorAll('.bd-col.mine [data-wbact=demo-tour]').length === 2", "both wait, each with Tour");
+  await see("review", "document.querySelectorAll('.bd-col.mine .wc[data-wid=demo-coder]').length === 1 && document.querySelectorAll('[data-wbact=demo-tour]').length === 1 && document.querySelector('.wc[data-wid=demo-designer] [data-wbact=demo-tour]')", "both wait, one Tour, on the Designer's card");
   ok((await ev("document.querySelector('#wb-today').textContent")) === "0 done today", "board: the example is not counted as done today");
   await ev("document.querySelector('[data-wbact=demo-tour]').click()"); await sleep(100);
-  ok((await ev("JSON.stringify(__got)")) === JSON.stringify([{ source: "aide-demo", type: "tour", id: "demo-coder" }]), "board: Tour tells the welcome page", await ev("JSON.stringify(__got)"));
+  ok((await ev("JSON.stringify(__got)")) === JSON.stringify([{ source: "aide-demo", type: "tour", id: "demo-designer" }]), "board: Tour tells the welcome page", await ev("JSON.stringify(__got)"));
   ok((await ev("localStorage.getItem('cc-svc') + '|' + localStorage.getItem('cc-wb-tab')")) === "null|null", "embed: the user's own place in Command Center is not changed");
   ok(!HANGUL.test(await ev("document.body.innerText")), "board: no Korean on the page");
   await see("clear", "document.querySelectorAll('.wc[data-wid]').length === 0", "the cards leave");
@@ -170,16 +182,20 @@ async function main() {
   // apply: the whole form on one screen
   await open("apply");
   let m = await ev(`(()=>{const a=document.querySelector('#hd').getBoundingClientRect(),b=document.querySelector('.sub').getBoundingClientRect();return {top:a.top,bottom:b.bottom,h:innerHeight}})()`);
-  ok(m.top >= 0 && m.bottom <= m.h, "apply: the whole form fits on screen", JSON.stringify(m));
+  ok(m.top >= 0 && m.bottom <= m.h, "apply: all twelve questions of the empty form are on screen at once", JSON.stringify(m));
   ok(await ev("[...document.querySelectorAll('.in')].filter(e=>e.textContent.trim()).map(e=>e.textContent.trim()).join('|')") === "Choose one\u25be|YesNo|Choose fileNo file chosen|Choose fileNo file chosen", "apply: nothing is filled in yet");
-  // fill: eleven answers, one after another, form still on screen
-  await open("fill");
+  // fill: twelve boxes, one after another; the video is left for the founder
+  await open("fill", "&tour=0&name=Sam");
   const evs = await ev("window.__demo.events.filter(e=>e.type==='fill-progress').map(e=>e.n+'/'+e.total)");
-  ok(evs.length === 11 && evs[0] === "1/11" && evs[10] === "11/11", "fill: reports Filling 1 of 11 ... 11 of 11", evs.join(","));
-  m = await ev(`(()=>{const a=document.querySelector('#hd').getBoundingClientRect(),b=document.querySelector('.sub').getBoundingClientRect();return {top:a.top,bottom:b.bottom,h:innerHeight}})()`);
-  ok(m.top >= 0 && m.bottom <= m.h, "fill: the filled form fits on screen");
-  ok((await ev("[...document.querySelectorAll('.in')].slice(0,8).map(e=>e.textContent.trim()).join('|')")) === "Kilnbook|Booking and kiln scheduling for pottery studios|kilnbook.example|Portugal\u25be|46 paying studios|YesNo|Choose filekilnbook-demo.mp4|Choose filekilnbook-deck.pdf", "fill: the quick answers and both files are filled in");
-  ok(await ev("document.querySelector('#q7 .rd.on').textContent === 'Yes' && document.querySelectorAll('.in.fill').length === 11 && document.querySelector('.sub').disabled"), "fill: every answer is filled and Submit stays off");
+  ok(evs[0] === "0/12" && evs.at(-1) === "11/12" && evs.every((e: string, i: number) => !i || [0, 1].includes(parseInt(e) - parseInt(evs[i - 1]))), "fill: reports how many boxes are filled, 0 of 12 to 11 of 12 (the video stays empty)", evs.join(","));
+  ok(await ev("(()=>{const r=document.querySelector('#q12').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight})()"), "fill: the box that is filled is on screen, also the last one");
+  const quick = await ev("['q1','q3','q2','q5','q7','q6','q11','q10','q12'].map(i=>document.querySelector('#'+i+' .in').textContent.trim()).join('|')");
+  ok(quick === "Kilnbook|kilnbook.example|Booking and kiln scheduling for pottery studios|Portugal\u25be|YesNo|46 paying studios|Choose filekilnbook-deck.pdf|Choose fileNo file chosen|Sam", "fill: the quick answers, the deck and the user's own name are in, and the video is not", quick);
+  ok(await ev("document.querySelector('#q7 .rd.on').textContent === 'Yes' && document.querySelectorAll('.in.fill').length === 11 && document.querySelector('.sub').disabled"), "fill: eleven of the twelve are filled and Submit stays off")
+  // what the form says it asks for is what is drawn on it (Aide says these numbers)
+  await open("apply");
+  const counted = await ev("JSON.stringify(window.__demo.asks)"), drawn = await ev(`(()=>{const q=[...document.querySelectorAll('.q')],n={total:q.length,text:0,dropdown:0,yesno:0,file:0};for(const e of q){const t=e.querySelector('.in').textContent;if(/Choose file/.test(t))n.file++;else if(/Choose one/.test(t))n.dropdown++;else if(e.querySelectorAll('.rd').length===2)n.yesno++;else n.text++}return JSON.stringify(n)})()`);
+  ok(counted === drawn && JSON.parse(drawn).total === 12, "apply: the count of the form is the count of its boxes", `${counted} / ${drawn}`);
   await open("dash");
   ok(await ev("!!document.querySelector('#dash.ring') && !document.querySelector('.ebar')"), "dash: the long dash is ringed and no dead Shorter / Rewrite / Sources buttons are drawn");
 
@@ -198,7 +214,10 @@ async function main() {
   const cdp2 = (m: string, p: any = {}) => send(m, p, s2);
   const ev2 = async (expr: string) => (await cdp2("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
   const click2 = async (sel: string) => {
-    const r = await ev2(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const b=e.getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+Math.min(b.height/2,12)}})()`);
+    // a press on a moving target misses it: the form scrolls for up to half a second after a press
+    for (let was = "", i = 0; i < 40; i++) { const at = await ev2(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}),b=e&&e.getClientRects()[0];return b?b.left+","+b.top:""})()`); if (at && at === was) break; was = at; await sleep(70); }
+    // words that run over two lines: the middle of the first one, not of the box around both
+    const r = await ev2(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const b=e.getClientRects()[0];return {x:b.left+b.width/2,y:b.top+Math.min(b.height/2,12)}})()`);
     if (!r) throw new Error(`click: no ${sel}`);
     for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await cdp2("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
     await sleep(250);
@@ -224,7 +243,7 @@ async function main() {
   ok((await ev2("!!document.querySelector('#q4 .pop.show')")) === true, "pressing an underlined signal opens its pop-up");
   await click2("#q4 .pop [data-ign]");
   a = await sigs("make");
-  ok(a.left === 1 && /seamlessly streamlines/.test(a.text), "Ignore works during the tour: the sentence stays, one signal is left", a.text);
+  ok(a.left === 1 && /seamlessly streamlines/.test(a.text), "Ignore works during the tour: the sentence stays, one signal is left", `${a.left} left: ${a.text}`);
   await click2("#q4 .bt.fix");
   a = await sigs("make");
   ok(a.left === 0 && /^Kilnbook makes booking for pottery studios: classes/.test(a.text) && !/In short/.test(a.text), "Fix all works during the tour", a.text);
@@ -232,7 +251,7 @@ async function main() {
   ok(fixedIgnoredFree.length === 0, "Fix all adds no new fact", fixedIgnoredFree.join(","));
   await click2("#q8 .bt.fix");
   const idea = await sigs("idea");
-  ok(idea.left === 0 && idea.text === "We want to help small creative businesses grow.", "Fix all on the Idea answer only cuts and rewords", idea.text);
+  ok(idea.left === 0 && idea.text === "Lena lost 5 hours every Sunday matching bookings to kiln firings. 22 of the 30 studio owners she called did the same by hand.", "Fix all on the Idea answer only cuts and rewords", idea.text);
   ok(!HANGUL.test(await ev2("document.body.innerText")) && !HANGUL.test(tourOut), "no Korean on the page or in the tour output");
   tour.kill("SIGTERM");
 

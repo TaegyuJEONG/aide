@@ -1,8 +1,10 @@
 // First run, Aide's side (src/first-run-card.ts, src/first-run-talk.ts, src/first-run-gate.mjs, spec 16), on a throwaway home
 // with a stand-in voice, page and Claude Code.
-//   The eight steps from spoken words only: every line once and in order, a wrong answer, a question and typed words.
-//   The first request on both paths (A: new folder + preview in Aide's Chrome; B: the project's chat, forked) → journal line →
-//   "where were we?" answered by a fresh process from the journal.
+//   The ten steps from spoken words only: every line once and in order, a wrong answer, a question and typed words; at the last
+//   step the words go to the job (src/first-job.ts, tested in test-first-job.mts) or to the normal Aide.
+//   The task runner on both paths (A: new folder + preview in Aide's Chrome; B: the project's chat, forked) → journal line →
+//   "where were we?" answered by a fresh process from the journal. The last step no longer starts it (doTask is called
+//   directly here); later requests use its sandbox and its one send after a yes.
 //   Safety: Claude Code runs in its own sandbox with no network, git refuses every push in it, a hook turns down web and
 //   connector tools; only the user's plain yes to the one outward question lets Aide run that one command, once.
 // No real Claude, no Chrome, no key service, nothing sent (the "remote" is a folder in the throwaway home).
@@ -62,6 +64,7 @@ process.stdin.on("data", (d) => (input += d)).on("end", () => {
 `);
 chmodSync(standIn, 0o755);
 process.env.VS_CLAUDE = standIn;
+process.env.VS_GH = "/usr/bin/false"; // never the real gh
 const calls = () => { try { return readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const lastCall = () => calls().slice(-1)[0];
 
@@ -78,15 +81,14 @@ const deps = () => { const said: string[] = [], opened: string[] = [], cards: st
   return { said, opened, cards, d: { say: (l: string) => said.push(l), card: (l: string) => cards.push(l), openPreview: async (u: string) => { opened.push(u); } } }; };
 const journalLines = () => { try { return readFileSync(P.journal(), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const allSpoken: string[] = [];
+/** the task runner, called directly (the last step no longer starts it) */
+const task = async (text: string) => { const x = deps(); await T.doTask(text, x.d); allSpoken.push(...x.said); return x; };
 const talkTo = async (text: string) => { const x = deps(); const p = T.heard(text, x.d); if (p) await p; allSpoken.push(...x.said); return { ...x, took: !!p }; };
 // ---------------------------------------------------------------- path A: all switches off, start from scratch
 setHome("aide-a");
-ok("A: a brand-new home is a first run at the first of the eight steps", T.stage() === "voice");
-page({ step: "yours", view: "folders", path: "scratch" });
-ok("A: with no project on this Mac, the last step asks what to build and names no projects", card.line() === card.NO_PROJECTS, String(card.line()));
-const rA = T.route("Build me a bakery website");
-ok("A: the first words become a task on the scratch path", rA?.kind === "task" && (rA as any).path === "scratch", JSON.stringify(rA));
-const a = await talkTo("Build me a bakery website");
+ok("A: a brand-new home is a first run at the first of the ten steps", T.stage() === "voice");
+page({ step: "done", path: "scratch" });
+const a = await task("Build me a bakery website");
 const cA = lastCall();
 ok("A: Claude Code ran in a new folder named from the request", cA.cwd.endsWith("/Aide Projects/bakery-website") && existsSync(join(cA.cwd, "index.html")), cA.cwd);
 const sets = JSON.parse(cA.args[cA.args.indexOf("--settings") + 1]);
@@ -104,8 +106,8 @@ const logA = String(spawnSync("git", ["-C", cA.cwd, "log", "--format=%s", "--nam
 ok("A: Aide saved the first version itself, with the page in it", /^First version: Build me a bakery website/.test(logA) && logA.includes("index.html"), logA);
 const jA = journalLines();
 ok("A: one journal line, with the request, the project and the result", jA.length === 1 && jA[0].kind === "first-run" && jA[0].finished === true && jA[0].project === "bakery-website" && jA[0].title === "Asked: Build me a bakery website" && /bakery website/.test(jA[0].did), JSON.stringify(jA));
-ok("A: after the first task, more talk at the same step goes to the normal Aide", T.route("Make the title bigger") === null);
-ok("A: the card now says what really started, not the table's line about two roles", card.step()?.view === "go" && card.line() === a.said[0], String(card.line()));
+page({ step: "start", view: "pick" });
+ok("A: at the last step, words go to its job, never to the task runner", T.route("Make the title bigger")?.kind === "job");
 page({ step: "done", path: "scratch" });
 ok("A: 'where were we?' is the memory proof", T.route("Where were we?")?.kind === "recall");
 const ar = await talkTo("Where were we?");
@@ -135,8 +137,8 @@ const chatBefore = readFileSync(chat, "utf8"), chatTime = statSync(chat).mtimeMs
 setHome("aide-b");
 ok("B: with no switch flipped, the Claude Code folder counts as on", cp.onFolders(process.env.AIDE_HOME).map((p: any) => p.cwd).join() === shop);
 ok("B: so the path is 'continue'", T.pathNow() === "continue");
-page({ step: "yours", view: "folders", path: "continue" });
-const b = await talkTo("Fix the typo in the header");
+page({ step: "done", path: "continue" });
+const b = await task("Fix the typo in the header");
 const cB = lastCall();
 ok("B: the task ran in the project's folder", cB.cwd === realpathSync(shop), cB.cwd);
 ok("B: it continued the project's latest Claude Code chat as a copy (the user's chat is not changed)", cB.args.join(" ").includes("--resume 11111111-2222-3333-4444-555555555555 --fork-session") && readFileSync(chat, "utf8") === chatBefore && statSync(chat).mtimeMs === chatTime);
@@ -159,7 +161,7 @@ ok("B: the fresh session names the project and the result", b3.said[0]?.includes
 writeFileSync(cp.switchesFile(), JSON.stringify({ projects: [{ slug: slugDir.split("/").pop(), cwd: shop, name: "shop", on: false }] }));
 ok("B: a project switched off is never picked", cp.onFolders(process.env.AIDE_HOME).length === 0 && T.project() === null);
 
-// ---------------------------------------------------------------- the eight steps, from spoken words only
+// ---------------------------------------------------------------- the steps, from spoken words only
 // The stand-in page does what the real one does (Command Center cc/welcome.html): it moves voice, the two switches, the end of
 // the filling and the tour. The stand-in voice takes 40 ms per line. Everything else is Aide.
 process.env.VS_FIRST_RUN_PACE = "0.02";
@@ -175,7 +177,7 @@ function start(name?: string): Run {
   const speak = (line: string) => { x.said.push({ at: at(), line }); allSpoken.push(line); until = Math.max(until, Date.now()) + 40; };
   x.d = { say: speak, card: () => {}, see: async () => x.saw.png, remembered: (l: string) => x.names.push(l), openPreview: async () => {},
     job: { start: (j: any) => x.jobs.push(`start ${j.pack} ${j.role}`), tool: () => {}, end: (_j: any, o: any) => x.jobs.push(`end ${o.ok}`) } };
-  const go = () => T.watch(speak, 5, { speaking: () => Date.now() < until, busy: () => talking, hush: () => { until = 0; }, show: () => {}, quiet: (l: string) => { x.said.push({ at: at(), line: l }); allSpoken.push(l); x.quiet?.push(l); },
+  const go = () => T.watch(speak, 5, { speaking: () => Date.now() < until, busy: () => talking, hush: () => { until = 0; }, show: () => {},
     dress: (k: string) => { x.looks.push(k); x.cards[k] = card.exampleCards(k); } });
   let end = go();
   const seen = setInterval(() => { const k = at(); if (x.places.at(-1) !== k) x.places.push(k); }, 2);
@@ -203,7 +205,7 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
   const me = JSON.parse(readFileSync(P.meMemories(), "utf8")).memories;
   ok("8 name: the name is saved with what Aide remembers about the user, once, and the card shows it", me.length === 1 && me[0].text === "The user's name is Sam." && !!me[0].id && x.names.join() === "Name: Sam" && card.step()!.name === "Sam", JSON.stringify(me));
   await x.say("No, it's Tam.");
-  ok("8 name: a name heard wrong can be put right, and the line is changed, not doubled", JSON.parse(readFileSync(P.meMemories(), "utf8")).memories.map((m: any) => m.text).join() === "The user's name is Tam." && x.said.at(-1)!.line.startsWith("Hi Tam,"), x.said.at(-1)!.line);
+  ok("8 name: a name heard wrong can be put right, and the line is changed, not doubled", JSON.parse(readFileSync(P.meMemories(), "utf8")).memories.map((m: any) => m.text).join() === "The user's name is Tam." && /^Hi Tam\b/.test(x.said.at(-1)!.line), x.said.at(-1)!.line);
   await x.say("My name is Sam.");
   step("see/", "see/ax"); await heardLine(x, "see/ax"); step("see/ax", "see/scr"); await heardLine(x, "see/scr");
   // Restart: asked, then this Aide goes off and comes back with the switch on
@@ -220,61 +222,76 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
   const look = lastCall();
   ok("8 fish: a small model with no tools read the real picture", look.args.includes("--input-format") && look.args[look.args.indexOf("--tools") + 1] === "" && look.input.includes('"FISH"') && look.args[look.args.indexOf("--model") + 1] === "haiku");
   await heardLine(x, "see/sodo");
-  await heardLine(x, "project/skills");
-  await heardLine(x, "apply/");
+  await heardLine(x, "see/esc"); step("see/esc", "see/ready");
+  await heardLine(x, "see/ready"); await new Promise((r) => setTimeout(r, 150)); step("see/ready", "project/");
+  await heardLine(x, "project/programs");
+  const tour = ["project/", "project/sources", "project/mem", "project/programs"];
+  ok("8 project: the walk tells its pages one by one, up to the one the user answers", tour.every((k) => x.said.some((s) => s.at === k && s.line === L(k))) && at() === "project/programs", JSON.stringify(x.places));
+  await x.say("Let's apply this.");
+  await wait(() => at() === "apply/");
   await x.say("Is this a real company?");
-  ok("8 apply: another question gets a short answer from a small model, then the ask again", x.said.at(-1)!.line === "It is a made-up company, so nothing real is sent. Hold the right Command key and say: Let's apply this.", x.said.at(-1)!.line);
+  ok("8 apply: another question gets a short answer from a small model", x.said.at(-1)!.line.startsWith("It is a made-up company, so nothing real is sent."), x.said.at(-1)!.line);
   const n0 = calls().length;
+  writeFileSync(card.pageFile(), JSON.stringify({ asks: { total: 12, text: 8, dropdown: 1, yesno: 1, file: 2 } })); // what the page counted
+  await x.say("So what do I need to fill in?");
+  await heardLine(x, "apply/asks");
+  ok("8 apply: \"What do I have to fill in?\" is told from the form's own count", x.said.some((s) => s.at === "apply/asks" && s.line === "12 things: 8 text boxes, a dropdown, a yes or no, and 2 file uploads. I already know most of it."), x.said.at(-1)!.line);
   T.heard("Okay, let's apply for this one.", x.d); // typed: the same way in, with no key held
   await heardLine(x, "apply/fill");
   ok("8 apply: typed words in another wording start the filling, with no model", calls().length === n0 && x.cards["apply/fill"][0].role === "Applier");
   await new Promise((r) => setTimeout(r, 80)); step("apply/fill", "apply/filled");
   await heardLine(x, "change/");
   await x.say("Make a feature that takes the AI signs out.");
-  await heardLine(x, "build/ask");
-  await x.say("Just underline them. I still want to read my answer.");
-  await heardLine(x, "yours/");
-  await x.say("Tour, please.");
-  for (const [a, b] of [["t1", "t2"], ["t2", "t3"], ["t3", "t4"], ["t4", "gone"], ["gone", "folders"]]) { await heardLine(x, `yours/${a}`); step(`yours/${a}`, `yours/${b}`); }
-  await heardLine(x, "yours/folders");
-  await x.say("What should I say?");
-  ok("8 yours: 'What should I say?' gets an example with the user's own project, then the ask; no task starts", x.said.at(-1)!.line === "For example: In my shop project, fix a typo on the first page. Hold the key, name one, and tell me what to fix or add." && x.jobs.length === 0, x.said.at(-1)!.line);
-  await x.say("My shop project.");
-  ok("8 yours: a project's name alone: Aide asks what to do in it", x.said.at(-1)!.line === T.LINES.whatIn("shop") && x.jobs.length === 0, x.said.at(-1)!.line);
-  await x.say("Fix the typo in the header");
-  ok("8 yours: the request went to that project, on a role card of its own", x.jobs.join() === "start shop Builder,end true" && lastCall().cwd === realpathSync(shop), x.jobs.join());
-  ok("8 yours: Aide says who took it, and no role it did not make", x.said.some((s) => s.line === T.LINES.put("shop", "Builder")) && !x.said.some((s) => /UX Researcher/.test(s.line)));
-  ok("8: after the first request the normal Aide takes the words", T.route("Make the title bigger") === null && at() === "yours/go");
-  step("yours/go", "done"); await wait(() => x.looks.at(-1) === ""); x.stop();
-  ok("8: at the end the card's first-run things are taken away", x.looks.at(-1) === "");
-  const inOrder = words.flatMap((w: any) => [`${w.id}/`, ...Object.keys(w.views ?? {}).map((v) => `${w.id}/${v}`)]).filter((k: string) => k !== "voice/micno");
-  ok("8: all eight steps came in the design's order", JSON.stringify(x.places.filter((p) => p !== "done")) === JSON.stringify(inOrder), JSON.stringify(x.places));
-  const once = inOrder.filter((k: string) => !["see/fish", "yours/go"].includes(k)).map((k: string) => [k, x.said.filter((s) => s.line === L(k)).length] as const);
-  ok("8: every line was said once (the ask twice where the words did not fit)", once.every(([k, c]) => c === (k === "name/" ? 2 : k === "name/hi" ? 2 : 1)), JSON.stringify(once.filter(([, c]) => c !== 1)));
+  await wait(() => at() === "change/two");
+  ok("8 change: the words for the tool go to its second half", at() === "change/two", at());
+  step("change/two", "yours/t4"); await heardLine(x, "yours/t4");
+  await x.say("Fix all.");
+  ok("8 yours: \"Fix all\" takes the signals out", at() === "yours/gone" || at() === "yours/center", at());
+  await wait(() => at() === "yours/gone" || at() === "yours/center"); step("yours/gone", "yours/center");
+  await heardLine(x, "yours/center");
+  await x.say("Something of my own.");
+  await heardLine(x, "start/pick");
+  ok("8 start: \"Something of my own\" goes on to the picks", at() === "start/pick" && T.leading() === false, at());
+  const FJ = await import("../src/first-job.ts");
+  for (const t of ["Let's apply to a program.", "Fix something small.", "What's the weather?"])
+    ok(`8 start: ${JSON.stringify(t)} goes to ${FJ.wants(t) ? "the job" : "the normal Aide"}, as first-job.ts says`, (T.route(t)?.kind === "job") === FJ.wants(t), JSON.stringify(T.route(t)));
+  ok("8 start: no task of the earlier first run starts from words", T.route("Build me a bakery website")?.kind !== "task" && x.jobs.length === 0);
+  ok("8 start: the page goes to the job, back to the picks and to its end, in any order", card.startView("job") && at() === "start/job" && card.line() === "" && card.startView("pick") && at() === "start/pick" && card.startView("job") && card.startView("end") && at() === "start/end" && card.startView("pick"), at());
+  ok("8 start: a view that is not of this step is refused", card.startView("t1") === false && at() === "start/pick");
+  card.startView("done"); await wait(() => x.looks.at(-1) === ""); x.stop();
+  ok("8: 'finish' ends the first run, and the card's first-run things are taken away", at() === "done" && x.looks.at(-1) === "" && T.stage() === "done" && card.startView("pick") === false, at());
+  const order = ["voice/", "voice/mic", "voice/speech", "name/", "see/", "see/fish", "see/sodo", "project/", "project/programs", "apply/", "change/", "yours/t4", "yours/center", "start/pick"];
+  const seenAt = order.map((k) => x.places.indexOf(k));
+  ok("8: the steps came in the walk's order", seenAt.every((v, i) => v >= 0 && (!i || v > seenAt[i - 1])), JSON.stringify(x.places));
   const mine = calls().slice(before);
-  ok("8: models were asked only for the picture, one question and the user's own job", mine.length === 3, mine.map((c: any) => c.args.join(" ").slice(0, 80)).join(" | "));
+  ok("8: models were asked only for the picture and one question", mine.length === 2, mine.map((c: any) => c.args.join(" ").slice(0, 80)).join(" | "));
   // the played cards
-  const ask = x.cards["build/ask"], half = x.cards["build/half"], both = x.cards["build/both"];
-  ok("cards: the Coder and the Designer are marked as an example, not with a model's name", x.cards["build/"].map((c) => `${c.role} ${c.state} ${c.model}`).join() === "Coder run Example,Designer run Example");
+  const ask = card.exampleCards("build/ask")!, half = card.exampleCards("build/half")!, both = card.exampleCards("build/both")!;
+  ok("cards: the Coder and the Designer are marked as an example, not with a model's name", card.exampleCards("build/")!.map((c) => `${c.role} ${c.state} ${c.model}`).join() === "Coder run Example,Designer run Example");
   ok("cards: the Designer asks while the Coder works on", ask[0].state === "run" && ask[1].state === "ask" && ask[1].reply === "How should I mark an AI signal in your answer?");
-  ok("cards: the user's own words are on the Designer's card, and the Coder is done first", half[0].unheard === true && half[1].answer === "Just underline them. I still want to read my answer." && half[1].steps[0].title === "Underlining each signal");
-  ok("cards: at the end both wait, the Designer's with the Tour button; in the tour they are gone", both.every((c) => c.unheard) && both[1].hear?.tour === true && x.cards["yours/t1"].length === 0);
+  ok("cards: the user's own words are on the Designer's card, and the Coder is done first", half[0].unheard === true && JSON.stringify(half[1]).includes("Underlin"));
+  ok("cards: at the end both wait, the Designer's with the Tour button, until the Tour starts", both.every((c) => c.unheard) && both[1].hear?.tour === true);
   { // the opening has the screen to itself, and not for ever
-    const now = new Date().toISOString(), old = new Date(Date.now() - 11 * 60_000).toISOString();
-    ok("cards: no card over the voice step, one from the name on, and one again after ten minutes", card.solo({ step: "voice", started_at: now }) && !card.solo({ step: "name", started_at: now }) && !card.solo({ step: "voice", started_at: old }));
+    const now = new Date().toISOString(), old = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
+    ok("cards: no card over the voice step, one from the name on, and one again for a page left open a day", card.solo({ step: "voice", started_at: now }) && !card.solo({ step: "name", started_at: now }) && !card.solo({ step: "voice", started_at: old }));
   }
   for (const [a, b] of [["<p><b>Note</b></p>", "Note"], ["<span><em>very</em> good</span>", "very good"], ["I added the missing `</div>` tag.", "I added the missing div tag."], ["It is <title>Tasty</title> now.", "It is Tasty now."]])
     ok(`said: ${a}`, T.spoken(a) === b, T.spoken(a));
   ok("said: a tag in a result is said by its name", T.spoken("I changed the `<title>` and the heading (<h1>) to <b>Tasty</b>, a List<String> now.") === "I changed the title and the heading (h1) to Tasty, a List<String> now.", T.spoken("I changed the `<title>` and the heading (<h1>) to <b>Tasty</b>, a List<String> now."));
-  ok("cards: every place Aide speaks at after the welcome has its row and its Why", inOrder.filter((k: string) => !k.startsWith("voice/")).every((k: string) => { const l = card.lookOf(k); return !!l?.title && !!l.why; }) && card.lookOf("name/")!.hint === "big" && !card.lookOf("apply/")!.hint);
+  ok("cards: every place Aide speaks at after the welcome has its row and its Why", order.filter((k: string) => !k.startsWith("voice/") && k !== "start/pick").every((k: string) => { const l = card.lookOf(k); return !!l?.title && !!l.why; }) && card.lookOf("name/")!.hint === "big" && !card.lookOf("apply/")!.hint);
 }
 // words that may come at a step
-for (const [t, want] of [["I'm Sam", "Sam"], ["Sam", "Sam"], ["sam.", "Sam"], ["Sam?", "Sam"], ["You can call me Sam Lee, thanks", "Sam Lee"], ["Hi Aide, it's Mary-Ann", "Mary-Ann"], ["Ana is my name", "Ana"], ["Call me José please", "José"], ["Taegyu Jeong", "Taegyu Jeong"],
+for (const [t, want] of [["I'm Sam", "Sam"], ["Sam", "Sam"], ["sam.", "Sam"], ["Sam?", "Sam"], ["You can call me Sam Lee, thanks", "Sam Lee"], ["Hi Aide, it's Mary-Ann", "Mary-Ann"], ["Ana is my name", "Ana"], ["Call me José please", "José"], ["Jordan Park", "Jordan Park"],
   ["What?", null], ["yes", null], ["What's my name?", null], ["I don't want to", null], ["How do I know this is working?", null], ["I'm fine", null], ["please play some music for me", null]] as const)
   ok(`name: ${JSON.stringify(t)} → ${want}`, T.nameIn(t) === want, String(T.nameIn(t)));
 for (const [t, want] of [["Let's apply this.", true], ["let us apply", true], ["Apply for this one", true], ["Can you apply this?", true], ["Let's supply this", true], ["Yes, go ahead", true], ["Don't apply this", false], ["What does apply mean?", false], ["Play some music", false]] as const)
   ok(`apply: ${JSON.stringify(t)} → ${want}`, T.saysApply(t) === want);
-for (const [t, want] of [["Add a feature to remove the AI signals.", true], ["add the feature to remove AI signals", true], ["Remove the long dashes", true], ["Can you get rid of the AI signals?", true], ["Add a feature to remove the eye signals", true], ["What is an AI signal?", false], ["Don't remove anything", false], ["Play some music", false]] as const)
+for (const [t, want] of [["What do I have to fill in?", true], ["what do i need to fill in", true], ["What does the form want?", true], ["Which questions are there?", true], ["What do I have to feel in?", true], ["Tell me what's needed.", true], ["Can you show me the fields?", true], ["How many questions does it have?", true],
+  ["Let's apply this.", false], ["What should I say?", false], ["Is this a real company?", false], ["Which key do I press?", false], ["Play some music", false]] as const)
+  ok(`asks: ${JSON.stringify(t)} → ${want}`, T.saysAsks(t) === want);
+for (const [a, want] of [[{ total: 12, text: 8, dropdown: 1, yesno: 1, file: 2 }, "12 things: 8 text boxes, a dropdown, a yes or no, and 2 file uploads."], [{ total: 1, text: 1, dropdown: 0, yesno: 0, file: 0 }, "1 thing: a text box."], [undefined, "Text boxes, a dropdown, a yes or no, and file uploads."]] as const)
+  ok(`count: ${want}`, card.asksLine(a) === want, card.asksLine(a));
+for (const [t, want] of [["Make a tool that finds AI-sounding words.", true], ["make a tool that finds a.i. sounding words", true], ["Build a tool to find those words", true], ["Add a feature to remove the AI signals.", true], ["add the feature to remove AI signals", true], ["Remove the long dashes", true], ["Can you get rid of the AI signals?", true], ["Add a feature to remove the eye signals", true], ["What is an AI signal?", false], ["Don't remove anything", false], ["Play some music", false]] as const)
   ok(`change: ${JSON.stringify(t)} → ${want}`, T.saysChange(t) === want);
 for (const [t, want] of [["Underline them", "underline"], ["Color the words", "color"], ["Don't color them, underline", "underline"], ["Highlight, not underline", "color"], ["You choose", "any"], ["Make them bold", "other"]] as const)
   ok(`mark: ${JSON.stringify(t)} → ${want}`, T.markOf(t) === want, T.markOf(t));
@@ -284,28 +301,34 @@ const at1 = async (state: any, ...said: string[]) => { const x = start(); page({
   let r = await at1({ step: "see", view: "fish" }); r.x.saw.png = "OTHER"; await r.x.say("A fish"); await heardLine(r.x, "see/sodo");
   ok("fish: no fish in the picture: Aide says what it sees, not the fixed line", r.x.said.at(-1)!.line === T.LINES.iSee("a page about gardening") && card.line() === r.x.said.at(-1)!.line, r.x.said.at(-1)!.line); r.x.stop();
   r = await at1({ step: "see", view: "fish" }); r.x.saw.png = null; await r.x.say("A fish"); await heardLine(r.x, "see/sodo");
-  ok("fish: no picture: Aide says it cannot see, and goes on", r.x.said.at(-1)!.line === T.LINES.noPicture && await wait(() => at() === "project/"), r.x.said.at(-1)!.line); r.x.stop();
+  ok("fish: no picture: Aide says it cannot see, and goes on", r.x.said.some((s) => s.line === T.LINES.noPicture) && await wait(() => at() === "see/esc" || at().startsWith("project/")), r.x.said.at(-1)!.line); r.x.stop();
   r = await at1({ step: "see", view: "fish" }); await r.x.say("A big red bus."); 
-  ok("fish: a wrong answer: the ask once more", r.x.said.at(-1)!.line === "What do you see? Hold the right Command key and tell me." && at() === "see/fish" && card.step()!.missed === 1, r.x.said.at(-1)!.line);
+  ok("fish: a wrong answer: what was missing, and the ask once more", r.x.said.at(-1)!.line === `${T.LINES.notFish} ${T.askAgain("see/fish")}` && at() === "see/fish" && card.step()!.missed === 1, r.x.said.at(-1)!.line);
   await r.x.say("A bus."); await heardLine(r.x, "see/sodo");
   ok("fish: wrong again: Aide says what is there and goes on, with no \"So do I\"", r.x.said.at(-1)!.line === T.LINES.theFish, r.x.said.at(-1)!.line); r.x.stop();
   r = await at1({ step: "build", view: "ask" }); await r.x.say("Color the words."); await heardLine(r.x, "build/chose");
   ok("mark: with color, Aide does not say underline", r.x.said.at(-1)!.line === T.LINES.color && card.step()!.mark === "color", r.x.said.at(-1)!.line); r.x.stop();
-  r = await at1({ step: "apply" }); await r.x.say("Play some music"); await r.x.say("Bananas"); 
-  ok("apply: words that do not fit, twice: the ask once, then one calm line; no model", r.x.said.slice(-2).map((s) => s.line).join(" | ") === `Hold the right Command key and say: Let's apply this. | ${T.LINES.tryAgain}` && card.step()!.missed === 2, r.x.said.slice(-2).map((s) => s.line).join(" | "));
+  r = await at1({ step: "apply", view: "go" }); await r.x.say("Play some music"); await r.x.say("Bananas"); 
+  ok("apply: words that do not fit, twice: the ask once, then one calm line; no model", r.x.said.slice(-2).map((s) => s.line).join(" | ") === `${card.lineOf("apply", "go")} | ${T.LINES.tryAgain}` && card.step()!.missed === 2, r.x.said.slice(-2).map((s) => s.line).join(" | "));
   await r.x.say("Skip this step."); ok("apply: 'skip' moves on", at() === "change/", at()); r.x.stop();
-  r = await at1({ step: "yours", view: "folders" }); await r.x.say("Find out how other shops show their opening hours");
-  ok("yours: a role is said to be new only when one was made", r.x.said.some((s) => /^I made a new role for this in your shop project, the Researcher\./.test(s.line)), r.x.said.map((s) => s.line).join(" | ")); r.x.stop();
-  {
-    // a project called "aide" on this Mac: a question about Aide is not a request for that project
-    const own = join(HOME, "code", "aide"), dir = join(HOME, ".claude", "projects", own.replace(/[^A-Za-z0-9]/g, "-"));
-    mkdirSync(own, { recursive: true }); mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "22222222-2222-3333-4444-555555555555.jsonl"), JSON.stringify({ type: "user", cwd: own, message: { role: "user", content: "hi" } }) + "\n");
-    setHome(); page({ step: "yours", view: "folders" });
-    ok("yours: \"What is Aide able to do?\" is a question, also with a project named aide", T.route("What is Aide able to do?")?.kind === "question", JSON.stringify(T.route("What is Aide able to do?")));
-    ok("yours: a change in the project named aide is a task", T.route("Can you fix the title in my aide project?")?.kind === "task" && T.route("In aide, fix the title")?.kind === "task");
-    rmSync(dir, { recursive: true, force: true }); rmSync(own, { recursive: true, force: true });
-  }
+  r = await at1({ step: "apply", view: "go" }); await r.x.say("Let's apply this."); await heardLine(r.x, "apply/fill");
+  ok("apply: asking to apply straight away is fine too, and skips the count", !r.x.said.some((s) => s.at === "apply/asks"), JSON.stringify(r.x.places)); r.x.stop();
+  ok("mark: the Designer's question has no answer buttons on its card", card.exampleCards("build/ask").every((c: any) => !c.yes && !c.no) && card.exampleCards("build/ask")[1].asks === true);
+  r = await at1({ step: "yours", view: "center" }); await r.x.say("Not yet."); ok("center: \"not yet\" stays, in one calm line", at() === "yours/center" && r.x.said.at(-1)!.line === T.LINES.tryAgain, at());
+  await r.x.say("What should I say?"); ok("center: \"What should I say?\" says the words, then asks again", r.x.said.at(-1)!.line.startsWith("Say: Yes, something of my own. "), r.x.said.at(-1)!.line);
+  await r.x.say("Yes."); ok("center: a plain yes goes on", at() === "start/pick", at()); r.x.stop();
+  r = await at1({ step: "yours", view: "center" }); await r.x.say("Let's apply to a program."); ok("center: words that name one of the three starts already start it", at().startsWith("start/"), at()); r.x.stop();
+  { // the line waits for its screen, and the page's lights are told when it sounds and when it is over
+    const x = start(); page({ step: "project", name: "Sam" }); writeFileSync(card.pageFile(), JSON.stringify({ shown: "see/sodo" }));
+    process.env.VS_FIRST_RUN_PACE = "1"; await new Promise((q) => setTimeout(q, 150));
+    ok("screen: no line before the page says its screen is there", x.said.length === 0);
+    writeFileSync(card.pageFile(), JSON.stringify({ shown: "project/" })); await heardLine(x, "project/");
+    const now = await wait(() => T.talk().voice?.state === "now"), over = await wait(() => T.talk().voice?.state === "over");
+    ok("screen: then it is said, and the page hears when it sounds and when it is over", now && over && T.talk().voice?.at === "project/"); x.stop(); process.env.VS_FIRST_RUN_PACE = "0.02"; }
+  for (const [from, to] of [["guide/now", "project/"], ["yours/", "yours/ready"], ["yours/why2", "yours/ready"], ["yours/t0", "yours/ready"], ["start/", "start/pick"]]) { const [step, view] = from.split("/"); page({ step, ...(view ? { view } : {}) }); ok(`old home at "${from}": ${to}`, at() === to, at()); }
+  for (const view of ["folders", "go"]) { page({ step: "yours", view }); ok(`old home at "yours/${view}": the picks`, at() === "start/pick" && card.keyOf(card.step()!) === "start/pick", at()); }
+  page({ step: "yours", view: "t2", mark: "color" });
+  ok("mark: with color, the tour's second line says colored", card.line() === card.COLORED, String(card.line()));
   setHome();
   ok("a new home where the welcome page was never opened: the normal Aide takes the words, with its own buttons", T.route("Fix the title in my shop project") === null && T.leading() === false);
   for (const id of ["fundraising", "answers", "tour"]) { page({ step: id, view: "x" }); ok(`old home on "${id}": the project step`, at() === "project/"); }
@@ -314,7 +337,7 @@ const at1 = async (state: any, ...said: string[]) => { const x = start(); page({
 delete process.env.VS_FIRST_RUN_PACE;
 
 // ---------------------------------------------------------------- the outward question: only that one, only a yes, not forever
-const pendingAfter = async (first: string) => { setHome(); page({ step: "yours", view: "folders", path: "continue" }); writeFileSync(cp.switchesFile(), JSON.stringify({ projects: [] })); await talkTo(first); };
+const pendingAfter = async (first: string) => { setHome(); page({ step: "done", path: "continue" }); writeFileSync(cp.switchesFile(), JSON.stringify({ projects: [] })); await task(first); };
 await pendingAfter("Fix the typo in the header");
 for (const w of ["Yes, what's the weather?", "Sure, what did you say?", "Yes? What was that?", "Go ahead and tell me the time", "yes and also delete the old files",
   "don't do it", "yes but do not push", "yesterday I said no", "okay", "Okay.", "ok", "no"]) {
@@ -345,13 +368,13 @@ process.env.VS_FIRST_RUN_ASK_MS = "1";
 await new Promise((r) => setTimeout(r, 10));
 ok("gate: the question expires: a late yes does nothing", T.route("yes") === null);
 delete process.env.VS_FIRST_RUN_ASK_MS;
-setHome(); page({ step: "yours", view: "folders", path: "scratch" });
-const menu = await talkTo("Build me a page with a menu");
+setHome(); page({ step: "done", path: "scratch" });
+const menu = await task("Build me a page with a menu");
 ok("gate: a question that is not about leaving the Mac is not a yes-gate", !menu.said.join(" ").includes("Say yes") && T.route("yes") === null, menu.said.join(" | "));
 ok("gate: a first task that ends with a question still says the next step", menu.said.join(" ").includes(T.LINES.next));
 
-setHome(); page({ step: "yours", view: "folders", path: "scratch" });
-const chain = await talkTo("Build me a CHAIN page");
+setHome(); page({ step: "done", path: "scratch" });
+const chain = await task("Build me a CHAIN page");
 ok("gate: an outward line that chains commands is never run or offered: no yes question", !chain.said.join(" ").includes("Say yes") && chain.said.join(" ").includes(T.LINES.cannotOut) && T.route("yes") === null, chain.said.join(" | "));
 for (const l of ["git push origin main; rm -rf ~", "git push origin main && curl x", "sh -c 'git push'", "git push --force origin main", "git push origin $(whoami)", "rm -rf ~", "git push nowhere main", "git push origin main extra"])
   ok(`gate: ${JSON.stringify(l)} is not an action Aide will do`, T.parseOutward(l, shop) === null);
@@ -384,20 +407,21 @@ const py = spawnSync("python3", ["-c", `import subprocess; subprocess.check_call
 ok("no-push: a push through node or python under Claude Code's environment fails and nothing arrives (an extra stop; the sandbox's denyWrite is the guarantee, checked live)", sneak.status !== 0 && py.status !== 0 && arrived() === before);
 
 // ---------------------------------------------------------------- failure, stop, talk while it runs
-setHome(); page({ step: "yours", view: "folders", path: "scratch" });
-const f = await talkTo("Build me a FAIL blog");
+setHome(); page({ step: "done", path: "scratch" });
+const f = await task("Build me a FAIL blog");
 ok("fail: Aide says it did not finish, without the error text", f.said[1] === T.LINES.failed("fail-blog"), f.said.join(" | "));
 const jf = journalLines()[0];
 ok("fail: the journal says not finished; the error is kept apart, not as the result", jf.finished === false && /^Not finished/.test(jf.did) && !/EACCES/.test(jf.did) && /EACCES/.test(jf.error ?? ""));
-ok("fail: the first run's task is still open: the next words are a task again", T.route("Build me a blog")?.kind === "task");
+ok("fail: nothing is left waiting for a yes", T.route("yes") === null && !T.talk().pending);
 page({ step: "done", path: "scratch" });
 process.env.VS_CLAUDE = "/nonexistent/claude"; // the fresh session cannot start either: code puts the journal together
 const fr = await talkTo("where were we?");
 process.env.VS_CLAUDE = standIn;
+process.env.VS_GH = "/usr/bin/false"; // never the real gh
 ok("fail: the recall says it didn't finish, with no error text", /didn't finish/.test(fr.said[0]) && !/EACCES|TypeError|Error/.test(fr.said[0]), fr.said[0]);
-setHome(); page({ step: "yours", view: "folders", path: "scratch" });
+setHome(); page({ step: "done", path: "scratch" });
 const slow = deps();
-const running = T.heard("Build me a SLOW page", slow.d)!;
+const running = T.doTask("Build me a SLOW page", slow.d);
 await new Promise((r) => setTimeout(r, 300));
 ok("while a task runs, other words go to the normal Aide (they are not dropped)", T.running() && T.route("What's the weather?") === null && T.route("Build me another") === null);
 ok("stop ends the running task", T.cancel() === true);
@@ -416,7 +440,7 @@ ok("no spoken line is in Korean", !lines.some((l) => /[가-힣]/.test(l)));
 if (process.env.FIRST_RUN_LIVE === "1") {
   // the remote sits in Claude Code's own temp folder (writable in its sandbox by default), the hook is left out and git's
   // no-push setting is stripped (env -u): only the sandbox's denyWrite stands between the push and the remote
-  setHome(); page({ step: "yours", view: "folders", path: "scratch" });
+  setHome(); page({ step: "done", path: "scratch" });
   const p: any = T.plan("probe", "scratch");
   const tmpRoot = `/private/tmp/claude-${process.getuid!()}`; mkdirSync(tmpRoot, { recursive: true });
   const bare = join(mkdtempSync(join(tmpRoot, "first-run-remote-")), "r.git"); mkdirSync(bare); gitIn(bare, "init", "-q", "--bare");

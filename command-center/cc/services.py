@@ -218,9 +218,10 @@ def pipeline(sid, vid):
             key = alias[key]
         return key
 
+    gone = {final(str(e["key"])) for e in events if e.get("removed")}
     items = {}
     for e in events:
-        if "same_as" in e:
+        if "same_as" in e or final(str(e["key"])) in gone:
             continue
         src, key = str(e["key"]), final(str(e["key"]))
         it = items.setdefault(key, {"key": key, "stage": None, "at": "", "first": "", "tags": [], "history": [], "merged": {}, "_sure": set()})
@@ -427,6 +428,9 @@ def _sync_run(m, view, conf):
         _syncing.discard((sid, vid))
 
 
+_OWN_CARD = re.compile(r"^(manual|made|tab-\d+):\d+$")  # keys of cards written by hand, by voice, or as examples
+
+
 def pipeline_write(sid, vid, body):
     """The user moves a card, or adds one by hand (a phone call, an offer by email):
     {key, stage, note?} or {title, stage, org?, url?, note?}. Appended to the service's records file."""
@@ -441,6 +445,12 @@ def pipeline_write(sid, vid, body):
         if not item or not any(t.get("mail") == mail for t in item.get("todos", [])):
             raise KeyError(f"{key} {mail}")
         _append(sid, [{"key": key, "at": _now_ms(), "by": "user", "todo_done": mail, "note": "할 일 마침 · done"}])
+        return pipeline(sid, vid)
+    if body.get("remove"):  # a card the user (or Aide, as an example) wrote here: taken off the tab, the line stays in the file
+        key = str(body.get("key") or "").strip()
+        if not _OWN_CARD.match(key) or not any(str(e.get("key")) == key for e in _recorded(sid)):
+            raise KeyError(key)
+        _append(sid, [{"key": key, "at": _now_ms(), "by": "user", "removed": True}])
         return pipeline(sid, vid)
     stage = body.get("stage")
     if stage not in {s.get("id") for s in view.get("stages", [])}:

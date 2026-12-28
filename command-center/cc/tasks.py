@@ -60,9 +60,13 @@ class TaskStore:
             self._write(tasks)
 
     def _read(self):
-        return json.loads(self.path.read_text())
+        try:
+            return json.loads(self.path.read_text())
+        except FileNotFoundError:  # the data folder was removed under a running server: no tasks, not a dropped connection
+            return []
 
     def _write(self, tasks):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(tasks, ensure_ascii=False, indent=1))
         tmp.replace(self.path)

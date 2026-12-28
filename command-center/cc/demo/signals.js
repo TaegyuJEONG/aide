@@ -7,6 +7,7 @@
     profile: [
       { id: "company", label: "Company", value: "Kilnbook: booking for pottery studios" },
       { id: "url", label: "Web address", value: "kilnbook.example" },
+      { id: "country", label: "Country", value: "Portugal" },
       { id: "founder", label: "Founder", value: "Lena Ortiz, ran a pottery studio for 4 years" },
       { id: "problem", label: "Problem", value: "Lena lost 5 hours every Sunday matching bookings to kiln firings" },
       { id: "research", label: "Research", value: "22 of the 30 studio owners she called did the same by hand" },
@@ -14,6 +15,7 @@
       { id: "progress", label: "Progress", value: "Live since June 2026" },
       { id: "traction", label: "Traction", value: "46 paying studios, $3,630 a month" },
       { id: "competitors", label: "Competitors", value: "Booking tools for gyms and salons. None of them track kilns." },
+      { id: "deck", label: "Pitch deck", value: "kilnbook-deck.pdf" },
       { id: "video", label: "Video", value: "Empty: only Lena can record it", empty: true },
     ],
     answers: [
@@ -46,6 +48,15 @@
     };
   }
 
+  // the memory a box is filled from: [{label, value, used}], used = the part of the fact that goes into the box
+  const LABELS = {}; for (const r of FIXTURE.profile) LABELS[r.id] = r.label;
+  const from = (F, id, used) => ({ label: LABELS[id], value: F.rows[id], used: used || "" });
+  // what a form asks for, counted from its own questions (t: drop = a list, radio = yes or no, file; everything else is a text box)
+  function countAsks(qs) {
+    const n = (t) => qs.filter((q) => q.t === t).length, dropdown = n("drop"), yesno = n("radio"), file = n("file");
+    return { total: qs.length, text: qs.length - dropdown - yesno - file, dropdown, yesno, file };
+  }
+
   // an answer is a list of parts: a string, or a signal {id, bad, good, kind, why, pb?, pg?}
   function makeAnswer(F) {
     return [
@@ -56,13 +67,14 @@
       { id: "sum", bad: ` In short, ${F.name} gives studios their time back.`, good: "", kind: "Summary last line", why: "It repeats the answer." },
     ];
   }
-  // the user's own answer (written before; the Idea question)
-  function ideaAnswer() {
+  // the Idea answer: the problem and the research from the profile, with two signals of its own
+  function ideaAnswer(F) {
+    F = F || facts(null);
     return [
-      { id: "pass", bad: "We are passionate about helping", good: "We want to help", kind: "Stock AI words", why: "\u201cPassionate\u201d says nothing about you." },
-      " small creative businesses grow",
-      { id: "opp", bad: ", and we saw a big opportunity in a fragmented market with no clear leader", good: "", kind: "Empty claim", why: "A studio owner cannot check it." },
-      ".",
+      { id: "pass", bad: "We are passionate about this problem. ", good: "", kind: "Stock AI words", why: "\u201cPassionate\u201d says nothing about you." },
+      F.rows.problem,
+      { id: "opp", bad: ", a big opportunity in a fragmented market", good: "", kind: "Empty claim", why: "A studio owner cannot check it." },
+      `. ${F.rows.research}.`,
     ];
   }
   const sigsOf = (segs) => segs.filter((s) => typeof s !== "string");
@@ -79,7 +91,7 @@
     return tokens(after).filter((t) => !had.has(t));
   }
 
-  const api = { FIXTURE, REWORD_WORDS, facts, makeAnswer, ideaAnswer, sigsOf, textOf, left, fixAll, newFacts, tokens };
+  const api = { FIXTURE, REWORD_WORDS, facts, from, countAsks, makeAnswer, ideaAnswer, sigsOf, textOf, left, fixAll, newFacts, tokens };
   root.DemoSignals = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

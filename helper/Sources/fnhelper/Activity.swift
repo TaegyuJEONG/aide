@@ -103,6 +103,15 @@ struct ExpandButton: View {
                 .background(Circle().fill(ink2.opacity(0.06)))
                 .contentShape(Circle())
         }.buttonStyle(.plain).help(open ? L.t("접기", "Collapse") : L.t("도구, 기억, 단계 보기", "Show tools, memory and steps"))
+            .guideLight(s.light == "arrow", corner: 12)
+    }
+}
+
+/// First run guide: a ring around the one part of Aide's card that the line on screen is about
+extension View {
+    func guideLight(_ on: Bool, corner: CGFloat = 8) -> some View {
+        overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).stroke(ink2, lineWidth: 2).padding(-3)
+            .shadow(color: ink2.opacity(0.35), radius: 6).opacity(on ? 1 : 0).allowsHitTesting(false))
     }
 }
 

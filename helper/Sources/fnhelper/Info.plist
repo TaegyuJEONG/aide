@@ -11,6 +11,9 @@
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSMicrophoneUsageDescription</key><string>Aide records your voice only while you hold the right Command key.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Aide looks in Documents for files a form asks for, like your CV, only when you say yes.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Aide looks in Downloads for files a form asks for, like your CV, only when you say yes.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Aide looks on your Desktop for files a form asks for, only when you say yes.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Aide turns what you say into text on this Mac.</string>
   <key>NSScreenCaptureUsageDescription</key><string>Aide looks at your screen when you ask, so it sees what you see.</string>
 </dict></plist>

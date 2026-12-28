@@ -28,6 +28,9 @@ export type Task = {
   cut?: Cut;
   /** registered screen files this run changed (src/visual.ts), kept so a run cut by a restart and continued still owes its tour script (2026-12-09) */
   screens?: string[];
+  /** the call that started this run (an Agent or SendMessage tool_use id): which request it belongs to (Command Center's Agent
+   *  tree). "call" is always the first one. */
+  by?: string;
   /** ids of the user's requests this work took (src/cc/request-journal.ts): its journal line carries them when it ends well */
   requests?: string[];
   /** the task whose question or report this work was started from (inbox.ts followOf): kept so a restart still knows that
@@ -52,6 +55,10 @@ export type Task = {
   runner?: "qa" | "project";
   /** Aide saved the result as a version by itself (a new project's first one): it waits for the user's look on the board */
   look?: boolean;
+  /** it has a page to look at: its card has an Open button (src/first-job-own.ts open) */
+  page?: boolean;
+  /** the user took the change back: the board says Undone, not Finished */
+  undone?: boolean;
   /** the process of a "project" run: the next Aide ends it when this one went away under it */
   pid?: number;
 };

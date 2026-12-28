@@ -5,6 +5,7 @@ when it is up, and reads its files directly when it is down, so history,
 screenshots and settings stay visible either way.
 """
 import json
+import mmap
 import sys
 import time
 import subprocess
@@ -173,34 +174,31 @@ def guard():
 
 # ---------- 연결된 서비스: Claude Code가 쓰는 claude.ai 커넥터 (Aide 메인이 ToolSearch로 쓰는 그것) ----------
 _CONN = {"at": 0.0, "list": None, "running": False}
-_CONN_LINE = re.compile(r"^claude\.ai (.+?): (\S+) - (.+)$")
 
 
-def _connectors_read():
-    claude = __import__("shutil").which("claude") or str(HOME / ".local/bin/claude")
+def _connectors_read(force=False):
+    from . import connections
     try:
-        out = subprocess.run([claude, "mcp", "list"], capture_output=True, text=True, timeout=90, cwd=str(HOME)).stdout
-        rows = []
-        for line in out.splitlines():
-            m = _CONN_LINE.match(line.strip())
-            if m:
-                st = m.group(3)
-                rows.append({"name": m.group(1), "url": m.group(2),
-                             "state": "on" if "Connected" in st else "auth" if "auth" in st.lower() else "off"})
-        _CONN["list"], _CONN["at"] = rows, time.time()
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+        rows = connections.read(aide_home()[0] / "connections.json", force, early=lambda some: _CONN.update(list=_CONN["list"] or some))
+        _CONN["failed"] = rows is None
+        if rows is not None:
+            _CONN["list"], _CONN["at"] = rows, time.time()
+    except Exception:  # no Claude Code, no answer, or an answer it cannot read: said on the page, asked again on a press. Never "Checking" forever
+        _CONN["failed"] = True
     finally:
+        _CONN["tried"] = time.time()
         _CONN["running"] = False
 
 
 def connectors(refresh=False):
-    """`claude mcp list` takes ~15 s, so it runs in the background and the page asks again while running."""
+    """The list takes ~15 s and the real reads (cc/connections.py: every 6 h, or on refresh) ~10 s more, so it runs in the
+    background and the page asks again while running."""
     stale = time.time() - _CONN["at"] > 1800
-    if (refresh or stale or _CONN["list"] is None) and not _CONN["running"]:
+    waits = _CONN.get("failed") and time.time() - _CONN.get("tried", 0) < 300  # the page asks every few seconds: not a new try each time
+    if (refresh or ((stale or _CONN["list"] is None) and not waits)) and not _CONN["running"]:
         _CONN["running"] = True
-        __import__("threading").Thread(target=_connectors_read, daemon=True).start()
-    return {"list": [{**c, "perm": _permission(c["name"])} for c in (_CONN["list"] or [])], "at": _CONN["at"], "running": _CONN["running"]}
+        __import__("threading").Thread(target=_connectors_read, args=(refresh,), daemon=True).start()
+    return {"list": [{**c, "perm": _permission(c["name"])} if c["kind"] == "connector" else c for c in (_CONN["list"] or [])], "at": _CONN["at"], "running": _CONN["running"], "failed": bool(_CONN.get("failed"))}
 
 
 # ---------- 허가: 에이드와 Claude Code가 각 커넥터에 대해 어디까지 되는지 (실제 규칙 파일에서 읽는다) ----------
@@ -298,6 +296,33 @@ def _names_something(phrase):
     return any(w not in _GENERIC for w in ws)
 
 
+def _card(c):
+    """What the Skills page shows of a skill: its words and its steps (aide skills-real/<id>/card.json, or a project
+    manifest's shortcuts[].card). "does" is for aide scripts/test-skill-steps.mts, which holds the card to the code."""
+    if not isinstance(c, dict) or not c.get("steps"):
+        return None
+    return {**c, "steps": [{k: v for k, v in s.items() if k != "does"} for s in c["steps"]]}
+
+
+def _fast_groups():
+    """Fast-path id -> the project it belongs to, read from the project manifests (<aide repo>/packs/*/aide-pack.json,
+    "shortcuts"[].id), and its card there. An id no manifest claims is general: usable any time."""
+    from .packs import PACKS  # packs.py imports this module
+    out = {}
+    for f in sorted(PACKS.glob("*/aide-pack.json")):
+        m = _read_json(f, {})
+        mine = {s["id"]: s for s in m.get("shortcuts") or [] if s.get("id")}
+        if not mine:
+            continue
+        # the name of the project's own screen ("Job Apply") where it has one, else the project's name
+        screen = next((s.get("manifest") for s in m.get("screens") or [] if s.get("manifest")), None)
+        n = (_read_json(f.parent / screen, {}) if screen else {}) or m
+        for i, s in mine.items():
+            out[i] = ({"id": m.get("id") or f.parent.name, "name_ko": n.get("name_ko") or f.parent.name,
+                       "name_en": n.get("name_en") or f.parent.name}, _card(s.get("card")))
+    return out
+
+
 def fast_words():
     """What goes straight to code with no model deciding (2026-12-04): the shortcuts in aide/applicant.py SKILL_MEMORY and the
     skills the live Aide loads (skills-real, whole-sentence patterns, in every mode since aide D98; the old film set skills/
@@ -315,12 +340,17 @@ def fast_words():
     for f in sorted(d.glob("*/SKILL.md")):
         sk = _skill_md(f)
         if sk:
-            row = {"id": sk["name"], "kind": "skill", "patterns": list(sk["intents"].values()), "source": str(f.relative_to(AIDE_DIR))}
+            row = {"id": sk["name"], "kind": "skill", "patterns": list(sk["intents"].values()), "source": str(f.relative_to(AIDE_DIR)),
+                   "card": _card(_read_json(f.parent / "card.json", {}))}
             if sk["name"] == "replay":  # the skills the user recorded and saved: their own words start them
                 home, _ = aide_home()
                 row["saved"] = [{"name": j.get("name") or g.parent.name, "triggers": [str(t) for t in (j.get("triggers") or []) if _names_something(str(t))][:6]}
                                 for g in sorted((home / "skills").glob("*/steps.json")) for j in [_read_json(g, {})]]
             out.append(row)
+    groups = _fast_groups()
+    for row in out:
+        if row["id"] in groups:
+            row["group"], row["card"] = groups[row["id"]]
     return out
 
 
@@ -709,39 +739,53 @@ def drawer_edit(body):
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
-_TITLES = {}  # session file -> (mtime, title)
+_TITLES = {}  # session file -> (size already searched, title)
 
 
 def _session_title(session_file):
-    """Claude Code's own title for a session (the last "ai-title" line of its file), cached by mtime."""
-    try:
-        mt = session_file.stat().st_mtime
-    except OSError:
-        return ""
-    hit = _TITLES.get(str(session_file))
-    if hit and hit[0] == mt:
-        return hit[1]
-    title = ""
+    """Claude Code's own title for a session (the last "ai-title" line of its file). Searched from the end, and after the
+    first time only in what was added since: the open session's file is hundreds of MB and grows all the time (2026-12-27)."""
+    key = str(session_file)
+    done, title = _TITLES.get(key, (0, ""))
     try:
         with open(session_file, "rb") as fh:
-            for raw in fh:
-                if b'"ai-title"' in raw:
+            size = os.fstat(fh.fileno()).st_size
+            if size == done:
+                return title
+            if size < done:  # written again from the start
+                done, title = 0, ""
+            with mmap.mmap(fh.fileno(), size, access=mmap.ACCESS_READ) as m:
+                end = m.rfind(b"\n") + 1  # a line still being written is searched next time
+                at = m.rfind(b'"ai-title"', done, end)
+                while at >= 0:
+                    start = m.rfind(b"\n", 0, at) + 1
                     try:
-                        title = json.loads(raw).get("aiTitle") or title
-                    except ValueError:
-                        pass
-    except OSError:
-        pass
-    _TITLES[str(session_file)] = (mt, title)
+                        found = json.loads(m[start:m.find(b"\n", at)]).get("aiTitle")
+                    except (ValueError, AttributeError):
+                        found = None
+                    if found:
+                        title = found
+                        break
+                    at = m.rfind(b'"ai-title"', done, start)
+    except (OSError, ValueError):  # gone, or empty
+        return title
+    _TITLES[key] = (max(end, done), title)
     return title
+
+
+_SESSION_FILES = {}  # session id -> its file
 
 
 def _find_session_file(session):
     if not _UUID.match(session):
         return None
+    f = _SESSION_FILES.get(session)  # a session's file never moves; over a thousand folders to look through otherwise
+    if f and f.is_file():
+        return f
     for d in (Path.home() / ".claude" / "projects").glob("*"):
         f = d / f"{session}.jsonl"
         if f.is_file():
+            _SESSION_FILES[session] = f
             return f
     return None
 

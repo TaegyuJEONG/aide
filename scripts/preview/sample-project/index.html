@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soup Shelf</title>
+<style>
+body{font:17px/1.5 ui-serif,Georgia,serif;max-width:560px;margin:48px auto;padding:0 20px;color:#171717;background:#fff}
+h1{margin:0 0 4px}p{margin:0 0 20px;color:#555}
+input{width:100%;box-sizing:border-box;font:inherit;padding:10px 14px;border:1px solid #bbb;border-radius:10px}
+ul{list-style:none;padding:0}li{padding:12px 2px;border-bottom:1px solid #e5e5e5}li span{color:#777;font-size:14px;margin-left:8px}
+</style>
+<h1>Soup Shelf</h1>
+<p>Your saved recipes. Type to find one.</p>
+<input id="q" type="search" placeholder="Search your recipes" aria-label="Search your recipes">
+<ul id="list"></ul>
+<p id="none" hidden>No recipe matches that.</p>
+<script src="recipes.js"></script>
+<script src="app.js"></script>

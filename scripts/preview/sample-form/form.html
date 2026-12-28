@@ -1,0 +1,101 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sample program application</title>
+<style>
+body{font:15px/1.45 -apple-system,system-ui,sans-serif;max-width:620px;margin:28px auto;padding:0 22px;color:#171717;background:#fff}
+h1{font-size:22px;margin:0 0 4px}p.sm{margin:0 0 18px;color:#666}
+label,legend{display:block;font-weight:600;margin:16px 0 5px;padding:0}fieldset{border:0;margin:0;padding:0}fieldset label{display:inline-block;font-weight:400;margin:0 18px 0 0}
+input:not([type=radio]):not([type=checkbox]),textarea,select{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid #c9c9c9;border-radius:8px;background:#fff}
+textarea{height:96px}.check{display:flex;gap:8px;font-weight:400;align-items:flex-start}
+.now{outline:3px solid #171717;outline-offset:2px}.note{font-size:13px;color:#666;margin:4px 0 0}button:disabled{opacity:.35}
+button{font:inherit;font-weight:650;margin:22px 0;padding:10px 26px;border:0;border-radius:99px;background:#171717;color:#fff}
+</style>
+<body>
+<section id="signin" hidden>
+  <h1>Sign in to apply</h1><p class="sm">A sample page. It is not a real program, and nothing is sent.</p>
+  <p>A real program asks for your email and password here. This sample asks for neither: just press Sign in.</p>
+  <form id="in"><button type="submit">Sign in</button></form>
+</section>
+<section id="apply" hidden>
+  <h1>Application</h1><p class="sm">A sample page. It is not a real program, and nothing is sent.</p>
+  <form id="app">
+    <label for="first">First name *</label><input id="first" name="first" required>
+    <label for="company">Company name *</label><input id="company" name="company" required maxlength="80">
+    <label for="short">What it does, in 50 characters</label><input id="short" name="short" maxlength="50">
+    <label for="url">Web address or demo</label><input id="url" name="url" type="url">
+    <label for="country">Country *</label>
+    <select id="country" name="country" required><option value="">Select a country</option><option value="fr">France</option><option value="de">Germany</option><option value="pt">Portugal</option><option value="gb">United Kingdom</option><option value="us">United States</option></select>
+    <label for="what">What are you making? *</label><textarea id="what" name="what" required></textarea>
+    <label for="why">The problem, and why it matters</label><textarea id="why" name="why"></textarea>
+    <label for="team">Team</label><textarea id="team" name="team"></textarea>
+    <label for="users">How many people use it now? *</label><input id="users" name="users" required>
+    <fieldset><legend>Is it making money yet? *</legend><label><input type="radio" name="money" value="yes" required> Yes</label><label><input type="radio" name="money" value="no"> No</label></fieldset>
+    <label for="cv">CV</label><input id="cv" name="cv" type="file" accept=".pdf">
+    <label for="deck">Pitch deck</label><input id="deck" name="deck" type="file" accept=".pdf">
+    <label class="check"><input type="checkbox" name="terms" required> <span>I agree to the terms of this sample program.</span></label>
+    <button type="submit">Submit application</button>
+  </form>
+</section>
+<p class="note" id="mine" hidden></p>
+<section id="done" hidden><h1>Thank you for your application</h1><p class="sm">This is a sample page, so nothing was sent anywhere.</p></section>
+<script>
+// Who signed in and who pressed Submit is kept by the preview, as a site keeps a session: a press in the walk's own window
+// is seen here too.
+const at = (p) => new URL(p, location.href).href;
+const press = (what) => fetch(at("press?what=" + what), { method: "POST" }).then(draw);
+async function draw() {
+  let s = { signed: false, sent: false };
+  try { s = await (await fetch(at("state"), { cache: "no-store" })).json(); } catch (_) {}
+  signin.hidden = s.signed || s.sent; apply.hidden = !s.signed || s.sent; done.hidden = !s.sent;
+}
+document.getElementById("in").onsubmit = (e) => { e.preventDefault(); press("signin"); };
+// (the page itself refuses a Submit with a required box empty or the terms not ticked)
+let saving = Promise.resolve();
+document.getElementById("app").onsubmit = (e) => { e.preventDefault(); saving.then(() => press("submit")); };
+draw(); setInterval(draw, 400);
+// ?view=1: the same page as the walk's window shows it. Aide fills its own copy in a hidden browser; this one shows what
+// is in there, and its two buttons are the user's own presses.
+const view = new URLSearchParams(location.search).has("view"), plain = (t) => String(t || "").replace(/\*/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+let shown = "";
+if (view) {
+  const go = document.querySelector("#app button");
+  go.disabled = true;
+  // every box can be changed here. A change goes into Aide's copy of the form as the person's own typing, and Aide leaves it so.
+  let pending = 0;
+  const value = (e) => e.type === "radio" ? e.parentElement.textContent.trim() : e.tagName === "SELECT" ? (e.value ? e.options[e.selectedIndex].text : "") : e.value;
+  document.getElementById("app").addEventListener("change", (ev) => {
+    const e = ev.target, id = e.dataset.box;
+    if (!id || e.type === "file" || e.type === "checkbox") return;
+    pending++;
+    const send = fetch("/act", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ correct: { id, text: value(e) } }) }).catch(() => {});
+    // a moment more: what the walk's window is told next already has it
+    saving = Promise.all([saving, send.then(() => new Promise((done) => setTimeout(done, 500)))]).then(() => { pending--; });
+  });
+  window.aideShow = (f) => {
+    go.disabled = f.phase !== "ready";
+    mine.hidden = f.phase === "signin" || !!f.sent;
+    mine.textContent = f.phase === "ready" ? "Check each answer. You can change any of them. Only you press Submit." : "Aide fills these boxes. You can change any of them.";
+    for (const b of f.boxes || []) {
+      const label = [...document.querySelectorAll("#app > label:not(.check), #app legend")].find((l) => plain(l.textContent) === plain(b.label));
+      if (!label) continue;
+      const e = label.htmlFor ? document.getElementById(label.htmlFor) : null, v = b.answer || "";
+      for (const c of e ? [e] : label.parentElement.querySelectorAll("input")) c.dataset.box = b.id;
+      // never over what the person is changing now
+      const busy = pending > 0 || (e || label.parentElement).contains(document.activeElement) && document.hasFocus() && (!e || e.type !== "file");
+      if (e && e.type === "file") {
+        // the file Aide added is named; an empty "No file chosen" box above it would say the opposite
+        let n = e.nextElementSibling; if (!n || n.className !== "note") e.after(n = Object.assign(document.createElement("p"), { className: "note" }));
+        n.textContent = v ? `Added: ${v}` : ""; e.style.display = v ? "none" : "";
+      } else if (busy) {}
+      else if (!e) for (const r of label.parentElement.querySelectorAll("input")) r.checked = plain(r.value) === plain(v);
+      else if (e.tagName === "SELECT") e.value = [...e.options].find((o) => plain(o.text) === plain(v) || plain(o.value) === plain(v))?.value ?? "";
+      else if (e.value !== v) e.value = v;
+      (e || label.parentElement).classList.toggle("now", f.at === b.id);
+      if (f.at === b.id && shown !== b.id) { shown = b.id; label.scrollIntoView({ block: "center" }); }
+    }
+    if (f.phase === "ready" && shown !== "end") { shown = "end"; go.scrollIntoView({ block: "center" }); }
+  };
+}
+</script>
+</body>

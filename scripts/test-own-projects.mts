@@ -118,6 +118,7 @@ if (val("--input-format") === "stream-json") {
 `);
 chmodSync(standIn, 0o755);
 process.env.VS_CLAUDE = standIn;
+process.env.VS_GH = "/usr/bin/false"; // never the real gh
 const lines = (f: string): any[] => { try { return readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const calls = (kind: string) => lines(LOG).filter((c) => c.kind === kind);
 const lastWorker = () => calls("worker").at(-1), lastTools = () => lines(TOOLS).at(-1);
@@ -143,13 +144,14 @@ bus.on("event", (e: any) => { if (e.type === "role" || e.type === "role_end") ca
 const switchOff = (home: string, ...off: { cwd: string; name: string }[]) => writeFileSync(join(home, "me", "claude-projects.json"),
   JSON.stringify({ projects: code.map((p) => ({ slug: slugOf(p.cwd), slugs: [slugOf(p.cwd)], cwd: p.cwd, name: p.name, on: !off.some((o) => o.cwd === p.cwd) })) }));
 let n = 0;
-/** A clean Aide home. firstRun: on the welcome page's step where the user says the first task */
+/** A clean Aide home. firstRun: a home whose first run has just ended (the first run no longer takes a project request: its last
+ *  step has three starts of its own, scripts/test-first-job.mts) */
 function clean(o: { firstRun?: boolean; off?: (typeof bakery)[] } = {}) {
   const home = join(HOME, `aide-${n++}`);
   process.env.AIDE_HOME = home;
   mkdirSync(join(home, "me"), { recursive: true });
   if (o.off) switchOff(home, ...o.off);
-  if (o.firstRun) writeFileSync(join(home, "me", "first-run.json"), JSON.stringify({ started_at: "x", step: "yours", view: "folders", path: "continue" }));
+  if (o.firstRun) writeFileSync(join(home, "me", "first-run.json"), JSON.stringify({ started_at: "x", step: "done" }));
   forget();
   return home;
 }
@@ -182,7 +184,7 @@ let home = clean({ firstRun: true, off: [diary] });
 let was = pages(), c = aide();
 ok("the newest folder is not the one that is named", UP.folders()[0].name === "garden");
 let h = await speak(c, "Fix the title in my bakery project");
-ok("the first request, in the first run: only the named, older project changed", changed(was) === "bakery", changed(was));
+ok("the first request after the first run: only the named, older project changed", changed(was) === "bakery", changed(was));
 ok("the project is said before the work starts", h[0]?.includes("bakery") && !h[0].includes("garden"), h);
 ok("its project entry was made by code: name, folder, two ready workers", (() => { const p = mem.findPack("bakery") as any; return p?.repos?.[0] === bakery.cwd && p.roles.join() === "Builder,Reader"; })());
 ok("nothing was made for the project that was not used", !mem.findPack("garden"));

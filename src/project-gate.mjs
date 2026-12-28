@@ -68,6 +68,64 @@ export function plainAddress(u) {
     && (a.search + a.hash).length <= 100 && a.href.length <= 300;
 }
 
+// ---------------------------------------------------------------- a job the user can undo (cfg.undo)
+
+/** Folders Undo takes no copy of (first-job-undo.ts SKIPPED), without those that are made again by themselves */
+const NOT_COPIED = /(^|\/)(node_modules|\.venv|venv|\.next|\.nuxt|target|\.cache)(\/|$)/i;
+const HISTORY = "Aide: the user can undo this job, so the version history is not changed here (no commit, stash, reset, checkout, switch, restore, clean, rebase, merge, pull, push, branch, tag, config or worktree change). status, diff, log and show are fine. Leave saving a version to the user.";
+const GONE = "Aide: Undo could not bring that back (the version history, or a folder it keeps no copy of), so it is not deleted or moved. Leave it, or delete single files you made.";
+/** git's subcommand and what may follow it, for the ones that only read */
+const flags = (re) => (a) => a.every((x) => re.test(x));
+const READING = {
+  status: null, diff: null, log: null, show: null, "rev-parse": null, "rev-list": null, "ls-files": null, "ls-tree": null, "cat-file": null, blame: null, grep: null, describe: null, shortlog: null, "merge-base": null, "for-each-ref": null, "show-ref": null, "check-ignore": null, version: null, help: null,
+  branch: (a) => a.some((x) => /^(--list|--contains|--merged|--no-merged|--points-at)$/.test(x)) ? !a.some((x) => /^-[dDmMcCfu]|^--(delete|move|copy|force|set-upstream|unset-upstream|edit-description)/.test(x)) : flags(/^(-a|-r|-v|-vv|--all|--remotes|--verbose|--show-current|--sort=.*|--format=.*|--no-color|--color.*)$/)(a),
+  tag: (a) => a.some((x) => /^(-l|--list)$/.test(x)) ? !a.some((x) => /^-[dfasm]|^--(delete|force|annotate|sign|message)/.test(x)) : flags(/^(-n\d*|--sort=.*|--format=.*)$/)(a),
+  remote: (a) => !a.length || /^(-v|--verbose|show|get-url)$/.test(a[0]),
+  stash: (a) => /^(list|show)$/.test(a[0] ?? ""),
+  reflog: (a) => !a.length || a[0] === "show" || a[0].startsWith("-"),
+  worktree: (a) => a[0] === "list",
+  submodule: (a) => !a.length || a[0] === "status",
+  config: (a) => a.some((x) => /^(--get(-all|-regexp|-urlmatch)?|-l|--list)$/.test(x)),
+};
+/** Why this command of an undoable job is turned down, or null. It reads the words, so `sh -c`, xargs, env prefixes and full
+ *  paths are seen too. What a script does inside is stopped by the sandbox (no writes in .git), not here. */
+export function breaksUndo(command, cwd) {
+  const flat = String(command).replace(/\\\n/g, " ").replace(/\\(.)/g, "$1").replace(/["']/g, "");
+  if (/\b(which|command -v|type -p)\s+git\b|(^|[\s;&|])\w+=(\S*\/)?git(?=[\s;&|]|$)/.test(flat)) return HISTORY;
+  const root = real(cwd);
+  for (const part of flat.split(/[;&|\n()`{}]+|\$\(/)) {
+    const w = part.trim().split(/[\s<>]+/).filter(Boolean), names = w.map((x) => x.slice(x.lastIndexOf("/") + 1).toLowerCase());
+    // a shell that takes its commands from a pipe
+    if (/^(sh|bash|zsh)$/.test(names[0] ?? "") && w.slice(1).every((x) => x.startsWith("-") && x !== "-c") && /\bgit\b/.test(flat)) return HISTORY;
+    for (let i = 0; i < w.length; i++) {
+      if (/^git-[a-z]/.test(names[i]) && w[i].includes("/")) return HISTORY;
+      if (names[i] !== "git") continue;
+      let k = i + 1;
+      for (; k < w.length && w[k].startsWith("-"); k++) {
+        if (/^(-c$|--config-env|--exec-path=)/.test(w[k])) return HISTORY;
+        if (/^(-C|--git-dir|--work-tree|--namespace)$/.test(w[k])) k++;
+      }
+      const sub = w[k];
+      if (sub === undefined) continue;
+      if (!Object.hasOwn(READING, sub) || (READING[sub] && !READING[sub](w.slice(k + 1).filter((x) => !/^\d*$/.test(x))))) return HISTORY;
+    }
+    const then = (n) => (names.includes(n) ? w[names.indexOf(n) + 1] : "");
+    if (then("cargo") === "clean" || then("npm") === "ci") return GONE;
+    const del = names.findIndex((n) => /^(rm|rmdir|mv|unlink|shred|trash)$/.test(n)), found = names.includes("find") && (w.includes("-delete") || del >= 0);
+    if (del < 0 && !found) continue;
+    const args = w.slice((found ? names.indexOf("find") : del) + 1).filter((x) => !x.startsWith("-") && x !== "+");
+    const deep = found || names[del] === "mv" || w.some((x) => /^-[a-zA-Z]*[rR]|^--recursive$/.test(x));
+    for (const x of args) {
+      if (/(^|\/)\.git(\/|$)/i.test(x)) return GONE;
+      if (!deep) continue;
+      if (names[del] === "mv" && x !== args[0]) continue; // where it goes to
+      // the project itself or above it, or everything in it
+      if (NOT_COPIED.test(x) || /^(\.\/)?(\.\*|\*)\/?$/.test(x) || inside(root, real(resolve(cwd, tilde(x))))) return GONE;
+    }
+  }
+  return null;
+}
+
 /** cfg: { cwd, access: "read" | "change", web, extra: folders it may also read, home }. null: allowed (the sandbox still
  *  holds), else why not. */
 export function decideWorker(input, cfg) {
@@ -81,6 +139,8 @@ export function decideWorker(input, cfg) {
   const cwd = String(input?.cwd ?? cfg.cwd), off = offPlaces(cfg.home).map(real);
   if (tool === "Bash") {
     if (touches(String(ti.command ?? ""), cwd, off, true)) return OFF;
+    const lost = cfg.undo ? breaksUndo(ti.command ?? "", cwd) : null;
+    if (lost) return lost;
     return firstRunGate(input);
   }
   const roots = [cfg.cwd, ...(WRITES.has(tool) ? [] : cfg.extra ?? [])].map(real);
@@ -92,6 +152,7 @@ export function decideWorker(input, cfg) {
     if (!roots.some((d) => inside(r, d))) return "Aide: this worker stays in its own project folder. Leave that file, and say so if it is needed.";
     if (deep && off.some((o) => inside(o, r))) return "Aide: a switched-off project is inside that folder. Search in a narrower folder.";
     if (WRITES.has(tool) && /(^|\/)\.git(\/|$)/.test(r.slice(real(cfg.cwd).length))) return "Aide: the version history's own files are not written directly.";
+    if (cfg.undo && WRITES.has(tool) && NOT_COPIED.test(r.slice(real(cfg.cwd).length))) return "Aide: Undo keeps no copy of that folder, so nothing in it is changed. Change the project's own files.";
     if (cfg.web && SECRET.test(r)) return "Aide: a worker that reads the web does not open keys and passwords.";
   }
   return null;

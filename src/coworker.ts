@@ -59,13 +59,15 @@ import { Archive, due, gone } from "./box-tidy.js";
 import { followersOf, nowText, type Facts as SettleFacts } from "./settled.js";
 import * as firstRunCard from "./first-run-card.js";
 import * as firstRunTalk from "./first-run-talk.js";
+import * as firstRunButtons from "./first-run-buttons.js";
+import { jobNow } from "./first-job.js";
 import { row as jobRow } from "./cc/project-cards.js";
 import { ensure as ownProject } from "./user-projects.js";
 import { frontNow } from "./cc/page.js";
 import { waitForPort } from "./port-wait.js";
 import { asksToSend, revoke as revokeSendYes } from "./cc/sendgate.mjs";
 import { launchDedicatedChrome } from "./dedicated.js";
-import { openTabSafe } from "./cdp.js";
+import { aidePoint, evaluate, openTabSafe, waitFor, activate } from "./cdp.js";
 import { AIDE_ROOT } from "./install-root.js";
 /** when this Aide started: what was asked before it was asked before a restart (src/settled.ts) */
 const BOOT_AT = Date.now() - Math.round(process.uptime() * 1000);
@@ -344,6 +346,12 @@ let spokenSoFar: string[] = [];
 const forVoice = (t: string) => t.replace(/[*_`#]/g, "").trim(); // voice.ts의 enqueue가 하는 손질과 같다
 /** The first run's lines: each stands alone on the card, not under the ones said before it */
 function sayAlone(l: string) { if (!isSpeaking() && !held.length) { queued = []; queuedBy = []; spokenSoFar = []; } say(l); }
+/** Aide's own lines of a phase that is over: the one being said is cut, the waiting ones are dropped (roles keep theirs) */
+function quietFirstRun() {
+  held = held.filter((h) => h.by);
+  if (isSpeaking()) holdUnspoken();
+  held = held.filter((h) => h.by);
+}
 function speakLine(text: string, by?: string) {
   // the lock's last line before the voice (src/en-guard.mjs): every sentence, streamed or whole, passes here
   if (isEn() && !(koreanAsked && !by)) text = enOnly(text, "");
@@ -368,7 +376,10 @@ function caption() {
   extra.sayBy = null; // every word is in Aide's box now (role boxes carry no words)
   ui("speaking", list.join(" "));
 }
+/** The first run: when the sound of its line said last began, and how long it lasts if it is one piece (null: not yet) */
+let lineSound: { at: number; ms?: number } | null = null, lineText = "";
 onSentenceStart((text, speechMs, startAt) => {
+  lineSound ??= { at: startAt, ms: text === lineText && speechMs ? speechMs : undefined };
   spokenSoFar.push(text);
   extra.sayMs = speechMs || null; // 자막이 이 문장을 이 시간 동안 따라간다 (2026-12-02: 고정 글자 속도는 목소리보다 35% 앞섰다)
   extra.sayAt = startAt; // 소리가 시작할 시각: 글은 그보다 먼저 와서, 줄이 먼저 올라오고 낱말이 소리보다 조금 먼저 진해진다
@@ -543,6 +554,7 @@ console.log(`대시보드: ${startDashboard({
     if (id.startsWith("close:")) return Promise.resolve(closeBox(id.slice(6))); // 상자의 ✕
     if (/^inbox:(now|show|tell)/.test(id) && (isSpeaking() || explaining())) { tour.stop(); narration.clear(); brain.readAsk(null); stopSpeaking(); } // 고른 것을 먼저 읽는다
     if (id.startsWith("inbox:")) return Promise.resolve(inbox.press(id)); // 끝난 일 보고 줄의 "지금 듣기 · 넘기기"
+    if (id.startsWith("fr:")) return Promise.resolve(!!firstRunButtons.press(decodeURIComponent(id.slice(3)), { deps: firstRunDeps(), hear: (t) => void handle(t), quiet: quietFirstRun })); // a choice of the first run
     if (id.startsWith("resume:")) return Promise.resolve(resume.press(id)); // 끊긴 일의 "이어서 하기 · 그만두기"
     // 역할 상자의 답 버튼: 읽던 물음은 그만 읽고, 그 앞의 Aide 물음은 대답받은 것으로 본다
     if (id.startsWith("ask:") && isSpeaking()) stopSpeaking();
@@ -718,8 +730,9 @@ function syncUnheard() {
   brain.stopTask = (id) => isExample(id) ? closeBox(id) : id.startsWith("first-run-") ? firstRunTalk.cancel() : stopTask(id);
   inbox.press = (id) => {
     if (!id.endsWith(`:${firstRunCard.EXAMPLE_ROW}`)) return press(id);
-    stopSpeaking(); // the example Designer's "Tour, Tell me, Skip"
-    return firstRunCard.move("yours/", id.startsWith("inbox:skip:") ? "yours/folders" : "yours/t1");
+    const s = firstRunCard.step(); // the example Designer's "Tour, Tell me, Skip"
+    if (id.startsWith("inbox:tell:")) { if (isSpeaking()) stopSpeaking(); return firstRunTalk.tellMe(firstRunDeps()); }
+    return !!s && s.step === "yours" && firstRunCard.move(firstRunCard.keyOf(s), id.startsWith("inbox:skip:") ? "start/pick" : "yours/t1");
   };
 }
 /** 상자 닫기 = "안 할래" (2026-12-07, 이유: 하지 않겠다고 한 것은 닫을 수 있게). 상자의 ✕와 메인의
@@ -745,7 +758,9 @@ function closeBox(id: string): boolean {
 qfloor.own("box", (_a, q) => (closeBox(q.id) ? "그 상자를 닫았어. 그 일은 하지 않기로 한 거야: 이어서 하지 마." : false));
 type Offer = { task: string; label: string; role: string };
 const offers = new Map<string, Offer>();
-function pushOffers() { const l = [...offers.values()].slice(-3); uiPatch({ offers: l.length ? l : null } as any); }
+/** The first run's choices on the card (src/first-run-buttons.ts): while there are any, they are the card's buttons */
+let firstRunChoices: Offer[] = [];
+function pushOffers() { const l = firstRunChoices.length ? firstRunChoices : [...offers.values()].slice(-3); uiPatch({ offers: l.length ? l : null } as any); }
 function pushRoles() {
   const list = [...roles.values()].map((r) => ({ ...r, steps: r.steps.slice(-30) }));
   uiPatch({ roles: list.length ? list : null } as any);
@@ -915,12 +930,12 @@ function dressFirstRun(key: string) {
   const look = firstRunCard.lookOf(key), was = JSON.stringify([...roles.values()].filter((r) => isExample(r.id)));
   firstRunLeads = firstRunTalk.leading();
   activity = activity.filter((x) => x.id !== "first-run" && (x.kind !== "memory" || key === "name/hi"));
-  if (["see/", "project/", "change/", "yours/folders"].includes(key)) { heard = ""; shots = []; uiPatch({ shot: null, shots: null } as any); } // a new part: the last words and picture go
-  if (look) activity.unshift({ id: "first-run", kind: "action", icon: `sf:${look.icon}`, title: look.title, count: 1, details: [], state: "run" });
+  if (["see/", "project/", "project/programs", "change/", "start/pick"].includes(key)) { heard = ""; shots = []; uiPatch({ shot: null, shots: null } as any); } // a new part: the last words and picture go
+  if (look) activity.unshift({ id: "first-run", kind: "action", icon: `sf:${look.icon}`, title: look.title, count: 1, details: [], state: look.over ? "done" : "run" });
   for (const id of [...roles.keys()]) if (isExample(id)) roles.delete(id);
   for (const c of firstRunCard.exampleCards(key).reverse()) roles.set(c.id, { ...c, since: Date.now() });
   uiPatch({ activity: activity.length ? activity : null, turnAt, why: look?.why ?? null, keyhint: look?.hint ?? null,
-    ...(key === "yours/go" ? {} : { pack: look?.pack ?? null }) } as any); // at "go" the tab is the user's own project
+    ...(key === "start/job" || key === "start/end" ? {} : { pack: look?.pack ?? null }) } as any); // at the job the tab is the user's own project
   if (was !== JSON.stringify([...roles.values()].filter((r) => isExample(r.id)))) pushRoles();
 }
 /** The card of the user's first request (src/first-run-talk.ts doTask), the same as any role's: in Aide's box and, by its line
@@ -930,7 +945,7 @@ const noteJob = (t: taskLog.Task) => { try { taskLog.record(t); } catch (e: any)
 const firstJob: firstRunTalk.Deps["job"] = {
   start: (j) => {
     let pack = j.pack;
-    try { pack = ownProject(j.cwd)?.name ?? pack; } catch {} // a new folder becomes a project now, so the board has a tab for it
+    if (!j.known) try { pack = ownProject(j.cwd)?.name ?? pack; } catch {} // a new folder becomes a project now, so the board has a tab for it
     const t: taskLog.Task = { id: j.id, at: new Date().toISOString(), status: "running", pack, role: j.role, model: j.model, goal: j.asked.slice(0, 120), words: j.asked, cwd: j.cwd, session_file: "", resume: "", runner: "project", aide: process.pid };
     firstLines.set(j.id, t); noteJob(t);
     emit({ type: "role", text: `${j.pack} · ${j.role}`, pack: j.pack, role: j.role, model: j.model, task: j.id, title: j.title, gather: false } as any);
@@ -1166,8 +1181,7 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string } = 
     // First run (src/first-run-talk.ts): while the welcome page is on, its two paths take the words (a task, the answer to
     // a task's question, "where were we?"). On a home where the first run is over this is null at once and nothing changes.
     // The work runs on without holding the turn: the user can talk (to the normal Aide) or say stop while it runs.
-    const fr = o.plain ? null : firstRunTalk.heard(text, { say: sayAlone, card: (l) => ui("thinking", l), openPreview: openInAideChrome, front: frontNow,
-      see: () => brain.snap().then((s) => s?.png ?? null), remembered: (l) => emit({ type: "memory", title: l, text: l } as any), job: firstJob });
+    const fr = o.plain ? null : firstRunTalk.heard(text, { ...firstRunDeps(), see: () => brain.snap().then((s) => s?.png ?? null) });
     if (fr) {
       emit({ type: "turn", text });
       emit({ type: "heard", text });
@@ -1266,24 +1280,51 @@ function launchHelper() {
 let quitting = false;
 setTalkKey(); // right Command is the talk key (installed Aide only)
 if (!NO_HELPER) launchHelper();
-// First run (src/first-run-talk.ts): Aide leads the eight steps. It says each place's line once and moves on; the card shows
+// First run (src/first-run-talk.ts): Aide leads the nine steps. It says each place's line once and moves on; the card shows
 // what it does now, why, the key to hold, and the played role cards. Only while the first run is on: elsewhere it stops at once.
 firstRunLeads = firstRunTalk.leading();
-firstRunTalk.watch(sayAlone, 300, {
+firstRunTalk.watch((l) => { lineSound = null; lineText = forVoice(l); sayAlone(l); }, 100, {
   away: (on) => uiPatch({ away: on || null } as any),
   speaking: () => isSpeaking() || held.length > 0,
+  sound: () => lineSound,
   busy: () => userTalking() || inTurn > 0,
-  hush: () => stopSpeaking(),
   show: (l) => { if (!floor && lastMode === "idle") ui("idle", l); },
-  quiet: (l) => { if (!floor) ui("idle", l); },
   dress: dressFirstRun,
 });
+// the presses on the last page and on Program Apply's own page (src/first-job.ts), also after the first run
+firstRunTalk.watchJob(firstRunDeps());
 qfloor.onAsked(() => { firstRunTalk.dropSend(); });
+// the choices of the first run follow the engine: "Which program first?", Allow, Keep or Undo, the ways back
+const showChoices = () => {
+  const next = firstRunButtons.buttons().filter((b) => b.id !== "stop").map((b) => ({ task: `fr:${encodeURIComponent(b.id)}`, label: b.label, role: "" }));
+  if (JSON.stringify(next) === JSON.stringify(firstRunChoices)) return;
+  firstRunChoices = next;
+  pushOffers();
+};
+setInterval(() => { try { showChoices(); } catch (e: any) { console.log(`  (first run choices: ${e?.message ?? e})`); } }, 300).unref();
 // the real connector list, once at start (about 15 s, in the background)
+/** What the first run's work is given: the voice, the card, pages in Aide's own Chrome, role cards */
+function firstRunDeps(): firstRunTalk.Deps {
+  return { say: sayAlone, quiet: quietFirstRun, speaking: () => isSpeaking() || held.length > 0, card: (l) => ui("thinking", l), openPreview: openInAideChrome, point: pointInAideChrome, front: frontNow, open: async (url: string) => { spawn("open", [url], { stdio: "ignore" }).on("error", () => {}); },
+    see: () => brain.snap().then((s) => s?.png ?? null), remembered: (l) => emit({ type: "memory", title: l, text: l } as any), job: firstJob };
+}
+/** A page of the last step, in Aide's own Chrome, with Aide's pointer on the words named. false: they were not found. */
+async function pointInAideChrome({ url, text }: { url: string; text?: string }): Promise<boolean> {
+  try {
+    const tab = await openInAideChrome(url);
+    // a change in the user's own project waits for Keep or Undo: they have to see it, so this once it comes to the front
+    if (jobNow()?.kind === "fix") await activate(tab);
+    if (!text) return true;
+    const el = `[...document.querySelectorAll("body *")].reverse().find((e) => e.innerText && e.innerText.includes(${JSON.stringify(text)}))`;
+    if (!(await waitFor(tab, `!!(${el})`, 8000))) return false;
+    await evaluate(tab, `(${el}).style.outline = "3px solid #111"`);
+    return await aidePoint(tab, el);
+  } catch (e: any) { console.log(`  (first run: could not point: ${e?.message ?? e})`); return false; }
+}
 /** Path A's first page, in a background tab of Aide's own Chrome (spec 8.5: never the user's browser, nothing comes forward) */
 async function openInAideChrome(url: string) {
   await launchDedicatedChrome(Number(process.env.VS_CDP_PORT ?? 9444), process.env.VS_BROWSER_PROFILE ?? resolve(AIDE_ROOT, "browser-data"));
-  await openTabSafe(url);
+  return openTabSafe(url);
 }
 // 받아쓰기는 Claude Code의 음성 입력이 먼저다: 구독 로그인으로 Anthropic 서버가 받아쓴다 (Claude 앱의 마이크와 같은 급).
 // 글이 안 오면 지금까지처럼 Whisper, 그다음 macOS. 끄려면 VS_CC_VOICE=0.

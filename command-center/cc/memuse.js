@@ -26,29 +26,33 @@ function muMoments(at) {
   return MU.data.moments.filter(m => (m.rows || []).some(r => r.mem && muMatch(r.mem, at))
     || (m.shortcuts || []).some(s => s.steps.some(st => st.mem.some(k => muMatch(k, at))))).map(m => m.id);
 }
-const muShortName = { talk: ["대화", "Talk"], role: ["역할", "Roles"], quick: ["단축어", "Shortcuts"], end: ["끝날 때", "When done"] };
+const muShortName = { talk: ["대화", "You talk"], role: ["역할", "A role works"], quick: ["단축어", "A shortcut runs"], end: ["끝날 때", "Work ends"] };
 function muWhereHtml(at) {
   const ms = muMoments(at);
   if (!ms.length) return "";
-  return `<span class="mu-where"><small>${tr("쓰는 곳", "Used")}</small>${ms.map(id =>
+  return `<span class="mu-where"><small>${tr("쓰는 곳", "Used when")}</small>${ms.map(id =>
     `<button data-mu-where="${esc(at)}" data-mu-moment="${id}">${esc(tr(...muShortName[id]))}</button>`).join("")}</span>`;
 }
 
 // ----- 쓰임 보기: 표 하나 (줄 = 기억, 칸 = 누가 언제), 그 아래 단축어 순서 -----
-const muChip = k => k.startsWith("-") ? `<span class="mu-chip off">${esc(muName(k))}</span>`
-  : `<button class="mu-chip" data-mu-open="${esc(k)}" title="${esc(tr("저장 보기에서 열기", "Open in Where it's kept"))}">${esc(muName(k))}</button>`;
-const muCols = [["talk", ["대화", "Talk"], ["에이드", "Aide"]], ["role", ["역할", "Roles"], ["맡은 일", "Handed work"]],
-  ["quick", ["단축어", "Shortcuts"], ["정해 둔 말", "Set phrases"]], ["end", ["끝나면", "When done"], ["남는 것", "What stays"]]];
+const muChip = k => k.startsWith("-") || (k === "me/taste" && !muHasSkills()) ? `<span class="mu-chip off">${esc(muName(k))}</span>`
+  : `<button class="mu-chip" data-mu-open="${esc(k)}" title="${esc(tr("저장 보기에서 열기", "Open what is saved"))}">${esc(muName(k))}</button>`;
+const muCols = [["talk", ["대화", "You talk"], ["에이드", "to Aide"]], ["role", ["역할", "A role works"], ["맡은 일", "on a job"]],
+  ["quick", ["단축어", "A shortcut runs"], ["정해 둔 말", "set words"]], ["end", ["끝나면", "Work ends"], ["남는 것", "what is saved"]]];
+/** no column for shortcuts when none is installed */
+const muColsHere = () => muCols.filter(([col]) => (muMoment(col) || {}).rows || ((muMoment(col) || {}).shortcuts || []).length);
 // 한 칸에 들어가는 것들: [{mark, text}]
 function muCell(mem, col) {
   const m = muMoment(col);
   if (m.rows) return m.rows.filter(r => r.mem === mem).map(r => ({ mark: r.mark, text: tr(...r.text) }));
   return m.shortcuts.flatMap(s => s.steps.filter(st => st.mem.includes(mem)).map(st => ({ mark: st.write ? "write" : "pull", text: `${tr(...s.name)}: ${tr(...st.text)}` })));
 }
+/** the music list is on the Skills tab: with no such tab here, its name opens nothing and is plain text */
+const muHasSkills = () => { const s = typeof svcOf === "function" && svcOf("aide"); return !!(s && s.views.some(v => v.id === "skills")); };
 function muLine(mem) {
-  const name = mem.startsWith("-") ? `<span class="mu-name off">${esc(muName(mem))}</span>`
-    : `<button class="mu-name" data-mu-open="${esc(mem)}" title="${esc(tr("저장 보기에서 열기", "Open in Where it's kept"))}">${esc(muName(mem))}</button>`;
-  const cells = muCols.map(([col, head]) => {
+  const name = mem.startsWith("-") || (mem === "me/taste" && !muHasSkills()) ? `<span class="mu-name off">${esc(muName(mem))}</span>`
+    : `<button class="mu-name" data-mu-open="${esc(mem)}" title="${esc(tr("저장 보기에서 열기", "Open what is saved"))}">${esc(muName(mem))}</button>`;
+  const cells = muColsHere().map(([col, head]) => {
     const items = muCell(mem, col);
     if (!items.length) return `<span class="mu-cell no" data-col="${col}"><i class="mu-no"></i></span>`;
     const marks = [...new Set(items.map(x => x.mark))];
@@ -85,7 +89,7 @@ async function muPeek(box, mem, col) {
     const link = g.go ? `<button class="mu-go" data-mu-go="${gos.push(g.go) - 1}">${tr("저장에서 보기", "See it where it's kept")} →</button>` : "";
     return `<div class="mu-group-now">${g.head ? `<small>${esc(g.head)}</small>` : ""}${g.lines.length ? `<ul>${g.lines.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`
       : g.head ? "" : `<small>${tr("아직 없어요.", "Nothing yet.")}</small>`}${g.more && g.lines.length ? `<em>${esc(tr(`그 밖에 ${g.more}개`, `${g.more} more`))}</em>` : ""}${link}</div>`;
-  }).join("") || `<p class="mu-none">${tr("따로 저장해 두지 않는 것이에요.", "Nothing is kept for this.")}</p>`;
+  }).join("") || `<p class="mu-none">${mem.startsWith("-") ? tr("따로 저장해 두지 않는 것이에요.", "This is not kept.") : tr("아직 없어요.", "Nothing here yet.")}</p>`;
   box.muGos = gos;
 }
 // 저장 보기의 바로 그 자리: 옆 패널을 그 항목까지 열고, 보여 줬던 줄을 밝힌다
@@ -114,23 +118,24 @@ function muMarkFound() {
 }
 function muShortcut(s) {
   const mems = [...new Set(s.steps.flatMap(x => x.mem))].filter(k => !k.startsWith("-"));
-  return `<details class="mu-sc" data-sc="${esc(s.id)}"${MU.sc.has(s.id) ? " open" : ""}><summary><b>${esc(tr(...s.name))}</b><span>${esc(tr(...s.say))}</span><em>${mems.length ? esc(tr(`기억 ${mems.length}`, `${mems.length} memories`)) : s.steps.some(x => x.mem.length) ? esc(tr("지도 밖", "Off the map")) : esc(tr("기억 안 읽음", "No memory"))}</em></summary>
+  return `<details class="mu-sc" data-sc="${esc(s.id)}"${MU.sc.has(s.id) ? " open" : ""}><summary><b>${esc(tr(...s.name))}</b><span>${esc(tr(...s.say))}</span><em>${mems.length ? esc(tr(`기억 ${mems.length}`, `uses ${mems.length}`)) : s.steps.some(x => x.mem.length) ? esc(tr("지도 밖", "nothing from here")) : esc(tr("기억 안 읽음", "uses none"))}</em></summary>
     <ol>${s.steps.map(st => `<li data-mem="${esc(st.mem.join(" "))}"><span>${esc(tr(...st.text))}</span>${st.mem.map(muChip).join("")}</li>`).join("")}</ol>
     ${s.note ? `<p>${esc(tr(...s.note))}</p>` : ""}</details>`;
 }
 function muUseHtml() {
   const d = MU.data;
   const legend = Object.entries(d.marks).map(([k, v]) => `<span><i class="mu-mark ${k}"></i>${esc(tr(...v))}</span>`).join("")
-    + `<span><i class="mu-no"></i>${esc(tr("안 씀", "Not used"))}</span><span class="mu-hint">${esc(tr("표시를 누르면 설명", "Press a mark for details"))}</span>`;
-  const head = `<div class="mu-line mu-head"><span></span>${muCols.map(([col, name, who]) => `<span id="mu-${col}"><b>${esc(tr(...name))}</b><small>${esc(tr(...who))}</small></span>`).join("")}</div>`;
+    + `<span><i class="mu-no"></i>${esc(tr("안 씀", "Not used"))}</span>`;
+  const head = `<div class="mu-line mu-head"><span></span>${muColsHere().map(([col, name, who]) => `<span id="mu-${col}"><b>${esc(tr(...name))}</b><small>${esc(tr(...who))}</small></span>`).join("")}</div>`;
   const groups = d.table.map(g => {
-    const lines = g.rows.map(muLine).join("");
+    const lines = g.rows.filter(k => muColsHere().some(([col]) => muCell(k, col).length)).map(muLine).join("");
     if (!g.fold) return `<div class="mu-sec">${lines}</div>`; // no title row (2026-12-08): a darker line parts the groups
     return `<button class="mu-fold" data-mu-fold aria-expanded="${!!MU.own}">${esc(tr(...g.group))}<small>${MU.own ? tr("접기", "Close") : tr("펼치기", "Open")}</small></button><div class="mu-own"${MU.own ? "" : " hidden"}>${lines}</div>`;
   }).join("");
   const q = muMoment("quick");
-  return `<div class="mu-legend">${legend}</div><div class="mu-table">${head}${groups}</div>
-    <section class="mu-box" id="mu-steps"><header><b>${esc(tr("단축어 순서", "Shortcut steps"))}</b><small>${esc(tr("누르면 펼쳐요", "Press to open"))}</small></header>${q.shortcuts.map(muShortcut).join("")}</section>`;
+  return `<h2 class="mw-t">${esc(tr("에이드가 기억을 쓰는 때", "When Aide uses its memory"))}</h2><p class="mu-lead">${esc(tr("줄마다 에이드가 기억하는 것 하나예요. 표시를 누르면 설명이 나와요.", "Each line is one thing Aide remembers. Press a mark to see what happens there."))}</p>
+    <div class="mu-legend">${legend}</div><div class="mu-table" style="--mu-n:${muColsHere().length}">${head}${groups}</div>
+    ${!q.shortcuts.length ? "" : `<section class="mu-box" id="mu-steps"><header><b>${esc(tr("단축어 순서", "Shortcut steps"))}</b><small>${esc(tr("누르면 펼쳐요", "Press to open"))}</small></header>${q.shortcuts.map(muShortcut).join("")}</section>`}`;
 }
 function muOwn(open) {
   MU.own = open;
@@ -167,13 +172,14 @@ function muGoUse(at, moment) {
   lines.forEach(l => l.querySelector(`[data-col="${moment}"]`).classList.add("hit-col"));
   if (lines.some(l => l.closest(".mu-own"))) muOwn(true);
   if (moment === "quick") document.querySelectorAll("#mu-use li.mu-hit").forEach(li => (li.closest("details").open = true));
-  (lines[0] || $(`#mu-${moment}`)).scrollIntoView({ block: "center" });
+  scrollTo(0, 0);
+  (lines[0] || $(`#mu-${moment}`)).scrollIntoView({ block: "nearest" });
 }
 // 쓰임 -> 저장: 지도에서 그 칸의 옆 패널을 연다
 function muGoStore(key) {
   if (key === "me/taste") { // 음악 목록은 단축어(스킬 탭)에 있다
     svcGo("aide", "skills");
-    return setTimeout(() => $("#a-music").scrollIntoView({ block: "center" }), 300);
+    return setTimeout(() => { if (!$("#a-music")) return; skOpen("music"); $("#sk-music").scrollIntoView({ block: "center" }); }, 300);
   }
   muShow("store");
   const [kind, pack, item] = key.split("/");
@@ -215,60 +221,61 @@ function muDecoratePanel() {
   }
 }
 
-// ----- 받아쓰기 교정 ('나' 패널): '틀린 말 → 바른 말' 한 줄씩, 한 줄 더하기 (cc/memuse.py replacement) -----
-function muWords(r) {
+// ----- 받아쓰기 교정 (기억 › 에이드가 더한 것, 옆 패널): '틀린 말 → 바른 말' 한 줄씩, 더하기 · 고치기 · 지우기 (cc/memuse.py replacement) -----
+function muWordForm(x) {
+  return `<form class="mu-add" data-mu-word="${esc(x ? x.from : "")}">
+      <input name="from" required maxlength="40" value="${esc(x ? x.from : "")}" placeholder="${tr("틀린 말 (들린 대로)", "Wrong word (as heard)")}" aria-label="${tr("틀린 말", "Wrong word")}">
+      <input name="to" required maxlength="40" value="${esc(x ? x.to : "")}" placeholder="${tr("바른 말", "Right word")}" aria-label="${tr("바른 말", "Right word")}">
+      <button class="mini" type="submit">${x ? tr("저장", "Save") : tr("더하기", "Add")}</button><span class="mu-warn" role="alert"></span></form>`;
+}
+function muWordsHtml(r) {
   const rows = (r.replacements || []).map(x => {
     const keeps = [x.git ? tr("git 이야기에선 그대로", "left as is when talking about git") : "",
       (x.not || []).length ? tr(`${x.not.map(n => x.from + n).join("·")}은 그대로`, `${x.not.map(n => x.from + n).join(", ")} left as is`) : ""].filter(Boolean).join(" · ");
-    return `<div class="mcard mline mu-word"><p class="mtext">${esc(x.from)} <span class="mu-arrow">→</span> ${esc(x.to)}${keeps ? `<small>${esc(keeps)}</small>` : ""}</p>
-      <details class="mline-more"><summary aria-label="${tr("더 보기", "More")}">⋯</summary><div class="mline-in"><div class="mact"><button class="del" data-mu-del-word="${esc(x.from)}">${tr("지우기", "Delete")}</button></div></div></details></div>`;
-  }).join("") || `<p class="mempty">${tr("아직 없어요.", "Nothing yet.")}</p>`;
-  return `<section id="mu-words"><h5>${tr("받아쓰기 교정", "Dictation fixes")}</h5>${rows}
-    <details class="mu-add"><summary>${tr("+ 한 줄 더하기", "+ Add a line")}</summary><form data-mu-word>
-      <input name="from" required maxlength="40" placeholder="${tr("틀린 말 (들린 대로)", "Wrong word (as heard)")}" aria-label="${tr("틀린 말", "Wrong word")}">
-      <input name="to" required maxlength="40" placeholder="${tr("바른 말", "Right word")}" aria-label="${tr("바른 말", "Right word")}">
-      <button class="mini" type="submit">${tr("더하기", "Add")}</button><span class="mu-warn" role="alert"></span></form></details></section>`;
+    return `<div class="mcard mline mu-word"><p class="mtext" translate="no">${esc(x.from)} <span class="mu-arrow">→</span> ${esc(x.to)}${keeps ? `<small>${esc(keeps)}</small>` : ""}</p>
+      <details class="mline-more"><summary aria-label="${tr("고치기 또는 지우기", "Edit or delete")}">⋯</summary><div class="mline-in">${muWordForm(x)}<div class="mact"><button class="del" data-mu-del-word="${esc(x.from)}">${tr("지우기", "Delete")}</button></div></div></details></div>`;
+  }).join("") || `<p class="mempty">${tr("아직 없어요.", "Nothing yet. When Aide keeps hearing a word wrong, add it below.")}</p>`;
+  return `<p class="vm-note">${tr("에이드가 잘못 받아 적는 말과, 대신 적을 말이에요.", "Words Aide hears wrong, and how to write them instead.")}</p>${rows}
+    <details class="mu-add"><summary>${tr("+ 한 줄 더하기", "+ Add a line")}</summary>${muWordForm()}</details>`;
 }
 async function muWordSend(replacement, warn) {
   const r = await aPost("memory", { replacement }).catch(() => ({ error: tr("저장하지 못했어요", "Couldn't save") }));
   if (r.error) { if (warn) warn.textContent = r.error; else alert(r.error); return; }
-  AIDE.lastMemory = r;
-  vmShow(true);
+  aRenderMemory(r); // draws the open panel again too
 }
 
-// ----- 음악 목록 (스킬 탭의 단축어): 부르는 말 → 이름, 더하고 지운다 -----
+// ----- 내 음악: 'Play music' 스킬 안에 있다. 부르는 말 → 이름, 더하고 지운다 -----
 function muMusicHtml(r) {
   const tastes = (r.me || {}).tastes || [];
-  const rows = tastes.map(t => {
-    const call = (t.aliases || [])[0] || t.name;
-    return `<div class="mcard mline mu-taste"><p class="mtext">${esc(tr(`"${call} 틀어 줘"`, `"play ${t.name}"`))} <span class="mu-arrow">→</span> <b>${esc(t.name)}</b>${t.url ? "" : `<small class="mu-warn">${tr("영상 주소가 없어 바로 틀 수 없어요", "No video address, so it can't play")}</small>`}</p>
-      <details class="mline-more"><summary aria-label="${tr("더 보기", "More")}">⋯</summary><div class="mline-in">
-        ${t.url ? `<p><a href="${esc(t.url)}" target="_blank" rel="noopener">${tr("유튜브에서 보기", "Open on YouTube")}</a></p>` : ""}
-        <div class="mact"><button class="del" data-mu-del="${esc(t.name)}">${tr("지우기", "Delete")}</button></div></div></details></div>`;
-  }).join("") || `<p class="mempty">${tr("아직 없어요.", "Nothing yet.")}</p>`;
-  return `<h3><span>${tr("음악 목록", "Music list")}</span> <span class="count">${tastes.length}${tr("개", "")}</span></h3>
-    <p class="sub">${esc(tr("'좋은 아침' 하면 이 목록을 보여요. 켤 때는 안 틀어요.", "'good morning' lists these. Nothing plays at startup."))}</p>
-    ${rows}
-    <details class="mu-add"><summary>${tr("+ 한 줄 더하기", "+ Add a line")}</summary><form data-mu-form>
+  const rows = tastes.map(t => `<span class="sk-pill mu-taste">${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener" title="${tr("유튜브에서 보기", "Open on YouTube")}"><b>${esc(t.name)}</b></a>`
+    : `<b>${esc(t.name)}</b><small class="mu-warn">${tr("영상 주소 없음", "no video address")}</small>`}
+    <button class="del" type="button" data-mu-del="${esc(t.name)}" aria-label="${esc(tr(`${t.name} 지우기`, `Delete ${t.name}`))}">×</button></span>`).join("");
+  return `${tr("내 음악", "Your music")} ${rows}
+    <details class="mu-add"><summary class="sk-pill">${tr("+ 더하기", "+ Add")}</summary><form data-mu-form>
       <input name="name" required maxlength="60" placeholder="${tr("이름 (예: Piano)", "Name (e.g. Piano)")}" aria-label="${tr("이름", "Name")}">
       <input name="url" required placeholder="${tr("유튜브 영상 주소", "YouTube video address")}" aria-label="${tr("유튜브 영상 주소", "YouTube video address")}">
       <input name="call" maxlength="80" placeholder="${tr("부르는 말 (예: 피아노), 없어도 돼요", "What you call it (optional)")}" aria-label="${tr("부르는 말", "What you call it")}">
       <button class="mini" type="submit">${tr("더하기", "Add")}</button><span class="mu-warn" role="alert"></span></form></details>`;
 }
-async function muMusic() {
+/** the saved music, and the words on the skill's row that name the first of it */
+function muMusicDraw() {
   const box = $("#a-music");
-  if (!box) return;
-  AIDE.lastMemory = await aGet("memory").catch(() => AIDE.lastMemory);
-  if (!AIDE.lastMemory) return;
+  if (!box || !AIDE.lastMemory) return;
   box.innerHTML = muMusicHtml(AIDE.lastMemory);
+  const f = ((AIDE.lastSkills || {}).fast || []).find(x => x.id === "music");
+  if (f && f.card) $("#sk-music .sk-say").innerHTML = skSay(f);
+}
+async function muMusic() {
+  AIDE.lastMemory = await aGet("memory").catch(() => AIDE.lastMemory);
+  muMusicDraw();
 }
 async function muTasteSend(taste, warn) {
   const r = await aPost("memory", { taste }).catch(() => ({ error: tr("저장하지 못했어요", "Couldn't save") }));
   if (r.error) { if (warn) warn.textContent = r.error; else alert(r.error); return; }
   AIDE.lastMemory = r;
-  $("#a-music").innerHTML = muMusicHtml(r);
+  muMusicDraw();
 }
-new MutationObserver(() => { const box = $("#a-music"); if (box && box.innerHTML && AIDE.lastMemory) box.innerHTML = muMusicHtml(AIDE.lastMemory); })
+new MutationObserver(() => { if (AIDE.lastSkills) aRenderSkills(AIDE.lastSkills); })
   .observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
 // 단축어의 '읽는 자료' -> 저장 보기에서 그 프로젝트 자료를 연다 (자료는 거기 그대로 있다)
 async function muReads(at) {
@@ -286,8 +293,9 @@ async function muReads(at) {
 // "두 번 눌러야 지운다" (기억 카드와 같게)
 function muSure(btn) {
   if (btn.classList.contains("sure")) return true;
+  const was = btn.textContent;
   btn.classList.add("sure"); btn.textContent = tr("한 번 더 누르면 지워요", "Click again to delete");
-  setTimeout(() => { if (btn.isConnected) { btn.classList.remove("sure"); btn.textContent = tr("지우기", "Delete"); } }, 3000);
+  setTimeout(() => { if (btn.isConnected) { btn.classList.remove("sure"); btn.textContent = was; } }, 3000);
   return false;
 }
 
@@ -315,7 +323,11 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("submit", e => {
   const w = e.target.closest("[data-mu-word]");
-  if (w) { e.preventDefault(); return muWordSend({ act: "add", ...Object.fromEntries(new FormData(w)) }, w.querySelector(".mu-warn")); }
+  if (w) {
+    e.preventDefault();
+    const old = w.dataset.muWord, v = Object.fromEntries(new FormData(w));
+    return muWordSend(old ? { act: "edit", old, ...v } : { act: "add", ...v }, w.querySelector(".mu-warn"));
+  }
   const f = e.target.closest("[data-mu-form]");
   if (!f) return;
   e.preventDefault();

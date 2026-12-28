@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from cc import aide, cardsteps
+from cc.lang import L
 
 # the real path: through a macOS link (/var is /private/var) the script once took itself for imported and printed nothing
 SCRIPT = (aide.AIDE_DIR / "src" / "cc" / "workboard.mjs").resolve()
@@ -92,17 +93,17 @@ def act(body, send=None):
     에이드가 기록을 적기 전에 화면이 다시 그려져도 그 카드가 남지 않게 한다."""
     task, what = str(body.get("task", "")).strip(), str(body.get("what", "")).strip()
     if not task or what not in ACTS or not all(ch.isalnum() or ch in "-_" for ch in task):
-        raise ValueError("task와 what(yes|no|resume|drop|seen)이 필요해요")
+        raise ValueError(L("task와 what(yes|no|resume|drop|seen)이 필요해요", "task and what (yes|no|resume|drop|seen) are required"))
     if what != "seen":
         r = (send or aide.call)("POST", f"/api/role/open?task=board:{what}:{task}", {}, 10.0)
         if r is None:
-            return {"ok": False, "error": "에이드가 꺼져 있어요"}
+            return {"ok": False, "error": L("에이드가 꺼져 있어요", "Aide is off. Open Aide, then press this again.")}
         if not (r[1] or {}).get("ok"):
-            return {"ok": False, "error": "에이드가 이 일을 찾지 못했어요"}
+            return {"ok": False, "error": L("에이드가 이 일을 찾지 못했어요", "Aide no longer has this job.")}
     if what in ("seen", "yes", "no", "drop"):
         out = _run("seen", "--task", task, "--how", what)
         if out is None or out.returncode != 0:
-            return {"ok": False, "error": "보드 기록에 적지 못했어요"}
+            return {"ok": False, "error": L("보드 기록에 적지 못했어요", "Couldn't save it on the board. Press this again.")}
     with _lock:
         _cache["at"] = 0.0
     return {"ok": True}
@@ -261,14 +262,14 @@ def prepush_checks(repo):
     if Path(repo).resolve() != Path(aide.AIDE_DIR).resolve():
         return ""
     npx = shutil.which("npx") or "/opt/homebrew/bin/npx"
-    for label, cmd in (("타입 검사", [npx, "tsc", "--noEmit"]), ("스펙 일치 검사", [npx, "tsx", "scripts/spec.mts", "--check"])):
+    for label, cmd in ((L("타입 검사", "The type check"), [npx, "tsc", "--noEmit"]), (L("스펙 일치 검사", "The spec check"), [npx, "tsx", "scripts/spec.mts", "--check"])):
         try:
             r = subprocess.run(cmd, cwd=str(repo), capture_output=True, text=True, timeout=120)
         except (subprocess.TimeoutExpired, OSError):
-            return f"{label}가 끝나지 않았어요"
+            return L(f"{label}가 끝나지 않았어요", f"{label} did not finish, so nothing was uploaded")
         if r.returncode != 0:
             last = ((r.stdout + r.stderr).strip().splitlines() or [""])[0][:140]
-            return f"{label} 실패: {last}"
+            return L(f"{label} 실패: {last}", f"{label} failed, so nothing was uploaded: {last}")
     return ""
 
 
@@ -276,22 +277,22 @@ def push(body, headers=None):
     """사용자가 '올리기'를 누르고 한 번 더 확인한 뒤에만 (aide D·Push). {repos: "all" | [경로...], confirm: true}.
     보드가 아는 저장소만, 올릴 커밋이 있는 것만, 현재 브랜치를 올리는 곳으로 그대로 (강제 아님)."""
     if body.get("confirm") is not True:
-        raise ValueError("한 번 더 확인이 필요해요")
+        raise ValueError(L("한 번 더 확인이 필요해요", "Press Upload once more to confirm"))
     known = {r["repo"]: r for r in repos_ahead(0)}
     want = list(known) if body.get("repos") == "all" else [str(x) for x in (body.get("repos") or [])]
     if not want:
-        raise ValueError("push할 저장소가 없어요")
+        raise ValueError(L("push할 저장소가 없어요", "There is nothing to upload"))
     out = []
     for repo in want:
         if repo not in known:
-            out.append({"repo": repo, "ok": False, "error": "push할 commit이 없거나 모르는 저장소예요"})
+            out.append({"repo": repo, "ok": False, "error": L("push할 commit이 없거나 모르는 저장소예요", "There is nothing to upload")})
             continue
         pub = is_public(repo, 0)  # 올리기 직전에 한 번 더 확인
         if pub is None:
-            out.append({"repo": repo, "name": known[repo]["name"], "ok": False, "n": 0, "error": "공개 저장소인지 확인하지 못했어요"})
+            out.append({"repo": repo, "name": known[repo]["name"], "ok": False, "n": 0, "error": L("공개 저장소인지 확인하지 못했어요", "Couldn't check whether this project is public, so nothing was uploaded")})
             continue
         if pub and repo not in [str(x) for x in (body.get("public_ok") or [])]:
-            out.append({"repo": repo, "name": known[repo]["name"], "ok": False, "n": 0, "error": "공개 저장소예요: 카드에서 확인하고 push해요"})
+            out.append({"repo": repo, "name": known[repo]["name"], "ok": False, "n": 0, "error": L("공개 저장소예요: 카드에서 확인하고 push해요", "This project is public. Press Upload on its card to confirm")})
             continue
         why = prepush_checks(repo)
         if why:
@@ -300,7 +301,7 @@ def push(body, headers=None):
         r = _git(repo, "push", timeout=120)
         ok = r is not None and r.returncode == 0
         out.append({"repo": repo, "name": known[repo]["name"], "ok": ok, "n": known[repo]["ahead"] if ok else 0,
-                    "error": "" if ok else ((r.stderr if r else "시간이 지났어요").strip().splitlines() or ["안 됐어요"])[-1][:200]})
+                    "error": "" if ok else ((r.stderr if r else L("시간이 지났어요", "It took too long")).strip().splitlines() or [L("안 됐어요", "Didn't work")])[-1][:200]})
     with _lock:
         _ahead_cache["at"] = 0.0
     return {"ok": all(x["ok"] for x in out), "results": out}

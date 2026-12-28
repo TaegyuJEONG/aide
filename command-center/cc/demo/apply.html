@@ -1,90 +1,147 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en"><head><script src="/clock.js"></script><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Example: Y Combinator application</title>
 <style>
+/* drawn at its real size (nothing under 13px): the form is longer than the window, and the box that matters is scrolled into sight */
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#f5f5ee;font-family:Verdana,Geneva,sans-serif;color:#222}
-#stage{position:fixed;inset:0;overflow:hidden}
-.cam{position:absolute;left:0;top:0;width:760px;transform-origin:0 0;transition:transform .8s cubic-bezier(.16,1,.3,1)}
-.cam.still{transition:none}
-.hd{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e4e4dc;border-radius:6px;padding:10px 14px;margin:0 20px;transition:opacity .4s}
-.logo{width:24px;height:24px;background:#f26522;color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;flex:none}
-.hd b{font-size:14px}
-.hd small{font-size:11px;color:#777}
-.mock{margin-left:auto;font-size:11px;font-weight:700;background:#fff4e5;color:#8a5300;border-radius:5px;padding:2px 8px;font-family:-apple-system,system-ui,sans-serif;white-space:nowrap}
-.wrap{margin:0 20px;padding:4px 0 24px}
-h6{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#777;margin:10px 0 4px;transition:opacity .4s}
-.q{background:#fff;border:1px solid #e4e4dc;border-radius:6px;padding:8px 11px 9px;margin-bottom:6px;position:relative;transition:border-color .25s,box-shadow .25s,opacity .4s}
-.q.now{border-color:#f26522;box-shadow:0 0 0 3px rgba(242,101,34,.16)}
-.lb{font-size:12px;color:#333;display:flex;gap:8px;align-items:flex-start;line-height:1.35}
-.in{border:1px solid #ccc;border-radius:4px;padding:4px 8px;margin-top:4px;font-size:12.5px;min-height:24px;background:#fff;color:#111;transition:background .3s;font-family:-apple-system,system-ui,sans-serif;line-height:1.5}
-.in.ta{min-height:54px}
-.in.fill{background:#fbf7ef}
-.in.focus{border-color:#598cff;box-shadow:0 0 0 2px rgba(89,140,255,.25);background:#fff}
-.row3{display:grid;grid-template-columns:1fr 1.45fr 1fr;gap:6px}
-.row3.two{grid-template-columns:1fr 1fr}
-.row3 .q{margin-bottom:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#f4f4f4;font-family:-apple-system,system-ui,sans-serif;color:#222}
+#stage{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
+.cam{max-width:860px;margin:0 auto}
+.hd{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;background:#fff;border-bottom:1px solid #dedede;padding:7px 16px;min-height:50px}
+.logo{width:26px;height:26px;border-radius:3px;background:#181818;color:#fff;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif;flex:none}
+.hd>div{min-width:0;line-height:1.3}
+.hd b{font-size:14.5px}
+.hd small{font-size:13px;color:#5f5f5f}
+.mock{margin-left:auto;font-size:13px;font-weight:600;color:#444;text-align:right;line-height:1.3;white-space:nowrap}
+.mock span{display:block;font-weight:400;color:#5f5f5f}
+.wrap{padding:2px 16px calc(18px + var(--room,0px))}
+h6{font-size:13px;font-weight:600;color:#5f5f5f;margin:12px 2px 6px}
+.q{background:#fff;border:1px solid #dcdcdc;border-radius:9px;padding:9px 12px 11px;margin-bottom:8px;position:relative;min-width:0;transition:border-color .2s,box-shadow .2s}
+.q.now{border-color:#181818;box-shadow:0 0 0 3px rgba(24,24,24,.16)}
+.lb{font-size:13px;color:#333;line-height:1.35}
+.in{border:1px solid #c4c4c4;border-radius:6px;padding:5px 10px;margin-top:5px;font-size:14px;min-height:33px;background:#fff;color:#111;transition:background .3s;line-height:1.5;overflow-wrap:anywhere}
+.in.ta{min-height:76px}
+.in.fill{background:#f6f6f6}
+.in.focus{border-color:#898989;box-shadow:0 0 0 2px rgba(137,137,137,.25);background:#fff}
+.q.typing .in::after{content:"";display:inline-block;width:2px;height:16px;margin-left:1px;vertical-align:-3px;background:#181818;animation:car .7s steps(2) infinite}
+.q.typing .in.t-drop::after,.q.typing .in.t-radio::after,.q.typing .in.t-file::after{display:none}
+@keyframes car{50%{opacity:0}}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.two .q{margin:0}
+/* the fact of the project's memory that a box is filled from, right under that box */
+.from{display:none;gap:7px;margin-top:7px;font-size:13px;line-height:1.4;color:#5a5a5a}
+.from.on{display:flex;animation:fin .25s ease both}
+.from i{flex:none;width:8px;height:8px;margin-top:5px;border-radius:50%;background:#8a8a8a}
+.from b{font-weight:600;color:#333}
+.from mark{background:#dcdcdc;color:#171717;border-radius:3px;padding:0 3px}
+.q.now .from{color:#333}.q.now .from i{background:#181818}
+@keyframes fin{from{opacity:0;transform:translateY(-4px)}}
+.q.left{border-style:dashed;border-color:#8a8a8a}
+/* the empty form: all the questions at once, one line each, so that they can be counted */
+.all{display:none}
+body[data-step=apply] .wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;padding-top:0}
+body[data-step=apply] .two{display:contents} body[data-step=apply] h6{display:none}
+body[data-step=apply] h6.all{display:block;grid-column:1/-1;margin:8px 2px 2px}
+body[data-step=apply] .q{margin:0;padding:3px 12px 5px}
+body[data-step=apply] .lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body[data-step=apply] .in,body[data-step=apply] .in.ta{min-height:25px;margin-top:2px;padding-top:0;padding-bottom:0;box-sizing:border-box}
+body[data-step=apply] .subrow{grid-column:1/-1;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px}
+/* the talk key takes the lowest part of a small window: the questions move together, so that all of them can still be counted */
+@media (max-height:420px){body[data-step=apply] h6.all{margin:3px 2px 0;line-height:17px} body[data-step=apply] .q{padding:1px 12px 3px} body[data-step=apply] .lb{line-height:17px} body[data-step=apply] .in,body[data-step=apply] .in.ta{min-height:22px;margin-top:1px;line-height:20px}}
+@media (min-height:560px){body[data-step=apply] .wrap{gap:10px} body[data-step=apply] .q{padding:10px 14px 13px} body[data-step=apply] .in,body[data-step=apply] .in.ta{min-height:36px;padding-top:6px;margin-top:6px} body[data-step=apply] h6.all{margin:16px 2px 6px}}
+/* two browsers: Aide's own, where it works, and the user's */
+#own{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;gap:18px;padding:16px 20px;background:rgba(12,12,12,.5)}
+body[data-step=own] #own{display:flex;animation:fin .3s ease both}
+.bw{flex:1 1 0;max-width:340px;height:min(272px,100%);display:flex;flex-direction:column;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.35);transition:filter .25s,box-shadow .25s}
+.bw header{display:flex;align-items:center;gap:6px;padding:9px 12px;background:#e2e2e2;font-size:14px}.bw header i{width:10px;height:10px;border-radius:50%;background:#b4b4b4}.bw header b{margin-left:6px}
+.bw .bd{flex:1;padding:14px 16px 0;display:flex;flex-direction:column;gap:9px;min-height:0}
+.bw p{margin:0;padding:12px 16px 15px;font-size:14px;line-height:1.4;color:#333}
+.bw .t{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:600}
+.bw .t .logo{width:22px;height:22px;font-size:13px}
+.bw .ln{border:1px solid #cfcfcf;border-radius:6px;height:26px;display:flex;align-items:center;padding:0 9px;background:#f6f6f6}.bw .ln i{height:6px;border-radius:3px;background:#9a9a9a}
+.bw .it{display:flex;align-items:center;gap:13px;border:1px solid #d6d6d6;border-radius:10px;padding:13px 14px;font-size:14px;font-weight:600;transition:box-shadow .2s}
+.bw svg{width:30px;height:30px;flex:none;fill:none;stroke:#333;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bw .sg{display:block;border-radius:7px;padding:3px 7px;margin:2px -7px -4px;transition:background .2s}
+#own[data-on] .bw{filter:brightness(.55)}#own[data-on^=mine] .bw.m,#own[data-on=signed] .bw.m,#own[data-on=yours] .bw.y,#own[data-on=cards] .bw.y{filter:none;box-shadow:0 0 0 2px #fff,0 0 0 5px rgba(0,0,0,.45),0 14px 40px rgba(0,0,0,.35)}
+#own[data-on=cards] .it{box-shadow:0 0 0 2px #181818}#own[data-on=signed] .sg{background:#dcdcdc;color:#171717}
+body[data-step=dash] .from,body[data-step=tour] .from{display:none}
 /* a list, a yes/no choice and a file: drawn, not real controls (nothing here is sent) */
 .dd{display:flex} .dd i{margin-left:auto;font-style:normal;color:#777}
 .in.t-radio,.in.t-file{border-color:transparent;background:none;padding-left:0}
-.rd{margin-right:16px} .rd i{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid #999;margin-right:6px;vertical-align:-2px} .rd.on i{border:4px solid #f26522}
-.fl b{font-weight:500;border:1px solid #bbb;border-radius:4px;padding:2px 8px;margin-right:8px;background:#f3f3f3}
-.row3+h6,.row3+.q{margin-top:6px}
-.subrow{margin-top:8px;display:flex;align-items:center;gap:12px;transition:opacity .4s}
-.sub{display:inline-block;background:#f26522;color:#fff;border-radius:4px;padding:6px 16px;font-size:12px;font-weight:700;opacity:.4;border:0;font-family:inherit;cursor:default}
-.subrow small{font-size:11px;color:#777;font-family:-apple-system,system-ui,sans-serif}
-.yc.solo .q:not(.keep),.yc.solo h6,.yc.solo .subrow,.yc.solo .hd{opacity:0}
+.rd{margin-right:20px} .rd i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1.5px solid #999;margin-right:7px;vertical-align:-2px} .rd.on i{border:5px solid #181818}
+.fl b{font-weight:500;border:1px solid #bbb;border-radius:5px;padding:2px 9px;margin-right:9px;background:#f3f3f3}
+.subrow{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;padding:6px 4px}
+.sub{display:inline-block;background:#181818;color:#fff;border-radius:7px;padding:9px 18px;font-size:14px;font-weight:700;opacity:.4;border:0;font-family:inherit;pointer-events:none;transition:opacity .4s}
+body.full .sub{opacity:1}
+.subrow small{font-size:13px;color:#5f5f5f}
+/* the light on boxes: everything else goes dim (one hole for each lit part, cut out of one dark layer) */
+#dim{position:fixed;inset:0;z-index:30;background:rgba(12,12,12,.5);pointer-events:none;opacity:0;transition:opacity .18s}
+#dim.on{opacity:1}
+#rings{position:fixed;inset:0;z-index:31;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .18s}
+#rings.on{opacity:1}
+#rings i{position:absolute;border-radius:10px;box-shadow:0 0 0 2px #fff}#rings.one i{box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(0,0,0,.45)}
+#tally{position:fixed;right:max(14px,calc((100vw - 832px) / 2));top:60px;z-index:32;display:none;gap:6px;white-space:nowrap}
+#tally.on{display:flex}
+#tally span{background:#fff;color:#171717;border-radius:99px;padding:4px 12px;font-size:13px;line-height:1.2;font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,.3);animation:fin .2s ease both}
+#tally span:not(:last-child){background:#e2e2e2;color:#444}
 .dash{position:relative;display:inline-block}
-.dash.ring:after{content:"";position:absolute;left:-6px;top:-5px;right:-6px;bottom:-5px;border:2px solid #d6453d;border-radius:50%;animation:ring 1.3s infinite}
+.dash.ring{background:rgba(255,196,0,.5);border-radius:3px}
+.dash.ring:after{content:"";position:absolute;left:-7px;top:-5px;right:-7px;bottom:-5px;border:2.5px solid #181818;border-radius:50%;animation:ring 1.3s infinite}
 @keyframes ring{50%{transform:scale(1.25);opacity:.4}}
 /* the answer bar: only the AI-signal count and Fix all (Shorter / Rewrite / Sources do nothing here, so they are not drawn) */
-.ebar{position:absolute;right:0;bottom:100%;margin-bottom:6px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;font-family:"Wanted Sans",-apple-system,sans-serif}
-.ebar .b{display:flex;align-items:center;gap:3px;padding:4px;border-radius:12px;background:rgba(249,250,251,.98);box-shadow:inset 0 0 0 .5px rgba(15,42,74,.12),0 10px 28px -12px rgba(15,42,74,.32);color:#191f28;font:500 12px/1 "Wanted Sans",-apple-system,sans-serif}
-.ebar .orb{width:16px;height:16px;border-radius:50%;flex:none;margin:0 4px 0 3px;background:radial-gradient(circle at 35% 30%,#9cc2ff,#598cff 55%,#7a68e6)}
-.ebar .bt{height:26px;padding:0 10px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:#8b95a1}
-.ebar .bt.new{background:rgba(255,196,0,.2);color:#7a5200;font-weight:700}
-.ebar .bt.new i{font-style:normal;background:#c98a00;color:#fff;border-radius:8px;padding:1px 7px;font-size:11px}
+.ebar{position:absolute;right:0;bottom:100%;margin-bottom:6px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;font-family:-apple-system,system-ui,sans-serif}
+.ebar .b{display:flex;align-items:center;gap:3px;padding:4px;border-radius:12px;background:rgba(250,250,250,.98);box-shadow:inset 0 0 0 .5px rgba(39,39,39,.12),0 10px 28px -12px rgba(39,39,39,.32);color:#1e1e1e;font:500 13px/1 -apple-system,system-ui,sans-serif}
+.ebar .orb{width:16px;height:16px;border-radius:50%;flex:none;margin:0 4px 0 3px;background:#17171a;--x:radial-gradient(circle at 35% 30%,#bebebe,#898989 55%,#757575)}
+.ebar .bt{height:28px;padding:0 10px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:#949494}
+.ebar .bt.new{background:rgba(255,196,0,.2);color:#1e1e1e;font-weight:700}
+.ebar .bt.new i{font-style:normal;background:#1e1e1e;color:#fff;border-radius:8px;padding:2px 7px;font-size:13px}
 .ebar .bt.new.zero{background:rgba(18,161,96,.12);color:#0e7a49} .ebar .bt.new.zero i{background:#12a160}
-.ebar .bt.fix{background:#191f28;color:#fff;cursor:pointer;font-weight:600}
-.pop{position:absolute;right:0;top:100%;margin-top:8px;width:310px;padding:10px 12px;font:12.5px/1.45 -apple-system,system-ui,sans-serif;color:#191f28;background:#fbfcfd;border-radius:12px;box-shadow:inset 0 0 0 .5px rgba(15,42,74,.12),0 10px 28px -12px rgba(15,42,74,.32);z-index:6;display:none}
+.ebar .bt.fix{background:#1e1e1e;color:#fff;cursor:pointer;font-weight:600}
+.pop{position:absolute;right:0;top:100%;margin-top:8px;width:min(330px,100%);padding:12px 14px;font:13.5px/1.45 -apple-system,system-ui,sans-serif;color:#1e1e1e;background:#fcfcfc;border-radius:12px;box-shadow:inset 0 0 0 .5px rgba(39,39,39,.12),0 10px 28px -12px rgba(39,39,39,.32);z-index:6;display:none}
 .pop.show{display:block}
-.pop b{display:block;font-size:13px;margin-bottom:2px}
-.pop .ch{margin:6px 0;padding:6px 8px;border-radius:7px;background:#fff;box-shadow:inset 0 0 0 .5px rgba(15,42,74,.12);font-size:12px}
-.pop .ch s{color:#b0463c} .pop .ch u{text-decoration:none;color:#0e7a49;font-weight:700}
+.pop b{display:block;font-size:14px;margin-bottom:2px}
+.pop .ch{margin:6px 0;padding:6px 8px;border-radius:7px;background:#fff;box-shadow:inset 0 0 0 .5px rgba(39,39,39,.12);font-size:13.5px}
+.pop .ch s{color:#777} .pop .ch u{text-decoration:none;color:#0e7a49;font-weight:700}
 .pop .row{display:flex;gap:6px;margin-top:6px}
-.pop .row span{height:26px;padding:0 12px;border-radius:8px;display:inline-flex;align-items:center;cursor:pointer;font-weight:600;background:rgba(20,21,24,.07)}
-.pop .row span.d{background:#191f28;color:#fff}
+.pop .row span{height:30px;padding:0 16px;border-radius:8px;display:inline-flex;align-items:center;cursor:pointer;font-weight:600;background:rgba(21,21,21,.07)}
+.pop .row span.d{background:#1e1e1e;color:#fff}
 /* the AI signal marks */
 .sig{background:linear-gradient(transparent 62%,rgba(255,196,0,.6) 62%);border-radius:2px;cursor:pointer;transition:.2s}
+body[data-mark=color] .sig:not(.fixed){background:rgba(255,196,0,.5)}
+body[data-mark=color] .sig.fixed{background:rgba(18,161,96,.18)}
+.sig:not(.fixed)+.sig:not(.fixed){margin-left:8px}
 .sig.open{background:rgba(255,196,0,.45)}
 .sig.fixed{background:linear-gradient(transparent 62%,rgba(18,161,96,.3) 62%);cursor:default}
 /* the part the tour lights: the answer, its bar and the room for its pop-up (it never moves anything) */
-.zone{position:absolute;left:-8px;right:-8px;top:-42px;bottom:-150px;pointer-events:none;border-radius:12px}
-.tour .q.chk{margin-top:38px}
+.zone{position:absolute;left:-8px;right:-8px;top:-46px;bottom:-170px;pointer-events:none;border-radius:12px}
+.tour .q.chk{margin-top:46px}
 
 /* the in-page tour (the first run's last step, inside the welcome page's iframe): Aide's cursor and spot move only at each stop */
-#tspot{position:fixed;z-index:60;border-radius:12px;pointer-events:none;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 200vmax rgba(14,16,20,.62);transition:left .45s cubic-bezier(.16,1,.3,1),top .45s cubic-bezier(.16,1,.3,1),width .45s cubic-bezier(.16,1,.3,1),height .45s cubic-bezier(.16,1,.3,1),opacity .3s;opacity:0;left:0;top:0;width:0;height:0}
+#tspot{position:fixed;z-index:60;border-radius:12px;pointer-events:none;box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(0,0,0,.45),0 0 0 200vmax rgba(12,12,12,.5);transition:left .22s cubic-bezier(.16,1,.3,1),top .22s cubic-bezier(.16,1,.3,1),width .22s cubic-bezier(.16,1,.3,1),height .22s cubic-bezier(.16,1,.3,1),opacity .3s;opacity:0;left:0;top:0;width:0;height:0}
 #tspot.on{opacity:1}
-#tcur{position:fixed;z-index:61;left:0;top:0;pointer-events:none;opacity:0;transition:transform .7s cubic-bezier(.16,1,.3,1),opacity .3s;filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))}
+#tcur{position:fixed;z-index:61;left:0;top:0;pointer-events:none;opacity:0;transition:transform .35s cubic-bezier(.16,1,.3,1),opacity .3s;filter:drop-shadow(0 3px 5px rgba(0,0,0,.3))}
 #tcur.on{opacity:1}
-#tcur .who{position:absolute;left:19px;top:21px;padding:2px 7px;border-radius:999px;background:#2c7487;color:#fff;font:600 10px/1.5 ui-monospace,monospace;letter-spacing:.06em;white-space:nowrap}
-#tbar{position:fixed;z-index:62;left:50%;bottom:16px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));background:rgba(255,255,255,.96);border-radius:16px;padding:10px 14px;box-shadow:0 0 0 1px rgba(23,24,26,.08),0 20px 40px -20px rgba(15,42,74,.5);font:15px/1.5 -apple-system,system-ui,sans-serif;color:#17181a;display:none;align-items:center;gap:12px}
+#tcur .who{position:absolute;left:19px;top:21px;padding:2px 7px;border-radius:999px;background:#666666;color:#fff;font:600 13px/1.4 -apple-system,system-ui,sans-serif;letter-spacing:.06em;white-space:nowrap}
+#tbar{position:fixed;z-index:62;left:50%;bottom:16px;transform:translateX(-50%);width:min(640px,calc(100vw - 32px));background:rgba(255,255,255,.96);border-radius:16px;padding:10px 14px;box-shadow:0 0 0 1px rgba(24,24,24,.08),0 20px 40px -20px rgba(39,39,39,.5);font:15px/1.5 -apple-system,system-ui,sans-serif;color:#181818;display:none;align-items:center;gap:12px}
 #tbar.on{display:flex}
 #tbar .say{flex:1}
-#tbar .n{font:600 12px ui-monospace,monospace;color:#6b7684}
-#tbar button{border:0;border-radius:999px;padding:7px 16px;background:#17181a;color:#fff;font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
+#tbar .n{font:600 12px -apple-system,system-ui,sans-serif;color:#757575}
+#tbar button{border:0;border-radius:999px;padding:7px 16px;background:#181818;color:#fff;font:600 13px -apple-system,system-ui,sans-serif;cursor:pointer}
 body.nobar #tbar{display:none}
-#pill{position:fixed;left:14px;bottom:12px;z-index:50;font:600 12px -apple-system,system-ui,sans-serif;color:#33373d;background:rgba(255,255,255,.95);border-radius:999px;padding:5px 12px;box-shadow:0 0 0 1px rgba(17,18,20,.1),0 6px 18px -10px rgba(15,42,74,.4)}
-#pill b{background:#fff4e5;color:#8a5300;border-radius:5px;padding:1px 6px;margin-right:8px}
+#pill{position:fixed;left:14px;bottom:12px;z-index:50;font:600 12px -apple-system,system-ui,sans-serif;color:#373737;background:rgba(255,255,255,.95);border-radius:999px;padding:5px 12px;box-shadow:0 0 0 1px rgba(18,18,18,.1),0 6px 18px -10px rgba(39,39,39,.4)}
+#pill b{background:#f0f0f0;color:#555;border-radius:5px;padding:1px 6px;margin-right:8px}
 body.nopill #pill{display:none}
 </style></head>
 <body>
 <div id="stage"><div class="yc" id="yc"><div class="cam" id="cam">
-  <div class="hd" id="hd"><span class="logo">Y</span><div><b>Y Combinator application (example)</b><br><small>Not the real site. Nothing is sent.</small></div><span class="mock">Example: made-up founder</span></div>
+  <div class="hd" id="hd"><span class="logo">Y</span><div><b>Y Combinator application (example)</b><br><small>Not the real site. Nothing is sent.</small></div><span class="mock"><em id="count" style="font-style:normal"></em><span>Example: made-up founder Lena</span></span></div>
   <div class="wrap" id="wrap"></div>
 </div></div></div>
-<div id="tspot"></div><div id="tcur"><svg width="22" height="26" viewBox="0 0 22 26"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14 22.5 L10.7 15.1 L18 14.6 Z" fill="#17181a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="who">AIDE</span></div>
+<div id="own"><div class="bw m"><header><i></i><i></i><i></i><b>My browser</b></header><div class="bd"><div class="t"><span class="logo">Y</span>Application form</div><div class="ln"><i style="width:46%"></i></div><div class="ln"><i style="width:72%"></i></div><div class="ln"><i style="width:58%"></i></div></div><p>I work here. <span class="sg">Signed in only where you sign in for me.</span></p></div>
+<div class="bw y"><header><i></i><i></i><i></i><b>Your browser</b></header><div class="bd"><div class="it"><svg viewBox="0 0 30 30"><rect x="3" y="7" width="24" height="16" rx="3"/><path d="M3 12.500h24M7 18.500h6"/></svg>Your saved cards</div><div class="it"><svg viewBox="0 0 30 30"><circle cx="9.500" cy="15" r="5.500"/><path d="M15 15h12v4.500M22 15v3.500"/></svg>Your logins</div></div><p>They stay here.</p></div></div>
+<div id="dim"></div><div id="rings"></div><div id="tally"></div>
+<div id="tspot"></div><div id="tcur"><svg width="22" height="26" viewBox="0 0 22 26"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14 22.5 L10.7 15.1 L18 14.6 Z" fill="#181818" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><span class="who">AIDE</span></div>
 <div id="tbar"><span class="say" id="tsay"></span><span class="n" id="tn"></span><button id="tnext">Next</button></div>
 <div id="pill"><b>Example</b><span id="pilltext">Y Combinator application</span></div>
 <script src="/demo/signals.js"></script>
@@ -92,8 +149,11 @@ body.nopill #pill{display:none}
 (() => {
   const S = window.DemoSignals;
   const qs = new URLSearchParams(location.search);
-  const STEP = ["apply", "fill", "dash", "tour"].includes(qs.get("step")) ? qs.get("step") : "apply";
+  const STEPS = ["apply", "fill", "filled", "own", "dash", "tour"];
+  let STEP = STEPS.includes(qs.get("step")) ? qs.get("step") : "apply";   // the welcome page moves it on with a message, so the form is never loaded again
+  const FAST = qs.get("fast") === "1", SELF = parent === window;
   if (qs.get("pill") === "0" || parent !== window) document.body.classList.add("nopill");
+  if (qs.get("mark")) document.body.dataset.mark = qs.get("mark");
   if (qs.get("auto") === "0") document.body.classList.add("nobar");   // the step runner drives Next from outside (postMessage tour-next)
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -117,29 +177,34 @@ body.nopill #pill{display:none}
     F = S.facts(state);
     D.fromApi = F.live > 0;
     ANS.make = S.makeAnswer(F);
-    ANS.idea = S.ideaAnswer();
+    ANS.idea = qs.get("one") === "1" ? [`${F.rows.problem}. ${F.rows.research}.`] : S.ideaAnswer(F);   // one=1: only one answer has signals (the story of the first run)
     D.profileText = F.text;
   }
 
-  // ---- the questions (the wording follows a typical accelerator form). t: how the box is drawn (a list, a choice, a file)
+  // ---- the questions (the wording follows a typical accelerator form). t: how the box is drawn (a list, a choice, a file).
+  // from: the facts of the project's memory it is filled from. left: what stays empty, and why
+  const NAME = (qs.get("name") || "").trim().slice(0, 60);
   function questions() {
+    const m = (id, used) => S.from(F, id, used);
     return [
-      { id: "q1", sec: "Company", row: 1, l: "Company name", v: F.name },
-      { id: "q2", row: 1, l: "Describe what your company does in 50 characters or less", v: F.desc },
-      { id: "q3", row: 1, l: "Company URL", v: F.rows.url },
-      { id: "q5", row: 2, l: "Which country are you based in?", v: "Portugal", t: "drop" },
-      { id: "q6", row: 2, l: "How many active users or customers do you have?", v: F.users },
-      { id: "q7", row: 2, l: "Do you have revenue?", v: "Yes", t: "radio" },
-      { id: "q10", sec: "Files", row: 3, l: "Demo video", v: "kilnbook-demo.mp4", t: "file" },
-      { id: "q11", row: 3, l: "Pitch deck", v: "kilnbook-deck.pdf", t: "file" },
-      { id: "q4", sec: "Written answers", l: "What is your company going to make?", ta: 1, ans: "make" },
-      { id: "q8", l: "Why did you pick this idea to work on?", ta: 1, ans: "idea" },
-      { id: "q9", l: "Who are your competitors?", ta: 1, v: F.rows.competitors },
+      { id: "q1", sec: "Company", row: 1, l: "Company name", v: F.name, from: [m("company", F.name)] },
+      { id: "q3", row: 1, l: "Company URL", v: F.rows.url, from: [m("url", F.rows.url)] },
+      { id: "q2", l: "Describe what your company does in 50 characters or less", v: F.desc, from: [{ label: "An answer Lena confirmed before", value: F.desc, used: "" }] },
+      { id: "q5", row: 2, l: "Which country are you based in?", v: F.rows.country, t: "drop", from: [m("country", F.rows.country)] },
+      { id: "q7", row: 2, l: "Do you have revenue?", v: "Yes", t: "radio", from: [m("traction", F.revenue)] },
+      { id: "q6", l: "How many active users or customers do you have?", v: F.users, from: [m("traction", F.users)] },
+      { id: "q4", sec: "Written answers", l: "What is your company going to make?", ta: 1, ans: "make", from: [m("product", F.rows.product)] },
+      { id: "q8", l: "Why did you pick this idea to work on?", ta: 1, ans: "idea", from: [m("problem", F.rows.problem), m("research", F.rows.research)] },
+      { id: "q9", l: "Who are your competitors?", ta: 1, v: F.rows.competitors, from: [m("competitors", F.rows.competitors)] },
+      { id: "q11", sec: "Files and signature", row: 3, l: "Pitch deck", v: F.rows.deck, t: "file", from: [m("deck", F.rows.deck)] },
+      { id: "q10", row: 3, l: "Demo video", v: "", t: "file", left: 1, from: [m("video")] },
+      { id: "q12", row: 4, l: "Prepared by", v: NAME, left: NAME ? 0 : 1, from: [NAME ? { label: "Your name", value: NAME, used: NAME } : { label: "Your name", value: "you have not told me yet", used: "" }] },
     ];
   }
   const typed = (q, on) => q.t === "drop" ? `<span class="dd">${on ? esc(q.v) : "Choose one"}<i>&#9662;</i></span>`
     : q.t === "radio" ? ["Yes", "No"].map((o) => `<span class="rd${on && o === q.v ? " on" : ""}"><i></i>${o}</span>`).join("")
-    : `<span class="fl"><b>Choose file</b>${on ? esc(q.v) : "No file chosen"}</span>`;
+    : `<span class="fl"><b>Choose file</b>${on && q.v ? esc(q.v) : "No file chosen"}</span>`;
+  const fromHTML = (q) => q.from.map((x) => { const v = esc(x.value), u = esc(x.used || ""); return `<div class="from"><i></i><span><b>${esc(x.label)}:</b> ${u && v.includes(u) ? v.replace(u, `<mark>${u}</mark>`) : v}</span></div>`; }).join("");
   function valueOf(q) {
     if (q.ans) return answerHTML(q.ans);
     if (q.t) return typed(q, true);
@@ -154,75 +219,153 @@ body.nopill #pill{display:none}
       const st = ST[key][s.id] || 0, idPre = key === "make" ? "sig" : "isig", n = S.sigsOf(segs).indexOf(s);
       if (st === 1) return s.good ? `<span class="sig fixed">${esc(s.good)}</span>` : "";
       if (st === 2 || !marks) return key === "make" && s.id === "dash" ? `<span class="dash" id="dash">${esc(s.bad)}</span>` : esc(s.bad);
-      return `<span class="sig${OPEN && OPEN.key === key && OPEN.id === s.id ? " open" : ""}" data-sig="${key}:${s.id}" id="${idPre}${n}">${esc(s.bad)}</span>`;
+      return `${/^\s/.test(s.bad) ? " " : ""}<span class="sig${OPEN && OPEN.key === key && OPEN.id === s.id ? " open" : ""}" data-sig="${key}:${s.id}" id="${idPre}${n}">${esc(s.bad.trim())}</span>${/\s$/.test(s.bad) ? " " : ""}`;
     }).join("");
   }
   function qHTML(q) {
-    return `<div class="q${tourCheck(q) ? " chk" : ""}" id="${q.id}"><div class="lb"><span>${q.l}</span></div>
-      <div class="in${q.ta ? " ta" : ""}${q.t ? " t-" + q.t : ""}">${q.t ? typed(q, false) : ""}</div></div>`;
+    return `<div class="q" id="${q.id}"><div class="lb">${q.l}</div>
+      <div class="in${q.ta ? " ta" : ""}${q.t ? " t-" + q.t : ""}">${q.t ? typed(q, false) : ""}</div>${fromHTML(q)}</div>`;
   }
-  const tourCheck = (q) => STEP === "tour" && !!q.ans;
+  const isFilled = (q) => $("#" + q.id + " .in").classList.contains("fill");
+  function count() {
+    const n = QS.filter(isFilled).length;
+    $("#count").textContent = `${n} of ${QS.length} filled`;
+    document.body.classList.toggle("full", n > 0 && QS.every((q) => q.left || isFilled(q)));
+  }
   function build() {
     QS = questions();
-    let h = "", row = null;
+    let h = `<h6 class="all">All ${QS.length} questions</h6>`, row = null;
     QS.forEach((q) => {
-      if (q.sec) { if (row) h += "</div>"; row = null; h += `<h6>${q.sec}</h6>`; }
-      if (q.row && row !== q.row) { if (row) h += "</div>"; h += `<div class="row3${q.row === 3 ? " two" : ""}">`; row = q.row; }
-      else if (!q.row && row) { h += "</div>"; row = null; }
+      if (row && q.row !== row) { h += "</div>"; row = null; }
+      if (q.sec) h += `<h6>${q.sec}</h6>`;
+      if (q.row && !row) { h += '<div class="two">'; row = q.row; }
       h += qHTML(q);
     });
-    if (row) h += "</div>";
-    h += '<div class="subrow"><button class="sub" disabled>Submit application</button><small>You press Submit. Aide never does.</small></div>';
+    h += '<div class="subrow" id="submit"><button class="sub" disabled>Submit application</button><small id="subsay">Only you press Submit. Aide never does.</small></div></div>';
     $("#wrap").innerHTML = h;
-    $("#yc").classList.toggle("tour", STEP === "tour");
-    document.body.dataset.step = STEP;
+    $("#submit").onclick = () => { $("#subsay").textContent = "This is an example. Nothing is sent."; };
+    count();
+  }
+  // a box as it is after the fill
+  function put(q) {
+    const el = $("#" + q.id), inp = $(".in", el);
+    el.classList.remove("now", "typing");
+    if (q.left) el.classList.add("left"); else { inp.innerHTML = valueOf(q); inp.classList.add("fill"); }
+    $$(".from", el).forEach((x) => x.classList.add("on"));
   }
 
-  // ---- the camera: it shows only the part that matters, and never lets the form leave the screen
-  function offs(el, cam) { let x = 0, y = 0, e = el; while (e && e !== cam) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; } return { x, y, w: el.offsetWidth, h: el.offsetHeight }; }
-  function zoomTo(targets, opt = {}) {
-    const cam = $("#cam");
-    const els = [].concat(targets).map((t) => (typeof t === "string" ? $(t) : t)).filter(Boolean);
+  // ---- scrolling: the part that matters is brought to the middle of what can be seen (the talk key covers the bottom: --room)
+  let ROOM = 0, SCR = 0;
+  const stage = $("#stage");
+  function see(targets, opt = {}) {
+    const els = [].concat(targets).map((t) => (typeof t === "string" ? $(t) : t)).filter((e) => e && e.getClientRects().length);
     if (!els.length) return;
-    let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
-    els.forEach((el) => { const o = offs(el, cam); x1 = Math.min(x1, o.x); y1 = Math.min(y1, o.y); x2 = Math.max(x2, o.x + o.w); y2 = Math.max(y2, o.y + o.h); });
-    const W = innerWidth, H = innerHeight, pad = opt.pad != null ? opt.pad : 24;
-    const k = Math.min(opt.max || 1.7, (W - 2 * pad) / (x2 - x1), (H - 2 * pad - (opt.below || 0)) / (y2 - y1));
-    const tx = W / 2 - ((x1 + x2) / 2) * k, ty = opt.top != null ? opt.top - y1 * k : (H - (opt.below || 0)) / 2 - ((y1 + y2) / 2) * k;
-    if (opt.now) { cam.classList.add("still"); void cam.offsetWidth; }
-    cam.style.transform = `translate(${tx}px,${ty}px) scale(${k})`;
-    if (opt.now) { void cam.offsetWidth; cam.classList.remove("still"); }
-    D.scale = Number(k.toFixed(3));
+    const top0 = stage.scrollTop, head = $("#hd").offsetHeight, H = innerHeight - ROOM;
+    const y1 = Math.min(...els.map((e) => e.getBoundingClientRect().top)) + top0, y2 = Math.max(...els.map((e) => e.getBoundingClientRect().bottom)) + top0;
+    const free = H - head - (opt.below || 0), want = y2 - y1 + 24 > free ? y1 - head - 12 : y1 - head - (free - (y2 - y1)) / 2;
+    const to = Math.max(0, Math.min(want, stage.scrollHeight - stage.clientHeight));
+    // nothing moves when the part can be seen well already
+    if (!opt.center && y1 - top0 >= head + 6 && y2 - top0 <= H - 6 - (opt.below || 0)) return;
+    cancelAnimationFrame(SCR);
+    if (opt.now) { stage.scrollTop = to; return; }
+    const t0 = performance.now(), ms = opt.ms || 380;
+    const go = () => { const k = Math.min(1, (performance.now() - t0) / ms); stage.scrollTop = top0 + (to - top0) * (1 - Math.pow(1 - k, 3)); if (k < 1) SCR = requestAnimationFrame(go); };
+    go();
   }
-  // the whole form on one screen, as big as fits
-  const fit = (now) => zoomTo(["#hd", "#wrap"], { max: 1.6, pad: 14, now: now ? 1 : 0, below: STEP === "tour" && !document.body.classList.contains("nobar") && qs.get("tour") !== "0" ? 96 : 30 });
-  function solo(id, extra, max) {
-    const q = $("#" + id); q.classList.add("keep");
-    zoomTo(["#wrap"], { now: 1, max: 1 });
-    setTimeout(() => { $("#yc").classList.add("solo"); zoomTo([q].concat(extra || []), { max: max || 1.7 }); }, 300);
+  // the empty form at rest: Submit is either whole or further down, never cut by the lower edge
+  function fold() {
+    const s = $("#submit"); s.style.marginTop = "";
+    if (STEP !== "apply") return;
+    const r = s.getBoundingClientRect(), t = r.top + stage.scrollTop;
+    if (t < innerHeight && t + r.height > innerHeight - 6) s.style.marginTop = innerHeight - t + 10 + "px";
+  }
+  const toTop = (now) => see("#q1", { now, center: 1, ms: 500 });
+
+  // ---- the light: one or more boxes, the rest dim. It is one dark layer with holes, so many boxes can be lit at once
+  let LIT = [];
+  function lit(list) {
+    LIT = list;
+    $("#dim").classList.toggle("on", !!list.length); $("#rings").classList.toggle("on", !!list.length);
+    if (list.length) { $("#rings").className = list.length === 1 ? "on one" : "on"; $("#rings").innerHTML = list.map(() => "<i></i>").join(""); holes(); }
+  }
+  function holes() {
+    if (!LIT.length) return;
+    const P = LIT.length > 1 ? 1 : 4, R = 10, head = $("#hd").getBoundingClientRect().bottom, rings = $("#rings").children;
+    let d = `M0 0H${innerWidth}V${innerHeight}H0Z`;
+    LIT.forEach((el, k) => {
+      const r = el.getBoundingClientRect(), x = r.left - P, w = r.width + 2 * P, y = Math.max(r.top - P, head + 3), h = r.bottom + P - y;
+      const gone = h < 14;   // under the sticky head
+      if (!gone) d += `M${x + R} ${y}h${w - 2 * R}a${R} ${R} 0 0 1 ${R} ${R}v${h - 2 * R}a${R} ${R} 0 0 1 ${-R} ${R}h${2 * R - w}a${R} ${R} 0 0 1 ${-R} ${-R}v${2 * R - h}a${R} ${R} 0 0 1 ${R} ${-R}z`;
+      if (rings[k]) rings[k].style.cssText = gone ? "display:none" : `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    });
+    $("#dim").style.clipPath = `path(evenodd, "${d}")`;
+  }
+  const kind = (t) => QS.filter((q) => (t === "text" ? !q.t : q.t === t)).map((q) => $("#" + q.id));
+  const N = (n, one, many) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+  const PARTS = {
+    text: () => { toTop(); return [kind("text"), N(S.countAsks(QS).text, "text box", "text boxes")]; },
+    drop: () => { see(kind("drop")); return [kind("drop"), N(S.countAsks(QS).dropdown, "dropdown", "dropdowns")]; },
+    radio: () => { see(kind("radio")); return [kind("radio"), N(S.countAsks(QS).yesno, "yes or no", "yes or no")]; },
+    file: () => { see(kind("file")); return [kind("file"), N(S.countAsks(QS).file, "file upload", "file uploads")]; },
+    name: () => { see(["#q12", "#q10"]); return [[$("#q12")]]; },
+    video: () => { see(["#q12", "#q10"]); return [[$("#q10")]]; },
+    submit: () => { see("#submit"); return [[$("#submit")]]; },
+    answer: () => { see("#q4"); return [[$("#q4")]]; },
+    dash: () => { see("#q4"); $("#dash")?.classList.add("ring"); return [[$("#q4")]]; },   // circled when Aide names it, not before
+  };
+  let TALLY = [];
+  function light(part) {
+    if (STEP === "own" && part) { $("#own").dataset.on = part; return emit("lit", { part, words: "" }); }
+    delete $("#own").dataset.on;
+    const f = PARTS[part];
+    if (!f) { if (part === "keep") toTop(); lit([]); if (part !== "keep") { TALLY = []; $("#tally").classList.remove("on"); } return; }
+    const [els, words] = f();
+    lit(els);
+    if (words && !TALLY.includes(words)) TALLY.push(words); else if (!words) TALLY = [];
+    $("#tally").innerHTML = TALLY.map((t) => `<span>${esc(t)}</span>`).join(""); $("#tally").classList.toggle("on", !!TALLY.length);
+    emit("lit", { part, words: words || "" });
   }
 
-  // ---- step: fill (from the project's memory, one question at a time)
+  // ---- step: fill (from the project's memory, one row at a time: its fact first, then the words, typed)
+  // hold=1: the first row is marked, and the filling waits for {type:"fill-go", ms}: Aide has begun its line, and both end together
+  let RUN = 0, GO = null;
   async function fill() {
-    zoomTo(["#hd", "#q4"], { max: 1.3, now: 1, top: 24 });
-    await sleep(200);
-    const total = QS.length;
-    for (let k = 0; k < total; k++) {
-      const q = QS[k], el = $("#" + q.id);
-      $$(".q").forEach((x) => x.classList.remove("now"));
-      el.classList.add("now");
-      zoomTo(el.closest(".row3") || el, { max: 1.55, pad: 40 });
-      const inp = $(".in", el);
-      inp.innerHTML = valueOf(q); inp.classList.add("fill");
-      say(`Filling ${k + 1} of ${total}`);
-      emit("fill-progress", { n: k + 1, total });
-      await sleep(300);
+    const run = ++RUN, over = () => run !== RUN, total = QS.length, rows = [];
+    QS.forEach((q, k) => { const last = rows[rows.length - 1]; if (q.row && last && last[0].q.row === q.row) last.push({ q, k }); else rows.push([{ q, k }]); });
+    toTop(true);
+    rows[0].forEach(({ q }) => $("#" + q.id).classList.add("now"));
+    let long = 0;
+    if (qs.get("hold") === "1" && !FAST) { long = await new Promise((r) => { GO = r; }); GO = null; if (over()) return; }
+    const heavy = (r) => (r[0].q.ta ? 1.25 : 1), sum = rows.reduce((a, r) => a + heavy(r), 0);
+    const all = FAST ? 200 : Math.max(8600, Math.min(16000, long || 10800)) - 150, t0 = performance.now();
+    const until = (ms) => new Promise((r) => { const left = t0 + ms - performance.now(); left > 0 ? setTimeout(r, left) : r(); });
+    let from = 0;
+    for (const row of rows) {
+      const slot = all * heavy(row) / sum, els = row.map(({ q }) => $("#" + q.id));
+      $$(".q.now").forEach((x) => x.classList.remove("now"));
+      els.forEach((el) => { el.classList.add("now"); $$(".from", el).forEach((x) => x.classList.add("on")); });
+      see(els, { center: row[0].k > 4, ms: 260 });
+      for (let n = 0; n < row.length; n++) {
+        const { q, k } = row[n], el = els[n], inp = $(".in", el), part0 = from + slot * n / row.length, part = slot / row.length;
+        await until(part0); if (over()) return;
+        if (isFilled(q)) continue;
+        say(`Filling ${k + 1} of ${total}`);
+        emit("fill-progress", { n: QS.filter(isFilled).length, total, label: q.l });   // the same number as in the head of the form
+        await until(part0 + part * .12); if (over()) return;
+        if (!q.t && !q.left) {
+          const text = q.ans ? S.textOf(ANS[q.ans], {}) : q.v, ms = FAST ? 1 : part * (row.length > 1 ? .6 : .5), at = performance.now();
+          el.classList.add("typing");
+          for (let p = 0; p < 1;) { p = Math.min(1, (performance.now() - at) / ms); inp.textContent = text.slice(0, Math.ceil(text.length * p)); await new Promise((r) => (document.hidden ? setTimeout(r, 30) : requestAnimationFrame(r))); if (over()) return; }
+        } else await until(part0 + part * .45);
+        if (over()) return;
+        put(q); el.classList.add("now"); count(); if (!q.left) emit("fill-progress", { n: QS.filter(isFilled).length, total, label: q.l });
+      }
+      from += slot; await until(from); if (over()) return;
     }
-    $$(".q").forEach((x) => x.classList.remove("now"));
-    fit();
+    $$(".q.now").forEach((x) => x.classList.remove("now"));
     say("Filled from the project's memory. Nothing is sent.");
     D.done = true;
-    emit("fill-done", { filled: total });
+    emit("fill-done", { filled: QS.filter(isFilled).length, total });
   }
 
   // ---- the signal bars, the pop-up, Fix / Ignore / Fix all (the tour step)
@@ -239,26 +382,34 @@ body.nopill #pill{display:none}
     const q = $("#" + (key === "make" ? "q4" : "q8"));
     const inp = $(".in", q);
     inp.innerHTML = answerHTML(key);
-    if (STEP !== "tour") return;
+    if (STEP !== "tour" || !$(".ebar", q)) return;
     const bar = $(".ebar", q); bar.innerHTML = barHTML(key);
     const pop = $(".pop", q);
     if (OPEN && OPEN.key === key) { pop.innerHTML = popHTML(key, OPEN.id); pop.classList.add("show"); } else { pop.classList.remove("show"); pop.innerHTML = ""; }
   }
   function tourSetup() {
+    $("#yc").classList.add("tour");
     for (const [key, id] of [["make", "q4"], ["idea", "q8"]]) {
       const q = $("#" + id);
+      if (!S.sigsOf(ANS[key]).length) continue;
+      if ($(".ebar", q)) { paint(key); continue; }
+      q.classList.add("chk");
       const bar = document.createElement("div"); bar.className = "ebar"; q.appendChild(bar);
       const pop = document.createElement("div"); pop.className = "pop"; q.appendChild(pop);
       const zone = document.createElement("div"); zone.className = "zone"; q.appendChild(zone);
       $(".in", q).classList.add("fill");
       paint(key);
     }
-    fit(true);
+    see(["#q4 .ebar", "#q4"], { now: 1, center: 1, below: 150 });
     say("Checking answers for AI signals");
     D.done = true;
     emit("tour-ready", {});
   }
-  const act = (key) => { OPEN = null; paint(key); emit("signals", { answer: key, left: S.left(ANS[key], ST[key]), text: S.textOf(ANS[key], ST[key]) }); };
+  // the answer with its signals: the bar and the words together, or in a low window the words alone, so what was fixed can be read
+  const fixable = (more, opt) => { const all = ["#q4 .ebar", "#q4", ...more], fixed = !!$("#q4 .ebar .bt.new.zero"),
+    low = $("#q4").offsetHeight + 60 > innerHeight - ROOM - $("#hd").offsetHeight; see(fixed && low ? "#q4 .in" : all, opt); };
+  const act = (key) => { OPEN = null; paint(key); if (key === "make" && TI >= 0) { TEL = null; spot.classList.remove("on"); cur.classList.remove("on"); fixable([], { ms: 260 }); }   // the part is done, so its light goes out, and the answer is in sight
+    emit("signals", { answer: key, left: S.left(ANS[key], ST[key]), text: S.textOf(ANS[key], ST[key]) }); };
   document.addEventListener("click", (e) => {
     const t = e.target.closest("[data-sig],[data-fix],[data-ign],[data-fixall]");
     if (!t || STEP !== "tour") return;
@@ -275,9 +426,9 @@ body.nopill #pill{display:none}
   // ---- the in-page tour: five stops, one Next, one counter. The spot and the cursor move only when a stop starts.
   const STOPS = [
     { at: "#q4 .ebar .bt.new", say: "Three AI signals in this answer." },
-    { at: "#sig0", say: "My long dash. Each one is underlined." },
-    { at: "#q4 .zone", say: "Press Fix or Ignore.", open: true },
-    { at: "#q4 .ebar", say: "Or fix them all at once. It only cuts or rewords." },
+    { at: "#q4 .in", say: "My long dash. Each one is underlined." },
+    { at: "#q4 .pop", cur: "#q4 .pop [data-fix]", say: "Press Fix or Ignore.", open: true },
+    { at: "#q4 .ebar .fix", say: "Or fix them all at once. It only cuts or rewords." },
     { at: "#q8 .in", say: "I checked the Idea answer too." },
   ];
   D.stops = STOPS.map((x) => x.say);
@@ -285,20 +436,21 @@ body.nopill #pill{display:none}
   const spot = $("#tspot"), cur = $("#tcur");
   function place() {
     if (!TEL || !TEL.isConnected) return;
-    const r = TEL.getBoundingClientRect(), pad = r.width < 160 ? 10 : 8;
+    const r = TEL.getBoundingClientRect(), pad = 5; if (!r.width) return;
+    const c = ((STOPS[TI]?.cur && $(STOPS[TI].cur)) || TEL).getBoundingClientRect(), at = `translate(${c.left + Math.min(18, c.width * 0.15)}px,${c.bottom - 4}px)`;
+    if (cur.style.transform !== at) cur.style.transform = at;
     Object.assign(spot.style, { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
   }
-  (function loop() { place(); requestAnimationFrame(loop); })();
+  (function loop() { place(); holes(); requestAnimationFrame(loop); })();
   function stop(i) {
     TI = i;
     const st = STOPS[i];
     if (st.open && !OPEN) { const open = S.sigsOf(ANS.make).find((x) => !ST.make[x.id]); if (open) { OPEN = { key: "make", id: open.id }; paint("make"); paint("idea"); } }
     if (!st.open && OPEN) { OPEN = null; paint("make"); paint("idea"); }
     TEL = $(st.at) || $("#q4 .ebar");
-    const r = TEL.getBoundingClientRect();
+    see(i === 4 ? "#q8" : ["#q4 .ebar", "#q4", ...(st.open ? ["#q4 .pop"] : [])], { now: 1 });
     place();
     spot.classList.add("on"); cur.classList.add("on");
-    cur.style.transform = `translate(${r.left + Math.min(18, r.width * 0.15)}px,${r.bottom - 4}px)`;   // the cursor moves here, once per stop
     $("#tsay").textContent = st.say; $("#tn").textContent = `${i + 1}/${STOPS.length}`;
     $("#tnext").textContent = i === STOPS.length - 1 ? "Done" : "Next";
     $("#tbar").classList.add("on");
@@ -316,29 +468,47 @@ body.nopill #pill{display:none}
   }
   D.tourNext = tourNext;
   $("#tnext").addEventListener("click", tourNext);
-  addEventListener("message", (e) => { if (e.data && e.data.type === "tour-next") tourNext(); });
-  if (STEP === "tour" && qs.get("tour") !== "0") setTimeout(() => { if (D.done) stop(0); else document.addEventListener("aide-demo", (e) => { if (e.detail.type === "tour-ready") setTimeout(() => stop(0), 700); }, { once: true }); }, 0);
+  addEventListener("message", (e) => {
+    const m = e.data; if (e.origin !== location.origin || !m) return;
+    if (m.type === "tour-at") { if (STEP === "tour" && D.done && TI < 0) stop(m.n - 1); }   // straight to one stop
+    else if (m.type === "tour-next") tourNext();
+    else if (m.type === "tour-rest") { spot.classList.remove("on"); cur.classList.remove("on"); }   // Aide's line is over
+    else if (m.type === "step" && STEPS.includes(m.step)) { if (m.mark) document.body.dataset.mark = m.mark; go(m.step); }
+    else if (m.type === "fill-go") { if (GO) GO(Number(m.ms) || 0); }
+    else if (m.type === "light") light(m.on);
+    else if (m.type === "room") { ROOM = Number(m.px) || 0; document.body.style.setProperty("--room", ROOM + "px"); if (STEP === "dash") see("#q4"); }
+  });
+  const begin = () => setTimeout(() => { if (D.done) stop(0); else document.addEventListener("aide-demo", (e) => { if (e.detail.type === "tour-ready") setTimeout(() => stop(0), 700); }, { once: true }); }, 0);
+  // hold=1: the form is shown, and the first stop waits until Aide has said why
+  addEventListener("message", (e) => { if (STEP === "tour" && TI < 0 && e.data && e.data.type === "tour-start") begin(); });
 
   D.signals = (key) => ({ left: S.left(ANS[key], ST[key]), text: S.textOf(ANS[key], ST[key]) });
 
-  // ---- go
+  // ---- go: a step from the start (by address), or on from the step before it (by a message)
+  function go(step) {
+    if (step === STEP && D.shown) return;
+    STEP = D.step = step; D.shown = true; D.done = false; document.body.dataset.step = step; RUN++; light(""); fold();
+    if (step === "fill") return void fill();
+    if (step !== "apply") QS.forEach(put);
+    count();
+    if (step === "apply") { toTop(true); say("Y Combinator application: empty"); D.done = true; return emit("ready", { asks: S.countAsks(QS) }); }
+    if (step === "filled") { see(["#q12", "#q10"], { now: 1 }); D.done = true; return emit("fill-done", { filled: QS.filter(isFilled).length, total: QS.length }); }
+    if (step === "own") { D.done = true; return emit("own-shown", {}); }
+    if (step === "dash") {
+      const d = $("#dash"); if (d && qs.get("hold") !== "1") d.classList.add("ring"); $(".in", $("#q4")).classList.add("focus");
+      see("#q4", { now: 1, center: 1 });
+      say("A long dash in the answer I wrote"); D.done = true; return emit("dash-shown", {});
+    }
+    $(".in", $("#q4")).classList.remove("focus");
+    tourSetup();
+    if (SELF && qs.get("tour") !== "0" || !SELF && qs.get("hold") !== "1" && qs.get("step") === "tour" && qs.get("tour") !== "0") begin();
+  }
   (async () => {
     await load();
     build();
-    $("#cam").classList.add("still");
-    if (STEP === "apply") { fit(true); say("Y Combinator application: empty"); D.done = true; emit("ready", {}); }
-    else if (STEP === "fill") { await fill(); }
-    else {
-      // the form as it is after the fill
-      $$(".q").forEach((el, k) => { const inp = $(".in", el); inp.innerHTML = valueOf(QS[k]); inp.classList.add("fill"); });
-      if (STEP === "dash") {
-        solo("q4", [], 1.7);
-        setTimeout(() => { const d = $("#dash"); if (d) d.classList.add("ring"); $(".in", $("#q4")).classList.add("focus"); }, 450);
-        say("A long dash in the answer I wrote"); D.done = true; emit("dash-shown", {});
-      } else if (STEP === "tour") tourSetup();
-    }
-    setTimeout(() => $("#cam").classList.remove("still"), 60);
-    addEventListener("resize", () => { if (D.done && STEP !== "dash") fit(true); });
+    D.asks = S.countAsks(QS);
+    go(STEP);
+    addEventListener("resize", () => { fold(); if (STEP === "dash") see("#q4", { now: 1, center: 1 }); else if (STEP === "tour") fixable(["#q4 .pop"], { now: 1 }); });
   })();
 })();
 </script></body></html>

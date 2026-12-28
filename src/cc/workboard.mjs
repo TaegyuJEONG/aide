@@ -596,7 +596,7 @@ export function board(o = {}) {
     const ln = laneOf({ id: c.id, kind: c.kind, status, why, quietMs: c.quietMs, tail, cut: c.t?.cut, look: !!c.t?.look }, { seen });
     const card = { id: c.id, kind: c.kind, status, why, chip, lane: ln.lane, need: ln.need ?? "", ask, role, pack, project: proj?.id ?? "", model, words: stale ? words.map((w) => clip(w, 200)) : words, goal, title,
       summary: stale ? "" : clip(summary, 800), files_more: files.length - shownFiles.length, at: new Date(c.at || now).toISOString(), quiet_min: Number.isFinite(c.quietMs) ? Math.round(c.quietMs / 60000) : null,
-      steps: c.sc?.tools ?? 0, files: shownFiles, tail, area,
+      steps: c.sc?.tools ?? 0, files: shownFiles, tail, area, page: !!c.t?.page, undone: !!c.t?.undone,
       plan: plan ? { plan: plan.plan, done: plan.done ?? [], files: plan.files ?? [], near: plan.near ?? [], specs: plan.specs ?? [], tests: plan.tests ?? [] } : null,
       step: p ? { n: Math.min(p.n, p.total), total: p.total, name: p.name, sec: Math.round(p.elapsedMs / 1000) } : null,
       // 상자에서 보관함으로 옮긴 물음 (box-tidy.ts "park"): 커맨드 센터가 따로 묶어 보여 준다

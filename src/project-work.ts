@@ -9,8 +9,9 @@
 //     they forbid is kept, and the project's instructions and Claude Code memory are given in the worker's card.
 // The main asks for work with the project_work tool (TOOL). It never picks the project or the worker by itself: code does, from
 // the user's own words. When no saved worker fits, Opus picks one, once; it is saved in the project and used again.
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +46,23 @@ function instruction(f: string, cwd: string, deep = 0): string {
     return inner ? `${lead}@${p}\n${inner}\n` : all;
   });
 }
+/** The skills the user saved in this project (.claude/skills/<name>/SKILL.md). A worker loads no settings, so Claude Code
+ *  does not list them by itself: the card names them, and the worker opens the one the job touches. */
+function savedSkills(cwd: string): string {
+  const root = join(cwd, ".claude", "skills");
+  let names: string[] = [];
+  try { names = readdirSync(root).sort(); } catch { return ""; }
+  const rows = names.slice(0, 40).flatMap((n) => {
+    const f = join(root, n, "SKILL.md");
+    // a link that leads out of the project is not followed
+    try { if (isOff(f) || !realpathSync(f).startsWith(realpathSync(cwd) + "/")) return []; } catch { return []; }
+    const t = text(f, 4000);
+    if (!t) return [];
+    const about = /^description:\s*(.+)$/m.exec(t)?.[1] ?? "";
+    return [`- ${n}: ${about.replace(/\s+/g, " ").slice(0, 200)} (${f})`];
+  });
+  return rows.length ? `[Skills the user saved in this project] When the job matches one, read its file first and follow it.\n${rows.join("\n")}` : "";
+}
 const NAMES = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"];
 /** What the project tells Claude Code: its instruction files, then its Claude Code memory. Nothing for a folder switched off. */
 export function projectSays(cwd: string): string {
@@ -56,7 +74,7 @@ export function projectSays(cwd: string): string {
   }
   const mem = text(join(memoryDir(cwd), "MEMORY.md"), 8000);
   return [parts.length ? `[Instructions the user wrote for Claude Code] Follow them in this project. Only the rules above come before them.\n${parts.join("\n\n")}` : "",
-    mem ? `[Claude Code's memory of this project] One file per line, in ${memoryDir(cwd)}. Open the ones the job touches; do not write there.\n${mem}` : ""].filter(Boolean).join("\n\n");
+    mem ? `[Claude Code's memory of this project] One file per line, in ${memoryDir(cwd)}. Open the ones the job touches; do not write there.\n${mem}` : "", savedSkills(cwd)].filter(Boolean).join("\n\n");
 }
 
 const READ_RULES = [
@@ -81,24 +99,30 @@ function notes(e: UP.Entry, w: UP.Worker): string {
 const forbidden = (cwd: string): string[] => [join(homedir(), ".claude", "settings.json"), join(cwd, ".claude", "settings.json"), join(cwd, ".claude", "settings.local.json")]
   .flatMap((f) => { const d = json(f)?.permissions?.deny; return Array.isArray(d) ? d.filter((x: unknown) => typeof x === "string") : []; });
 
-export function workerSettings(e: UP.Entry, w: UP.Worker): string {
+/** The folders git writes the version history in: closed to the commands of a job the user can undo */
+function historyDirs(cwd: string): string[] {
+  const r = spawnSync("git", ["-C", cwd, "rev-parse", "--absolute-git-dir", "--git-common-dir"], { encoding: "utf8", timeout: 10_000 });
+  return [...new Set([join(cwd, ".git"), ...(r.status === 0 ? String(r.stdout).split("\n").filter(Boolean).map((d) => resolve(cwd, d)) : [])])];
+}
+export const UNDO_RULE = "The user can undo this job: Aide keeps a copy of the project's files. So never change the version history (no git commit, stash, reset, checkout, switch, restore, clean, rebase, merge, pull, push, branch, tag, config or worktree; status, diff, log and show are fine), and never delete or move .git, node_modules, target, .venv, .next or cache folders. Aide turns those down.";
+export function workerSettings(e: UP.Entry, w: UP.Worker, undo = false): string {
   const off = offPlaces(P.AIDE_HOME()) as string[];
-  const cfg = Buffer.from(JSON.stringify({ cwd: e.cwd, access: w.access, web: !!w.web, extra: [memoryDir(e.cwd)], home: P.AIDE_HOME() })).toString("base64");
+  const cfg = Buffer.from(JSON.stringify({ cwd: e.cwd, access: w.access, web: !!w.web, extra: [memoryDir(e.cwd)], home: P.AIDE_HOME(), ...(undo ? { undo: true } : {}) })).toString("base64");
   const base = JSON.parse(FR.settingsArg(e.cwd));
   return JSON.stringify({ ...base,
-    sandbox: { ...base.sandbox, filesystem: { denyWrite: [...base.sandbox.filesystem.denyWrite, ...off], ...(off.length ? { denyRead: off } : {}) } },
+    sandbox: { ...base.sandbox, filesystem: { denyWrite: [...base.sandbox.filesystem.denyWrite, ...off, ...(undo ? historyDirs(e.cwd) : [])], denyRead: [...base.sandbox.filesystem.denyRead, ...off] } },
     permissions: { ...base.permissions, deny: forbidden(e.cwd) },
     hooks: { PreToolUse: [{ matcher: ".*", hooks: [{ type: "command", command: `"${process.execPath}" "${GATE}" worker ${cfg}`, timeout: 10 }] }] } });
 }
 
 /** The whole command line of a worker. It goes on in its own chat; the Builder's first one starts from the project's latest
  *  Claude Code chat, as a copy (the user's chat stays as it is). */
-export function workerPlan(e: UP.Entry, w: UP.Worker, said: string, o: { job?: string; stream?: boolean; fresh?: boolean } = {}): FR.Plan {
+export function workerPlan(e: UP.Entry, w: UP.Worker, said: string, o: { job?: string; stream?: boolean; fresh?: boolean; /** the job has an Undo: git and what has no copy stay as they are */ undo?: boolean } = {}): FR.Plan {
   const mine = o.fresh ? undefined : UP.sessionOf(e.cwd, w.name);
-  const latest = !o.fresh && w.access === "change" ? UP.folders().find((f) => f.cwd === e.cwd)?.latest : "";
+  const latest = !o.fresh && w.access === "change" && !UP.chatsClosed(e.cwd) ? UP.folders().find((f) => f.cwd === e.cwd)?.latest : "";
   const resume = mine ? ["--resume", mine] : latest ? ["--resume", basename(latest, ".jsonl"), "--fork-session"] : [];
   const args = ["-p", "--output-format", ...(o.stream ? ["stream-json", "--verbose"] : ["json"]), "--model", MODEL(), "--permission-mode", w.access === "change" ? "acceptEdits" : "default",
-    "--settings", workerSettings(e, w), "--setting-sources", "", "--strict-mcp-config", "--append-system-prompt", workerCard(e, w), ...resume,
+    "--settings", workerSettings(e, w, o.undo), "--setting-sources", "", "--strict-mcp-config", "--append-system-prompt", [workerCard(e, w), ...(o.undo && w.access === "change" ? [UNDO_RULE] : [])].join("\n\n"), ...resume,
     // the lists take every word after them, so they come last
     "--tools", workerTools(w).join(","), ...(w.access === "read" ? ["--allowedTools", workerTools(w).join(",")] : [])];
   const prompt = o.job && o.job.trim() !== said.trim() ? `${said || o.job}\n\n[The job in one line, from Aide] ${o.job}` : said;

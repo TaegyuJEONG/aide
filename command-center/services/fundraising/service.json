@@ -7,9 +7,10 @@
   "summary_en": "Apply for funding: programs, investors and the material they ask for (example)",
   "side_nav": true,
   "views": [
-    {"id": "programs", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Programs", "title_en": "Programs"},
-    {"id": "shortlist", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Shortlist", "title_en": "Shortlist"},
+    {"id": "programs", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Startup programs", "title_en": "Startup programs"},
+    {"id": "shortlist", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Investors", "title_en": "Investors"},
     {"id": "material", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Application material", "title_en": "Application material"},
+    {"id": "agents", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Agents", "title_en": "Agents"},
     {"id": "skills", "kind": "render", "render": "fundraising", "api": "/api/fundraising/state", "title_ko": "Skills", "title_en": "Skills"}
   ]
 }

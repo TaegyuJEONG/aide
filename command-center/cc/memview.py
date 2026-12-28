@@ -265,7 +265,7 @@ def _docs(a, b):
     rows = _doc_rows()
     if not a:
         # 맨 위: Claude Code 지침에서 온 제안 (받기·버리기, cc/instr.py)
-        return {"items": [{k: v for k, v in x.items() if k != "_file"} for x in rows], "proposals": instr.view()}
+        return {"items": [{**{k: v for k, v in x.items() if k != "_file"}, "path": _short(x["_file"])} for x in rows], "proposals": instr.view()}
     row = _pick(rows, a)
     return {"title": f"{row['where']} · {row['title']}", "path": _short(row["_file"]), "missing": bool(row.get("missing")),
             "text": "" if row.get("missing") else _read(row["_file"])}

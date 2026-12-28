@@ -36,14 +36,19 @@ CALENDAR_TOOLS = "mcp__claude_ai_Google_Calendar__list_events"  # read-only
 
 # What a run that only reads mail must not reach. Named one by one on purpose: `--tools ""` also removes
 # tool search, and then every connector on the account loads in full (measured 2026-11-25: 880K tokens a call, not 85K).
-NO_LOCAL_TOOLS = "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,Agent,NotebookEdit,Skill"
+NO_LOCAL_TOOLS = "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,Agent,Task,NotebookEdit,Skill,Monitor,PowerShell,SendMessage"
 
 
-def _ask(prompt, timeout=150, tools=None, cwd=None, deny=None, connectors=True, model=None):
-    cmd = [CLAUDE, "-p", "--output-format", "json"] + (["--allowedTools", tools] if tools else [])
+def _ask(prompt, timeout=150, tools=None, cwd=None, model=None):
+    """One Claude Code run over text from outside (mail, issues, what was said). That text can carry instructions, so the run
+    can do nothing with them: without `tools` it has none at all, no connectors and none of the user's settings. With `tools`
+    (read-only connector tools, by name) only those are allowed; every built-in tool is denied."""
+    cmd = [CLAUDE, "-p", "--output-format", "json", "--setting-sources", "", "--no-session-persistence"]
     cmd += ["--model", model] if model else []  # e.g. "haiku" for cheap reading; else the account's default
-    cmd += ["--disallowedTools", deny] if deny else []
-    cmd += [] if connectors else ["--strict-mcp-config"]  # thinking only: the account's connectors stay out of the run
+    if tools:
+        cmd += ["--allowedTools", tools, "--disallowedTools", NO_LOCAL_TOOLS]
+    else:
+        cmd += ["--strict-mcp-config", "--tools", ""]
     out = subprocess.run(cmd, input=prompt, capture_output=True,
                          text=True, timeout=timeout, cwd=cwd)
     if out.returncode != 0:

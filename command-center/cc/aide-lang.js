@@ -1,6 +1,8 @@
 // Aide's language setting (aide config/settings.json "locale") in Command Center (2026-12-11).
 // The setting picks the page language when it changes; the toggle still works after that. In English, Korean text that has
 // no English of its own (stored titles, reports, questions) is shown translated. Only the screen changes: stored data stays.
+// Korean is never shown in English: while the English is on its way the text is hidden, and when there is none a neutral
+// English placeholder stands in (cc/test_english.py).
 (() => {
   const setting = String(window.AIDE_LOCALE || "").startsWith("en") ? "en" : "ko";
   if (localStorage.getItem("cc-lang-setting") !== setting) {
@@ -16,51 +18,54 @@
   if (localStorage.getItem("cc-lang") === "en") { document.documentElement.classList.add("tr-boot"); setTimeout(unboot, 10000); }
   function unboot() { document.documentElement.classList.remove("tr-boot"); }
   function reveal() { unboot(); document.querySelectorAll("[data-trwait]").forEach((e) => e.removeAttribute("data-trwait")); }
-  const HANGUL = /[가-힣]/, ATTRS = ["title", "placeholder", "aria-label"];
+  const HANGUL = /[가-힣]/, ATTRS = ["title", "placeholder", "aria-label", "alt"];
+  const UNAVAILABLE = "(English text not available)", RETRY_MS = 300000, FIRST_RETRY_MS = 15000;
+  const PIECE = 1500, ASK_CHARS = 12000; // a long text goes in pieces, and one request stays small enough to be answered in time
   // what the user types or what a form sends is never touched
-  const SKIP = "script,style,textarea,[contenteditable]:not([contenteditable=false]),option:not([value]),#lang-toggle";
-  const known = new Map(), asked = new Set(), shown = new Map(); // shown: node → {attr → [original, english]}
+  const SKIP = "script,style,textarea,[contenteditable]:not([contenteditable=false]),option:not([value]),#lang-toggle,[translate=no]";
+  const known = new Map(), asked = new Set(), failed = new Set(), shown = new Map(); // shown: node → {attr → [original, english]}
   const english = () => localStorage.getItem("cc-lang") === "en";
   let queued = false, busy = false;
 
   const read = (n, a) => (a ? n.getAttribute(a) : n.nodeValue);
   const write = (n, a, v) => (a ? n.setAttribute(a, v) : (n.nodeValue = v));
+  // the pieces of a text: cut at a line end, else at a space, else anywhere; joined again they are the text
+  const pieces = (t) => (t.length <= PIECE ? [t] : t.match(new RegExp(`[^]{1,${PIECE}}(?:\\n|$)|[^]{1,${PIECE}}(?:\\s|$)|[^]{1,${PIECE}}`, "g")));
+  /** The English of a text when every piece has it; else undefined, and what is still to be asked goes to `missing`. */
+  function englishOf(text, missing) {
+    let out = "", whole = true;
+    for (const p of pieces(text)) {
+      const k = p.trim();
+      if (!HANGUL.test(k)) { out += p; continue; }
+      const en = known.get(k);
+      if (en === undefined) { whole = false; if (!asked.has(k)) missing.add(k); } else out += p.replace(k, () => en);
+    }
+    return whole ? out.replace(/(?:\(English text not available\)\s*){2,}/g, UNAVAILABLE) : undefined;
+  }
   function visit(n, a, missing) {
     const text = read(n, a);
     if (!text || !HANGUL.test(text)) return;
     const key = text.trim();
-    if (key.length > 3000) return;
-    const en = known.get(key);
+    const en = englishOf(key, missing);
     if (en === undefined) {
-      // the memory pages never show an empty box while the English is on its way: the original shows at once, with a small
-      // "Korean" label that goes away when the English arrives
-      const host = n.parentElement;
-      if (!a && host) {
-        if (host.closest("#vm-panel, #a-memory")) { if (!host.querySelector(".mw-kr")) host.setAttribute("data-kr", ""); }
-        else host.setAttribute("data-trwait", "");
-      }
-      if (!asked.has(key)) missing.add(key);
+      if (!a && n.parentElement) n.parentElement.setAttribute("data-trwait", "");
+      else if (a) write(n, a, ""); // a tooltip has nothing to hide behind: empty until the English is here
+      if (a) { if (!shown.has(n)) shown.set(n, {}); shown.get(n)[a] = [text, ""]; }
       return;
     }
     const to = text.replace(key, () => en);
-    if (to === text) {
-      // no English exists for it: show the original, never an empty box. In the memory pages it carries a small "Korean" label.
-      const host = n.parentElement;
-      if (!a && host) { host.removeAttribute("data-trwait"); if (host.closest("#vm-panel, #a-memory") && !host.querySelector(".mw-kr")) host.setAttribute("data-kr", ""); }
-      return;
-    }
     if (!shown.has(n)) shown.set(n, {});
     shown.get(n)[a || ""] = [text, to];
     write(n, a, to);
-    if (!a) n.parentElement?.removeAttribute("data-kr"); // it is English now
   }
   function restore() {
     for (const [n, by] of shown) for (const [a, [from, to]] of Object.entries(by)) if (read(n, a) === to) write(n, a, from);
     shown.clear();
   }
   function apply() {
-    if (!english()) { restore(); reveal(); document.querySelectorAll("[data-kr]").forEach((e) => e.removeAttribute("data-kr")); return null; }
+    if (!english()) { restore(); reveal(); return null; }
     const missing = new Set();
+    if (HANGUL.test(document.title || "")) document.title = "Aide"; // the tab name
     for (const n of shown.keys()) if (!n.isConnected) shown.delete(n);
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = walk.nextNode());) if (!n.parentElement?.closest(SKIP)) visit(n, "", missing);
@@ -80,17 +85,23 @@
     const missing = apply();
     if (!missing || !missing.size || busy) return;
     busy = true;
-    const texts = [...missing].slice(0, 120);
+    const texts = [];
+    let size = 0;
+    for (const t of missing) {
+      if (texts.length === 120 || (texts.length && size + t.length > ASK_CHARS)) break;
+      texts.push(t);
+      size += t.length;
+    }
     texts.forEach((t) => asked.add(t));
     try {
       const r = await fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texts }) });
       const out = (await r.json()).texts;
-      texts.forEach((t, i) => { if (out[i] && out[i] !== t) known.set(t, out[i]); });
+      texts.forEach((t, i) => { if (out[i] && out[i] !== t && out[i] !== UNAVAILABLE) known.set(t, out[i]); });
     } catch {}
     busy = false;
     // no English came back: English mode never paints Korean (2026-12-18, aide src/en-guard.mjs), so what is left without its
     // Korean parts is shown (an empty text when nothing is left), never the original
-    texts.forEach((t) => { if (!known.has(t)) known.set(t, stripKo(t)); });
+    texts.forEach((t) => { if (!known.has(t)) known.set(t, t.length > 160 ? UNAVAILABLE : stripKo(t)); });  // a long text without its Korean is only scraps: say so instead
     apply();
     schedule();
   }

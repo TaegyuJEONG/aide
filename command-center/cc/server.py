@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 from datetime import date
 
-from cc import aide, brain, collectors, services, sessions
+from cc import agenttree, aide, brain, collectors, services, sessions
 from cc import memmap
 from cc import workboard
 from cc.later import LaterStore
@@ -28,6 +28,7 @@ from cc.backlog import BacklogStore
 from cc import instr, memuse, memview, running
 from cc import firstrun
 from cc import fundraising
+from cc import ownprojects
 from cc import demo  # first-run example: the demo form and the example board cards (cc/demo.py)
 from cc import packs as aide_packs
 from cc.ideas import STAGES as IDEA_STAGES, IdeaStore, task_from
@@ -56,15 +57,14 @@ def aide_locale():
     return "en-US"  # this version is English only
 
 
-def app_page():
-    head = f"<script>window.AIDE_LOCALE={json.dumps(aide_locale()).replace('<', '')}</script><script src=\"/aide-lang.js\"></script>\n<script>"
+def page(path):
+    """A page with Aide's language in its <head>: every page follows the setting, and in English no Korean is painted."""
     # English: hide the page from the very first byte, so stored Korean is never painted; aide-lang.js shows it when ready
-    early = ("<style>html.tr-boot body{visibility:hidden}[data-trwait]{visibility:hidden}</style><script>(()=>{const l=localStorage;"
+    early = (f"<script>window.AIDE_LOCALE={json.dumps(aide_locale()).replace('<', '')}</script>"
+             "<style>html.tr-boot body{visibility:hidden}[data-trwait]{visibility:hidden}</style><script>(()=>{const l=localStorage;"
              "const en=String(window.AIDE_LOCALE||'').startsWith('en');if(l.getItem('cc-lang')==='en'||(en&&l.getItem('cc-lang-setting')!=='en'))"
-             "document.documentElement.classList.add('tr-boot')})()</script>")
-    html = APP_HTML.read_text().replace("<script>", head, 1)
-    html = html.replace("<head>", "<head>" + f"<script>window.AIDE_LOCALE={json.dumps(aide_locale()).replace('<', '')}</script>" + early, 1)
-    return html.encode()
+             "document.documentElement.classList.add('tr-boot')})()</script><script src=\"/aide-lang.js\"></script>")
+    return path.read_text(encoding="utf-8").replace("<head>", "<head>" + early, 1).encode()
 
 
 def translate(texts):
@@ -75,7 +75,7 @@ def translate(texts):
                            text=True, timeout=150, env={**os.environ, "VS_LOCALE": "en-US"}, check=True)
         return json.loads(r.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
-        return texts
+        return ["(English text not available)" if re.search("[가-힣]", t) else t for t in texts]
 
 
 def _korean_strings(v, out):
@@ -98,13 +98,21 @@ def warm_english(port):
     while True:
         if aide_locale().lower().startswith("en"):
             found = set()
-            for path in ("/api/work-board", "/api/tasks", "/api/packs", "/api/services", "/api/overview", "/api/ideas"):
+            for path in ("/api/work-board", "/api/tasks", "/api/packs", "/api/services", "/api/overview", "/api/ideas",
+                         "/api/aide/tasks", "/api/aide/memory", "/api/aide/skills", "/api/aide/memview?kind=use", "/api/aide/memview?kind=project"):
                 try:
                     _korean_strings(json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=20).read()), found)
                 except Exception:  # noqa: BLE001 — a screen that is not there is skipped
                     pass
-            for i in range(0, min(len(found), 600), 100):
-                translate(sorted(found)[i:i + 100])
+            batch, size = [], 0  # small enough to be answered within translate()'s time limit
+            for t in sorted(found):
+                if batch and (len(batch) >= 100 or size + len(t) > 12000):
+                    translate(batch)
+                    batch, size = [], 0
+                batch.append(t)
+                size += len(t)
+            if batch:
+                translate(batch)
         time.sleep(180)
 
 
@@ -317,7 +325,7 @@ class Handler(BaseHTTPRequestHandler):
             # First run (cc/firstrun.py): the welcome comes first, until it is done. "?all" opens Command Center anyway.
             if "all" not in url.query.split("&") and firstrun.active(aide.aide_home()[0]):
                 return self._send(302, b"", "text/html", {"Location": "/welcome"})
-            return self._send(200, app_page(), "text/html")
+            return self._send(200, page(APP_HTML), "text/html")
         if url.path in ("/welcome", "/welcome/"):
             return self._send(200, WELCOME_HTML.read_bytes(), "text/html")
         if url.path == "/api/fundraising/state":  # Fundraising: the example project's profile, answers, programs, shortlist, backlog (cc/fundraising.py)
@@ -327,16 +335,21 @@ class Handler(BaseHTTPRequestHandler):
             hit = demo.page(name)
             return self._send(200, hit[0], hit[1]) if hit else self._send(404, {"error": "not found"})
         if url.path == "/api/firstrun":
-            return self._send(200, firstrun.view(aide.aide_home()[0]))
-        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/welcome-ring.js"):  # 에이드 › 기억의 저장·쓰임 (cc/memuse.js)
+            home = aide.aide_home()[0]
+            return self._send(200, firstrun.beat(home) if "beat=1" in url.query.split("&") else firstrun.view(home))
+        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/project-tab.js", "/first-bar.js", "/welcome-ring.js", "/agenttree.js", "/agenttree.css"):  # 에이드 › 기억의 저장·쓰임 (cc/memuse.js)
             return self._send(200, (ROOT / "cc" / url.path[1:]).read_bytes(), "text/css" if url.path.endswith(".css") else "text/javascript")
         if url.path in ("/docs", "/docs/"):
-            return self._send(200, DOCS_HTML.read_bytes(), "text/html")
+            return self._send(200, page(DOCS_HTML), "text/html")
         if url.path == "/api/stale":  # 옛 버전으로 켜진 것 (cc/running.py): 화면 위의 "다시 켜기" 띠
             names = running.stale()
             return self._send(200, {"stale": names, "changes": running.changes(names)})
         if url.path == "/api/docs":
             return self._send(200, docs_list())
+        if re.fullmatch(r"/figures/gat-[a-z]+-(rest|think)\.webp", url.path):  # the agents' faces (project-tab.js)
+            face = Path(__file__).resolve().parents[2] / "scripts/preview" / url.path[1:]
+            if face.is_file():
+                return self._send(200, face.read_bytes(), "image/webp")
         if url.path.startswith("/api/docs/figures/"):
             name = url.path[len("/api/docs/figures/"):]
             if not FIG_NAME.match(name) or not (DOCS_DIR / "figures" / name).is_file():
@@ -365,6 +378,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._live_events()
         if url.path == "/api/ideas":
             return self._send(200, {"ideas": ideas.all(), "stages": IDEA_STAGES})
+        if url.path == "/api/costs":  # no cost figures here: an empty list rather than an error on every page
+            return self._send(200, {"providers": {}})
         if url.path == "/api/sources":
             return self._send(200, sources())
         if url.path == "/api/activity":
@@ -376,6 +391,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._aide_get(url.path[len("/api/aide/"):])
         if url.path == "/api/packs":  # Aide › Packs: pack folders, read only (cc/packs.py)
             return self._send(200, aide_packs.all_packs())
+        if url.path == "/api/own-projects":  # the tabs of the user's own projects, read only (cc/ownprojects.py)
+            return self._send(200, ownprojects.projects(aide.aide_home()[0]))
         if url.path == "/api/services":
             return self._send(200, services.manifests())
         if url.path.startswith("/api/services/"):
@@ -389,11 +406,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "no such view"})
         return self._send(404, {"error": "not found"})
 
+    def _own_page(self):
+        """Asked by this server's own page on this Mac, not by another site open in the browser."""
+        host, origin = self.headers.get("Host") or "", self.headers.get("Origin")
+        return urlparse("//" + host).hostname in ("127.0.0.1", "localhost") and not (origin and urlparse(origin).netloc != host) \
+            and self.headers.get("Sec-Fetch-Site") != "cross-site"
+
     def _aide_get(self, name):
         if name == "status":
             return self._send(200, aide.status())
         if name == "history":
             return self._send(200, aide.history())
+        if name in ("tree", "skills", "connectors") and os.environ.get("VS_SAMPLE") == "1":  # the sample walk's example data
+            from cc import demosample
+            return self._send(200, demosample.tree(aide.aide_home()[0]) if name == "tree" else getattr(demosample, name)())
         if name == "settings":
             return self._send(200, aide.settings())
         if name == "connectors":
@@ -423,11 +449,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.wfile.write(p.read_bytes())
         if name == "events":
             return self._aide_events()
+        if name in ("tree", "tree-chat", "tree-pic"):  # Settings › Agent tree (cc/agenttree.py), read only
+            if not self._own_page():
+                return self._send(403, {"error": "this server only answers its own page on 127.0.0.1"})
+            q = parse_qs(urlparse(self.path).query)
+            arg = lambda k: (q.get(k) or [""])[0]
+            try:
+                if name == "tree":
+                    return self._send(200, agenttree.view(arg("session"), [d for d in arg("days").split(",") if d], arg("seen")))
+                if name == "tree-chat":
+                    return self._send(200, agenttree.chat(arg("session"), arg("agent"), arg("at"), int(arg("start")) if arg("start") else None, int(arg("count") or 60)))
+                pic = agenttree.picture(arg("session"), arg("agent"))
+                return self._send(200, pic.read_bytes(), "image/png") if pic else self._send(404, {"error": "no picture"})
+            except KeyError:
+                return self._send(404, {"error": "not found"})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
         if name == "memview":
             # 기억 지도의 옆 패널: 정해진 자리만 읽는다 (cc/memview.py). 이 맥의 이 페이지에게만 답한다.
-            host, origin = self.headers.get("Host") or "", self.headers.get("Origin")
-            if urlparse("//" + host).hostname not in ("127.0.0.1", "localhost") or \
-                    (origin and urlparse(origin).netloc != host) or self.headers.get("Sec-Fetch-Site") == "cross-site":
+            if not self._own_page():
                 return self._send(403, {"error": "this server only answers its own page on 127.0.0.1"})
             q = parse_qs(urlparse(self.path).query)
             arg = lambda k: (q.get(k) or [""])[0]
@@ -498,6 +538,10 @@ class Handler(BaseHTTPRequestHandler):
         """Pass Aide's live event stream through, so the page needs only one origin."""
         upstream = aide.open_events()
         if upstream is None:
+            if os.environ.get("AIDE_BETA") == "1":  # no Aide behind the beta: 204 ends the stream, with no error
+                self.send_response(204)
+                self.end_headers()
+                return
             return self._send(503, {"error": "Aide is off"})
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -597,12 +641,22 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(403, {"error": "forbidden"})
                 r = fundraising.set_status(aide.aide_home()[0], body.get("id"), body.get("status"))
                 return self._send(200 if r["ok"] else 400, r)
+            if url.path == "/api/fundraising/press":  # Program Apply > Programs: "Prepare my answers" and what follows, for Aide to do
+                origin = self.headers.get("Origin") or ""
+                if not self.headers.get("Content-Type", "").startswith("application/json") or \
+                        (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
+                    return self._send(403, {"error": "forbidden"})
+                r = fundraising.press(aide.aide_home()[0], body)
+                return self._send(202 if r["ok"] else 400, r)
             if url.path == "/api/open-settings":
                 # Only fixed Privacy panes; the user still flips the switch themself.
                 pane = SETTINGS_PANES.get(body.get("pane", "files"))
                 if not pane:
                     return self._send(400, {"error": "unknown pane"})
-                subprocess.Popen(["open", pane])
+                # the beta never opens the Mac's own System Settings: the everyday Aide is in those lists and could be
+                # switched off. Its page draws the switches instead. The installed app opens the real ones.
+                if os.environ.get("AIDE_BETA") != "1":
+                    subprocess.Popen(["open", pane])
                 return self._send(200, {"ok": True})
             if url.path.startswith("/api/services/") and url.path.endswith("/sync") and len(url.path.split("/")) == 6:
                 sid, vid = url.path.split("/")[3:5]
@@ -726,7 +780,7 @@ class Handler(BaseHTTPRequestHandler):
                 if op == "remove":
                     later.remove([body.get("id")])
                     return self._send(200, {"ok": True})
-                raise ValueError("op가 필요해요 (add|defer|now|remove)")
+                raise ValueError(L("op가 필요해요 (add|defer|now|remove)", "op is required (add|defer|now|remove)"))
             if url.path == "/api/work-board/backlog":  # 백로그 칸: 더하기, 완료 표시, 지우기 (에이드는 부르지 않는다)
                 origin = self.headers.get("Origin") or ""
                 if not self.headers.get("Content-Type", "").startswith("application/json") or \
@@ -740,7 +794,7 @@ class Handler(BaseHTTPRequestHandler):
                 if op == "remove":
                     backlog.remove(body.get("id"))
                     return self._send(200, {"ok": True})
-                raise ValueError("op가 필요해요 (add|done|remove)")
+                raise ValueError(L("op가 필요해요 (add|done|remove)", "op is required (add|done|remove)"))
             if url.path == "/api/work-board/push":  # 올리기: 사람이 이 화면에서 두 번 눌렀을 때만. 에이드·역할은 부르지 않는다
                 origin = self.headers.get("Origin") or ""
                 host = self.headers.get("Host") or ""
@@ -765,7 +819,7 @@ class Handler(BaseHTTPRequestHandler):
                     upstream += f"?key={key}"
                 r = aide.call("POST", upstream, body)
                 if r is None:
-                    return self._send(503, {"error": "에이드가 꺼져 있어요"})
+                    return self._send(503, {"error": L("에이드가 꺼져 있어요", "Aide is off")})
                 return self._send(r[0], r[1])
         except KeyError:
             return self._send(404, {"error": "no such task"})
@@ -776,6 +830,10 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # the page opens many connections at once: with the usual 5, some were dropped and a script never came
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8800)
@@ -784,9 +842,12 @@ def main():
     threading.Thread(target=_refresh_loop, daemon=True).start()
     threading.Thread(target=sessions.index, daemon=True).start()
     threading.Thread(target=_watch_loop, daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    if os.environ.get("VS_SAMPLE") != "1" and firstrun.active(aide.aide_home()[0]):
+        aide.connectors()  # asked now: the first run shows Data sources a minute or two later
+    server = Server(("127.0.0.1", args.port), Handler)
     if args.port == 8800 or os.environ.get("AIDE_RUNNING_FILE"):  # 시험용 서버는 켜진 서버의 기록을 덮지 않는다
         running.record()
+        threading.Thread(target=agenttree.warm, daemon=True).start()  # the chats are big: read before the tab is opened
     print(f"Command Center on http://127.0.0.1:{args.port}", flush=True)
     threading.Thread(target=warm_english, args=(args.port,), daemon=True).start()
     server.serve_forever()

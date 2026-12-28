@@ -1,89 +1,167 @@
 {
- "_note": "The first run's eight steps: the one place for the words (cc/firstrun.py, cc/welcome.html, src/first-run-card.ts, src/first-run-talk.ts). say = Aide's first line; views = the lines that follow inside the step, by view id. [your name] is replaced by the name the user said. Words are the approved design's; do not reword here without the user.",
+ "_note": "The first run's nine steps: the one place for the words (cc/firstrun.py, cc/welcome.html, src/first-run-card.ts, src/first-run-talk.ts). say = Aide's first line; views = the lines that follow inside the step, by view id (an empty line: Aide says nothing of its own there; a step whose say is empty begins at its first view with words). [your name] is replaced by the name the user said. [asks] is replaced by what the example form really asks (counted from cc/demo/apply.html by the page; src/first-run-card.ts asksLine); say it without numbers if no count came. cues: in a line that names several things, the words at which each one is lit. noname: the line when no name was saved. off: the line when a switch of step 3 is not on. Words are the approved plan's; do not reword here without the user.",
  "steps": [
   {
    "id": "voice",
    "name": "Voice",
-   "say": "Welcome on board. I'm here to support you.",
+   "say": "I'm Aide. You talk, I do the work.",
    "views": {
-    "mic": "First, I'd like to hear your voice.",
-    "speech": "One more, so I can turn your voice into words.",
-    "micno": "That's fine. You can allow it later in System Settings. Until then, you can type to me."
+    "mic": "For that, I need to hear you. Click Allow.",
+    "speech": "And to write down what you say. Click Allow.",
+    "micno": "That's fine. You can type to me."
+   },
+   "cues": {
+    "mic": {
+     "allow": "Click Allow"
+    },
+    "speech": {
+     "allow": "Click Allow"
+    }
    }
   },
   {
    "id": "name",
    "name": "Name",
-   "say": "What should I call you? Hold the Command key, just right of the space bar, and tell me your name.",
+   "say": "Let's try it. What's your name? Hold the right Command key and talk.",
    "views": {
-    "hi": "Hi [your name], I heard you well. I'll remember your name."
+    "hi": "Hi [your name]. I'll remember that."
+   },
+   "noname": {
+    "hi": "Hi."
    }
   },
   {
    "id": "see",
    "name": "Screen",
-   "say": "I'd like to see what you see, so we can look at things together. Your Mac has two switches for that. I'm opening the page now.",
+   "say": "Next, let me see your screen, so we can look at things together.",
    "views": {
-    "ax": "Turn on the switch next to Aide. Your Mac may ask for Touch ID.",
-    "scr": "Got it. One more, the same way. Then click Quit and Reopen, and I'll be right back.",
-    "fish": "I'm back. What do you see? Hold the right Command key and tell me.",
-    "sodo": "So do I. A black ink fish, swimming in loops. I see what you see, at the moment you press the key."
+    "ax": "It takes two switches. The first lets me read and click. Click Open System Settings, and turn on Aide.",
+    "scr": "The second lets me see. Click Open System Settings, turn on Aide, then Quit and Reopen.",
+    "fish": "I'm back. Let's check my eyes. What do you see?",
+    "sodo": "Me too. A black ink fish.",
+    "esc": "When you don't need me, press Escape. To bring me back, hold the right Command key. Try it.",
+    "back": "",
+    "ready": "Okay, we're ready. I can see what you see, remember what you tell me, and act for you across your Mac."
+   },
+   "off": {
+    "ready": "Okay, let's go on. Some switches are off, so there is less I can do for now."
+   },
+   "cues": {
+    "ready": {
+     "see": "see what you see",
+     "remember": "remember what",
+     "act": "act for you"
+    },
+    "ax": {
+     "open": "Click Open System Settings"
+    },
+    "scr": {
+     "open": "Click Open System Settings"
+    }
    }
   },
   {
    "id": "project",
    "name": "Program Apply",
-   "say": "This is Program Apply, a project that comes with me. It helps solo builders apply to accelerator programs.",
+   "say": "So, how do I do all that? Let me show you.",
    "views": {
-    "memory": "This is its memory: the company, the numbers, the story. This one is a made-up example. Your answers come from here.",
-    "skills": "And these are its skills. You start one by saying it. Let's try this one: Let's apply this."
+    "sources": "Let's start here. I use your Claude Code as my brain. Whatever services you connect there, like mail or calendar, I can use too.",
+    "mem": "Your Claude Code memory comes with me too: the instructions you wrote, and what it learned along the way.",
+    "own": "On top of that, I keep my own. A journal of what we do together, even outside Claude Code, like on Reddit or LinkedIn. And what you tell me about yourself, like your name and your taste. All of that is saved on this Mac. What Claude reads to help you goes to Anthropic.",
+    "ask": "Okay. So, what exactly can you do with me?",
+    "built": "The best way to understand me is to use me. So I built a project you can try right now, called Program Apply.",
+    "programs": "The best way to understand me is to use me. So I built a project you can try right now, called Program Apply. It applies to startup programs. Say: Let's apply this.",
+    "memory": "To write an application, I need to know the startup. This one is made up: Kilnbook, run by Lena. Later, you'll put yours here instead.",
+    "skills": "And this is how you start it. When an application form is open, you just say: Let's apply this. Let's try it on a Y Combinator form.",
+    "tree": "Your agents. What you asked, and who did it.",
+    "kit": "And when you do something often, you don't have to explain it every time. You say a few words, and I do the steps."
    },
    "example": true
   },
   {
    "id": "apply",
    "name": "YC application",
-   "say": "This is an example of the Y Combinator application. Nothing gets sent. Hold the right Command key and say: Let's apply this.",
+   "say": "",
    "views": {
-    "fill": "The Applier is filling it in, in my own browser, from the project's memory.",
-    "filled": "The quick parts are done. Now the part that decides most: your written answers."
+    "asks": "[asks] I already know most of it.",
+    "go": "The form is open, and I know Lena's startup. So use the skill. Say: Let's apply this.",
+    "fill": "Okay, watch. I see the form, remember the startup, and fill it in.",
+    "filled": "Done. I stop here, because only you press Submit.",
+    "own": "I work in my own browser, not in yours. Your saved cards and logins stay in yours."
    },
    "example": true,
-   "hear": "Let's apply this."
+   "cues": {
+    "asks": {
+     "text": "text box",
+     "dropdown": "dropdown",
+     "yesno": "yes or no",
+     "file": "file upload",
+     "keep": "I already know"
+    },
+    "filled": {
+     "submit": "Only you press"
+    },
+    "own": {
+     "mine": "I work in my own browser",
+     "yours": "not in yours",
+     "cards": "Your saved cards"
+    },
+    "fill": {
+     "screen": "see the form",
+     "memory": "remember the startup",
+     "browser": "fill it in"
+    }
+   },
+   "noname": {
+    "filled": "Done. I stop here, because only you press Submit."
+   }
   },
   {
    "id": "change",
    "name": "Your change",
-   "say": "This answer sounds like AI. The long dash is one sign. You can change how I work. Hold the key and say: Add a feature to remove the AI signals.",
+   "say": "Before you do, look at this answer. It sounds like AI. So let's build a tool that catches that. Say: Find AI-sounding words.",
    "views": {
-    "two": "One request, two jobs. A Coder builds it. A Designer makes it easy to see. I'm starting both now."
+    "two": "Okay. Two helpers, a Coder and a Designer, are building it for you now."
    },
    "example": true,
-   "hear": "Add a feature to remove the AI signals."
+   "hear": "Find AI-sounding words."
   },
   {
    "id": "build",
    "name": "Coder and Designer",
-   "say": "Each one has its own card, here and on the board. Both show the same work.",
+   "say": "This is your live board. In progress is what my helpers do now. Needs review is what waits for you. Each helper also has its own card, under mine. This example goes faster than real work.",
    "views": {
-    "ask": "The Designer is asking: how should I mark an AI signal in your answer? Color the words, or underline them?",
+    "ask": "The Designer has a question for you: how should I mark an AI signal? Color the words, or underline them?",
     "chose": "Underline, so it stays easy to read. I told the Designer.",
-    "both": "Both are done. Now it waits for you."
+    "half": "",
+    "both": "Both are done. Finished work waits here until you check it."
    },
    "example": true
   },
   {
    "id": "yours",
-   "name": "Review, then yours",
-   "say": "It's ready. Click Tour, and I'll show you.",
+   "name": "Tour of the change",
+   "say": "",
    "views": {
-    "t1": "The Coder finds AI signals. There are three in this answer.",
-    "t2": "The Designer marked each one, the way you chose.",
-    "t3": "Press Fix or Ignore.",
-    "t4": "Or fix them all at once. Press Fix all.",
-    "gone": "Gone. You asked for it by voice, and two agents built it.",
-    "folders": "Now your own work. These are the projects you already have with Claude Code. Hold the key, name one, and tell me what to fix or add.",
-    "go": "I put a Coder on it. I also made a new role, a UX Researcher, to see how other apps do it, so people don't get stuck there. I'll call you when there's something to see."
+    "ready": "I can show you what changed, right on your screen. Click Tour.",
+    "t1": "The Coder finds the AI signals. There are three in this answer.",
+    "t2": "The Designer underlined each one, the way you chose.",
+    "t3": "Press Fix on this one.",
+    "t4": "They're done, and here's your new button. Press Fix all.",
+    "gone": "Fixed. You asked, my agents built it, and now the tool is yours.",
+    "center": "Lena makes it in time. You asked, the agents did the work, and you decided."
+   },
+   "example": true,
+   "hear": "Yes, something of my own."
+  },
+  {
+   "id": "start",
+   "name": "Your first real job",
+   "say": "",
+   "views": {
+    "pick": "That was my example. Now, something of yours. Make this one yours, continue your project, or build on top of me?",
+    "job": "",
+    "end": ""
    }
   }
  ]

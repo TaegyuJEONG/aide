@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from cc import aide
+from cc.lang import L
 
 ap = aide.ap
 SHOW = 3  # 한 묶음에 보이는 줄
@@ -80,10 +81,10 @@ def _me(home, moment):
     kept = (ap.load_pack("me", home) or {}).get("memories") or []
     if moment == "quick":
         vol = me.get("musicVolume")
-        return [_group([f"음악 소리 크기: {vol if vol is not None else 50}"], _go("me"), find=False)]
+        return [_group([L(f"음악 소리 크기: {vol if vol is not None else 50}", f"Music volume: {vol if vol is not None else 50}")], _go("me"), find=False)]
     if moment == "end":  # 남는 것: 가장 최근에 남긴 줄
         newest = [m.get("text", "") for m in sorted(kept, key=lambda m: str(m.get("at") or ""), reverse=True)]
-        return [_group(newest, _go("me"), "최근에 남긴 것")]
+        return [_group(newest, _go("me"), L("최근에 남긴 것", "Saved most recently") if newest else "")]
     return [_group([*(me.get("notes") or []), *[m.get("text", "") for m in kept]], _go("me"))]
 
 
@@ -106,13 +107,13 @@ def _journal(home, moment):
     total = len(rows)
     if moment == "quick":  # 지원 단축어가 보고 남기는 줄
         newest = [r for r in newest if str(r.get("source", "")).startswith(("aide:judge", "aide:apply", "jobapply")) or "지원" in str(r.get("text", ""))]
-        head, total = "지원에 관한 최근 줄", len(newest)
+        head, total = L("지원에 관한 최근 줄", "Newest lines about applying"), len(newest)
     elif moment == "talk":
         since = (datetime.now().astimezone() - timedelta(days=6)).replace(hour=0, minute=0, second=0, microsecond=0)
         total = sum(1 for r in rows if (_when(r) or since - timedelta(days=1)) >= since)
-        head = f"최근 7일 {total}줄 (전체 {len(rows)}줄)"
+        head = L(f"최근 7일 {total}줄 (전체 {len(rows)}줄)", f"The last 7 days: {total} of {len(rows)} lines")
     else:
-        head = "최근에 남은 줄"
+        head = L("최근에 남은 줄", "Newest lines") if newest else ""
     lines = [f"{_when(r).strftime('%m/%d') if _when(r) else ''} {r.get('text') or r.get('title') or ''}".strip() for r in newest[:SHOW]]
     return [_group(lines, _go("journal", find=[_key(r.get("text")) for r in newest[:SHOW]]), head, total)]
 
@@ -120,12 +121,12 @@ def _journal(home, moment):
 def _past(home, moment):
     from cc.memview import view
     items = view("past").get("items", [])
-    return [_group([x["title"] for x in items if x.get("title")], _go("past"), f"보관한 대화 {len(items)}개", len(items))]
+    return [_group([x["title"] for x in items if x.get("title")], _go("past"), L(f"보관한 대화 {len(items)}개", f"Conversations kept: {len(items)}"), len(items))]
 
 
 def _session(home, moment):
     from cc.memview import view
-    return [_group([], _go("session"), f"지금 남아 있는 원본 {len(view('session').get('items', []))}개", 0)]
+    return [_group([], _go("session"), L(f"지금 남아 있는 원본 {len(view('session').get('items', []))}개", f"Open now: {len(view('session').get('items', []))}"), 0)]
 
 
 def _rules(home, moment):
@@ -150,7 +151,7 @@ def _project_rules(home, moment):
             mems = sorted(mems, key=lambda m: str(m.get("at") or ""), reverse=True)
         shared = [m.get("text", "") for m in mems if not m.get("role")]
         g = _group(shared[:1], _go("project", {"a": pid, "b": "", "title": _label(pid, p)}),
-                   f"{_label(pid, p)} · 공통 {len(shared)}줄, 역할별 {len(mems) - len(shared)}줄", len(shared))
+                   L(f"{_label(pid, p)} · 공통 {len(shared)}줄, 역할별 {len(mems) - len(shared)}줄", f"{_label(pid, p)}: {len(shared)} rules for every role, {len(mems) - len(shared)} for one role"), len(shared))
         out.append(g)
     return out
 
@@ -158,7 +159,7 @@ def _project_rules(home, moment):
 def _agents(home, moment):
     from cc.memview import view
     rows = view("agents").get("items", [])
-    return [_group([f"{r['role']} ({r['pack']})" for r in rows], _go("agents"), f"역할 {len(rows)}개", find=False)]
+    return [_group([f"{r['role']} ({r['pack']})" for r in rows], _go("agents"), L(f"역할 {len(rows)}개", f"Roles: {len(rows)}"), find=False)]
 
 
 def _automem(home, moment):
@@ -168,17 +169,17 @@ def _automem(home, moment):
     out = []
     if moment == "role":
         repos = {Path(r).expanduser().name for _, p in _projects(home) for r in p.get("repos") or []}
-        out.append(_group([f["name"] for f in folders if f["name"] in repos], _go("automem"), "맡은 프로젝트의 코드 폴더 것", find=False))
+        out.append(_group([f["name"] for f in folders if f["name"] in repos], _go("automem"), L("맡은 프로젝트의 코드 폴더 것", "About the project's own folders"), find=False))
     if main:
         items = [x for x in view("automem", main["id"]).get("items", []) if not x.get("index")]
         go = _go("automem", {"a": main["id"], "b": "", "title": main["name"]}, find=[x.get("title", "") for x in items[:SHOW]])
-        out.append(_group([x.get("desc") or x.get("title") for x in items], go, f"{main['name']} 폴더의 것 {len(items)}개"))
+        out.append(_group([x.get("desc") or x.get("title") for x in items], go, L(f"{main['name']} 폴더의 것 {len(items)}개", f"About the folder {main['name']}: {len(items)}")))
     return out
 
 
 def _recorded(home, moment):
     names = [_json(f, {}).get("name") or f.parent.name for f in sorted((home / "skills").glob("*/steps.json"))]
-    return [_group(names, None, f"저장해 둔 녹화 {len(names)}개")]
+    return [_group(names, None, L(f"저장해 둔 녹화 {len(names)}개", f"Recordings kept: {len(names)}"))]
 
 
 def _item(home, item, title) -> dict:

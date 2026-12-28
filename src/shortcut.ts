@@ -6,7 +6,7 @@ export type RedoOpts = { plain: true; note: string };
 
 const SKILL_KO: Record<string, string> = { music: "음악", record: "녹화", replay: "다시 하기", today: "오늘 할 일", start: "시작", confirm: "확인", deploy: "배포", "email-reply": "메일 답장" };
 export const skillLabel = (name: string, ko: boolean, saved?: string) =>
-  `${ko ? `${SKILL_KO[name] ?? name} 스킬` : `${name} skill`}${saved ? `: ${saved}` : ""}`;
+  `${name === "new-card" ? "New card skill" : ko ? `${SKILL_KO[name] ?? name} 스킬` : `${name} skill`}${saved ? `: ${saved}` : ""}`;
 
 /** The job shortcuts, the whole sentence only (D55, D100): "지원할까?" / "Should I apply?" judges the posting on screen,
  *  "지원하자" / "Let's apply" fills it (src/brain.ts). Moved here from brain.ts so the matcher test can check them. */

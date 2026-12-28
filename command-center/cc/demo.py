@@ -3,21 +3,23 @@
 Two things live here, both only for the example:
 
   page(name)        the example application form, static files under cc/demo/ (GET /demo/apply?step=apply|fill|dash|tour)
-  board(home, body) POST /api/demo/board {"phase": one of PHASES}: two example cards on the REAL work board.
+  board(home, body) POST /api/demo/board {"phase": one of PHASES}: the example's cards on the REAL work board.
 
 The board is made by the aide repo's src/cc/workboard.mjs from files in the Aide home (tasks.jsonl, a role's conversation
 file, the project's git repository). This module writes exactly those files, so the board, its columns and its card
-code are the real ones. A project "Command Center" with a small git repo holds two tasks, Coder "Find the AI signals" and
-Designer "Design how they are marked":
+code are the real ones. A project "Command Center" with a small git repo holds three tasks, in the order of the story: the
+Applier's "Fill the YC application", finished from the first phase on, then Coder "Find the AI signals" and Designer
+"Design how they are marked":
 
-  run     both are building ("In progress")
-  ask     the Designer waits with its question ("Needs review", with Answer); the Coder goes on
+  run     Coder and Designer are building ("In progress")
+  ask     the Designer waits with its question ("Needs review"; Aide asks it by voice); the Coder goes on
   mark    the answer came: both are building again
   half    the Coder is done and waits for a look; the Designer is still building
   review  both are done: finished, with unsaved lines left, which is the board's own rule for "Needs review"
+  end     the same three finished cards, at the end of the story (the page takes the Tour buttons away)
   clear   everything above is removed again (the tasks, the project, the repo, and what was pressed on the cards)
 
-Any phase works from any other one: each is made from the start. The answer comes back when the new board is ready, and
+Any phase works from any other one: each writes all its files; only the git repo is made once and kept. The answer comes back when the new board is ready, and
 open pages are told at once (/api/live "board"). Nothing here starts a model or a role. Standard library only.
 """
 import json
@@ -33,25 +35,40 @@ from pathlib import Path
 DEMO_DIR = Path(__file__).resolve().parent / "demo"
 PAGES = {"apply": ("apply.html", "text/html"), "signals.js": ("signals.js", "text/javascript")}
 PROJECT_ID = "demo-command-center"
-CODER, DESIGNER = "demo-coder", "demo-designer"
-WORDS = "Add a feature to remove the AI signals."  # what the user said in the step before
+APPLIER, CODER, DESIGNER = "demo-applier", "demo-coder", "demo-designer"
+WORDS = "Make a tool that finds AI-sounding words."  # what the user said in the step before
 # role, the card's words, the file that role changes, what the finished card says
 TASKS = {
+    APPLIER: {"role": "Applier", "goal": "Fill the YC application", "file": "answers-demo.txt", "words": "Let's apply this.",
+              "summary": "Filled the form from the project's memory. The video is left for Lena. Nothing was sent."},
     CODER: {"role": "Coder", "goal": "Find the AI signals", "file": "signals-demo.txt",
             "summary": "Found long dashes, filler words and endings that repeat."},
     DESIGNER: {"role": "Designer", "goal": "Design how they are marked", "file": "marks-demo.css",
-               "summary": "A yellow underline, a count and a Fix all button."},
+               "summary": "An underline, a count and a Fix all button."},
 }
-# the last line is the marker the board reads the question's context from (src/cc/workboard.mjs askOf); no page shows it
+# the short look at Command Center before the story ("tour"): two made-up jobs that have nothing to do with it
+TOUR = {
+    "demo-look-1": {"role": "Designer", "goal": "Draw a poster for the book club", "file": "poster-demo.txt", "words": "Draw a poster for the book club.",
+                    "summary": "The poster is ready. Have a look before it's printed."},
+    "demo-look-2": {"role": "Coder", "goal": "Fix the sign-up button", "file": "button-demo.txt", "words": "Fix the sign-up button."},
+}
+ALL = {**TASKS, **TOUR}
+# the Designer's words follow the answer the user gave (first-run.json "mark"; anything else is an underline)
+MARKED = {"color": ("Coloring each signal", "A color, a count and a Fix all button."),
+          "other": ("Marking each signal", "Marks the way you asked, a count and a Fix all button.")}
+# the last line is the marker the board reads the question's context from (src/cc/workboard.mjs askOf); no page shows it. The
+# question has no answer buttons: Aide asks it by voice
 QUESTION = ("How should I mark an AI signal in your answer?\n"
             "\u00a7\ub9e5\ub77d I can color the words, or put a line under them.")
-# what each one is doing in a phase: a line of work, "ask" or "done"
+# what each one is doing in a phase: a line of work, "ask" or "done" (the Applier is done in all of them)
 PHASES = {
+    "tour": {"demo-look-2": "Trying the button on a small screen"},
     "run": {CODER: "Looking for long dashes and filler words", DESIGNER: "Drawing two ways to mark a signal"},
     "ask": {CODER: "Looking for long dashes and filler words", DESIGNER: "ask"},
     "mark": {CODER: "Testing Fix all", DESIGNER: "Underlining each signal"},
     "half": {CODER: "done", DESIGNER: "Underlining each signal"},
     "review": {CODER: "done", DESIGNER: "done"},
+    "end": {CODER: "done", DESIGNER: "done"},
 }
 _lock = threading.Lock()
 
@@ -108,7 +125,7 @@ def _drop_lines(path, key):
 
     def ours(line):
         try:
-            return json.loads(line).get(key) in TASKS
+            return json.loads(line).get(key) in ALL
         except (ValueError, AttributeError, TypeError):
             return False
 
@@ -163,42 +180,62 @@ def _data_dir():
     return Path(os.environ["CC_DATA"]).expanduser() if os.environ.get("CC_DATA") else DEMO_DIR.parent.parent / "data"
 
 
-def _wipe(home):
-    """The example's own folders, and what was pressed on its cards."""
-    work, _, proj = _paths(home)
+def _forget(home):
+    """What was pressed on the example's cards, and how far the board had read their conversations."""
     _drop_lines(Path(home) / "work" / "board" / "notes.jsonl", "task")
     _drop_moved(_data_dir())
-    _drop_scan(home, work)
+    _drop_scan(home, _paths(home)[0])
+
+
+def clear(home):
+    work, _, proj = _paths(home)
+    _drop_lines(Path(home) / "tasks.jsonl", "id")
+    _forget(home)
     shutil.rmtree(work, ignore_errors=True)
     shutil.rmtree(proj, ignore_errors=True)
 
 
-def clear(home):
-    _drop_lines(Path(home) / "tasks.jsonl", "id")
-    _wipe(home)
-
-
-def _make(home, phase):
-    """The example from the start, as it stands in one phase. Its task lines are only added (the last one counts), like Aide's
-    own: tasks.jsonl is written anew only by clear."""
-    _wipe(home)
-    work, repo, proj = _paths(home)
+def _repo(home):
+    """The example's git repository, with one old save of its files: made once, then only its unsaved lines change."""
+    _, repo, proj = _paths(home)
+    if (repo / ".git" / "refs" / "heads").is_dir() and any((repo / ".git" / "refs" / "heads").iterdir()):
+        return repo
+    shutil.rmtree(repo, ignore_errors=True)
     repo.mkdir(parents=True, exist_ok=True)
     _git(repo, "init", "-q")
-    for t in TASKS.values():
+    for t in ALL.values():
         (repo / t["file"]).write_text(f"{t['role']} example file\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "Example start", when=int(time.time()) - 600)  # an old save, so the edits are newer
     proj.mkdir(parents=True, exist_ok=True)
     (proj / "project.json").write_text(json.dumps({
-        "name": "Command Center", "name_en": "Command Center", "roles": ["Coder", "Designer"], "repos": [str(repo)],
-        "summary": "Example run: Coder and Designer on a made-up job.", "example": True}, indent=2))
+        "name": "Command Center", "name_en": "Command Center", "roles": ["Applier", "Coder", "Designer"], "repos": [str(repo)],
+        "summary": "Example run: three agents on a made-up job.", "example": True}, indent=2))
+    return repo
+
+
+def _mark(home):
+    try:
+        return json.loads((Path(home) / "me" / "first-run.json").read_text()).get("mark") or ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _make(home, phase):
+    """The example as it stands in one phase. Its task lines are only added (the last one counts), like Aide's own: tasks.jsonl
+    is written anew only by clear."""
+    _forget(home)
+    work, repo, marked = _paths(home)[0], _repo(home), MARKED.get(_mark(home))
     rows = []
-    for k, (tid, t) in enumerate(TASKS.items()):
-        doing, path, log = PHASES[phase][tid], repo / t["file"], work / f"{tid}.jsonl"
+    for k, (tid, t) in enumerate((TOUR if phase == "tour" else TASKS).items()):
+        doing, path, log = PHASES[phase].get(tid, "done"), repo / t["file"], work / f"{tid}.jsonl"
+        summary = t.get("summary", "")
+        if marked and tid == DESIGNER:
+            doing, summary = marked[0] if doing not in ("ask", "done") and phase != "run" else doing, marked[1]
         tools = [("Read", {"file_path": str(path)}), ("Grep", {"pattern": "signals"}), ("Read", {"file_path": str(path)})]
-        if doing != "ask":  # it asks before it changes anything
-            path.write_text(path.read_text() + "".join(f"{t['role']} example line {i}\n" for i in range(1, 7)))
+        # it asks before it changes anything
+        path.write_text(f"{t['role']} example file\n" + "".join(f"{t['role']} example line {i}\n" for i in range(1, 7) if doing != "ask"))
+        if doing != "ask":
             tools.append(("Edit", {"file_path": str(path)}))
         if doing not in ("ask", "done"):
             tools.append(("Bash", {"command": "echo example", "description": doing}))
@@ -206,9 +243,9 @@ def _make(home, phase):
         log.write_text("\n".join([_line(first)] + [_tool_line(name, inp, _now(n - 8)) for n, (name, inp) in enumerate(tools)]) + "\n")
         os.utime(log, (time.time() + 86400,) * 2)  # a user who takes a long break must not find the card "Quiet for 12 min"
         row = {"id": tid, "at": _now(-k), "status": "running", "summary": "", "pack": PROJECT_ID, "role": t["role"],
-               "model": "Opus", "goal": t["goal"], "words": WORDS, "cwd": str(repo), "session_file": str(log)}
+               "model": "Opus", "goal": t["goal"], "words": t.get("words", WORDS), "cwd": str(repo), "session_file": str(log)}
         if doing in ("ask", "done"):
-            row.update(status="done", ms=0, summary=QUESTION if doing == "ask" else t["summary"])
+            row.update(status="done", ms=0, summary=QUESTION if doing == "ask" else summary)
         rows.append(row)
     _add_tasks(home, rows)
 

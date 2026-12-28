@@ -1,7 +1,7 @@
 // The ↗ at the top right of Aide's box (2026-12-07): opens that conversation in Command Center in the current tab.
 // Until then the box handed the address to macOS, which made a new Command Center tab on every press. Now a Command Center
-// tab already open in Chrome is moved to Aide › 지금 and brought forward; only without one is a new tab opened.
-// "#aide-turn=<turn time>" is Command Center's own link for that (cc/app.html aGotoTurn): Aide › 지금, at that turn. Only the
+// tab already open in Chrome is moved to Settings › Agent tree and brought forward; only without one is a new tab opened.
+// "#aide-turn=<turn time>" is Command Center's own link for that (cc/app.html aGotoTurn): Agent tree, at that request. Only the
 // part after "#" changes in an open tab, so the page is not loaded again.
 import { spawn } from "node:child_process";
 import { runJxaViaHelper } from "./stage.js";
@@ -20,7 +20,7 @@ export const FOCUS_TAB = `function run(argv) {
   let hit = null;
   c.windows().forEach((win) => win.tabs().forEach((t, i) => {
     if (origin(t.url()) !== origin(link)) return;
-    const now = String(t.url()).indexOf('svc=aide/now') >= 0; // a tab already on 지금 first
+    const now = String(t.url()).indexOf('svc=aide/tree') >= 0; // a tab already on Agent tree first
     if (!hit || (now && !hit.now)) hit = { win: win, i: i + 1, t: t, now: now };
   }));
   if (!hit) return 'none';

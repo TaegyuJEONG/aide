@@ -1189,7 +1189,7 @@ export class Cc {
       // Command Center's "handed-off work" list reads ~/.aide/tasks.jsonl (one line per start and end)
       const goal = desc.slice(0, 120);
       t.log = { id: e.task_id, session: w.id, at: new Date().toISOString(), status: "running", pack: info?.pack, role: info?.role ?? "Aide",
-        model, goal, cwd: w.cwd, call: firstCall(t.log, prev, e.tool_use_id),
+        model, goal, cwd: w.cwd, call: firstCall(t.log, prev, e.tool_use_id), by: e.tool_use_id,
         session_file: join(taskLog.sessionFile(w.cwd, w.id).replace(/\.jsonl$/, ""), "subagents", `agent-${e.task_id}.jsonl`),
         resume: `cd "${w.cwd}" && claude --resume ${w.id}`, aide: process.pid };
       if (t.screens?.size) t.log.screens = [...t.screens]; // seeded from a cut run above
@@ -2341,6 +2341,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
     const uuid = randomUUID();
     const done = new Promise<any>((r) => w.waiters.push({ uuid, done: r, words: text, at: Date.now() }));
     this.write(w, { type: "user", uuid, message: { role: "user", content } });
+    flow.add({ type: "sent", uuid }); // which message of the main chat holds the words just heard (Command Center's Agent tree)
     if (opening) this.showLoaded(w, loaded.mainParts(opening), () => sessions.sessionPath(w.id) || "");
     // The words must leave for Claude Code. Still in the pipe after INPUT_STUCK_MS: Claude Code is not reading its stdin
     // (once 577 KB stayed there, the turn waited forever and "stop" went down the same pipe). Let the turn go

@@ -1,0 +1,75 @@
+{
+ "prd-writer": {
+  "chat": ["My team keeps asking what is not in the first version. The PRD should say it.", "I can add a part for that. I have not changed anything yet.", "Okay, later."],
+  "idea": {"ask": "Add a part called Not in the first version", "why": "From your last chat: your team keeps asking for it.", "say": "In your last chat, you said your team keeps asking what is not in the first version. The PRD still doesn't say it. Shall we add that?"},
+  "issue": {"ask": "Add a list of open questions", "why": "An open issue on GitHub.", "say": "GitHub has an open issue: add a list of open questions. Shall we do that?"},
+  "do": {
+   "idea": {"edits": [["index.html", "<h2>How we know it works</h2>", "<h2>Not in the first version</h2>\n<ul><li>Prices and shop offers</li><li>More than one list for each home</li></ul>\n<h2>How we know it works</h2>"]], "text": "Not in the first version", "did": "I added a part that says what is not in the first version.", "tried": "Opened the PRD and read the new part"},
+   "issue": {"edits": [["index.html", "</main>", "<h2>Open questions</h2>\n<ul><li>Do guests see the list too?</li></ul>\n</main>"]], "text": "Open questions", "did": "I added a list of open questions at the end.", "tried": "Opened the PRD and read the last part"}}
+ },
+ "soup-shelf": {
+  "special": [{"name": "Recipe Importer", "does": "Turns photos and screenshots into recipes.", "may": "Adds a recipe only after you check it.", "model": "Claude Sonnet", "why": "Your chats say people keep recipes in notebooks and screenshots.", "from": "chats"}],
+  "extra": "Your chats say people keep recipes in screenshots, so I'd add a Recipe Importer too.",
+  "idea": {"ask": "Fix the search, so it finds the rice bowl recipe", "why": "From your last chat: you asked for it, and it isn't done yet.", "say": "In your last chat, you said search can't find the rice bowl recipe. It still can't. Shall we fix that?"},
+  "issue": {"ask": "Sort the recipes by cooking time", "why": "An open issue on GitHub.", "say": "GitHub has an open issue: sort the recipes by cooking time. Shall we do that?"},
+  "do": {
+   "idea": {"edits": [["recipes.js", "\u00a0", " "]], "text": "", "did": "One recipe name had a hidden character in it. I took it out, so search finds the rice bowl now.", "tried": "Typed rice bowl, and the recipe came up"},
+   "issue": {"edits": [["app.js", "includes(words));", "includes(words)).sort((a, b) => a.minutes - b.minutes);"], ["index.html", "Your saved recipes. Type to find one.", "Your saved recipes, quickest first. Type to find one."]], "text": "Your saved recipes, quickest first.", "did": "The quickest recipe is at the top now.", "tried": "Opened the list and checked the order"}}
+ },
+ "pottery-club": {
+  "list": [["Wheel 1, Monday 18:00", "Ana"], ["Wheel 2, Monday 18:00", "Rita"], ["Wheel 1, Thursday 19:00", "Tom"]],
+  "chat": ["Rita booked a wheel and then could not cancel it. People should be able to cancel a booking.", "I looked at the booking list. I have not changed anything yet.", "Okay, later."],
+  "idea": {"ask": "Let people cancel a booking", "why": "From your last chat: Rita could not cancel hers.", "say": "In your last chat, you said Rita could not cancel her booking. It still isn't possible. Shall we fix that?"},
+  "issue": {"ask": "Show which wheels are free", "why": "An open issue on GitHub.", "say": "GitHub has an open issue: show which wheels are free. Shall we do that?"},
+  "do": {
+   "idea": {"edits": [["index.html", "</span></li>", "</span> <button onclick=\"this.previousElementSibling.textContent='free';this.remove()\">Cancel</button></li>"]], "text": "Cancel", "did": "Every booking has a Cancel button now.", "tried": "Canceled a booking, and the wheel was free again"},
+   "issue": {"edits": [["index.html", "<ul id=\"list\">", "<p id=\"free\">Free now: Wheel 2, Thursday 19:00</p>\n<ul id=\"list\">"]], "text": "Free now: Wheel 2, Thursday 19:00", "did": "The free wheel is shown above the bookings.", "tried": "Opened the page and compared it with the bookings"}}
+ },
+ "job-search": {
+  "list": [["Product lead, a small studio", "closes 30 June"], ["Shop manager, a bakery", "closes 2 June"], ["Project manager, a museum", "closes 14 June"]],
+  "chat": ["I missed a job last week because it had closed already. The ones that close first should be at the top. And which of these fit me?", "I looked at the list. I have not changed anything yet.", "Okay, later."],
+  "special": [{"name": "Applier", "does": "Fills in job applications from what you told Aide.", "may": "Never presses Submit. You do.", "model": "Claude Sonnet", "why": "You apply for jobs in this project.", "from": ""}, {"name": "Career Coach", "does": "Reads a job post, and says if it fits you.", "may": "Only gives advice. Fills in nothing.", "model": "Claude Sonnet", "why": "In your last chat, you asked which jobs fit you.", "from": "chats"}],
+  "extra": "And you apply for jobs here, so I'd add an Applier and a Career Coach too.",
+  "idea": {"ask": "Put the jobs that close first at the top", "why": "From your last chat: you missed one that had closed.", "say": "In your last chat, you said you missed a job because it had closed. Shall we put the ones that close first at the top?"},
+  "issue": {"ask": "Show the jobs I already applied to", "why": "An open issue on GitHub.", "say": "GitHub has an open issue: show the jobs you already applied to. Shall we do that?"},
+  "do": {
+   "idea": {"edits": [["index.html", "<li>Product lead, a small studio<span>closes 30 June</span></li>\n", ""], ["index.html", "</ul>", "<li>Product lead, a small studio<span>closes 30 June</span></li>\n</ul>"]], "text": "Shop manager, a bakery", "did": "The job that closes first is at the top now.", "tried": "Opened the list and checked the dates"},
+   "issue": {"edits": [["index.html", "closes 14 June", "closes 14 June, applied"]], "text": "closes 14 June, applied", "did": "Jobs you applied to are marked now.", "tried": "Opened the list and saw the mark"}}
+ },
+ "trip-planner": {
+  "list": [["Train", "120 euros"], ["Cabin, two nights", "240 euros"], ["Food", "100 euros"]],
+  "chat": ["Four of us go, and everyone asks me what they have to pay.", "The page has only the full prices. I have not changed anything yet.", "Okay, later."],
+  "idea": {"ask": "Show what each person has to pay", "why": "From your last chat: everyone asks you this.", "say": "In your last chat, you said everyone asks what they have to pay. The page doesn't show it yet. Shall we add that?"},
+  "issue": {"ask": "Add a packing list", "why": "An open issue on GitHub.", "say": "GitHub has an open issue: add a packing list. Shall we do that?"},
+  "do": {
+   "idea": {"edits": [["index.html", "</ul>", "</ul>\n<p id=\"each\">Each of the four pays 115 euros.</p>"]], "text": "Each of the four pays 115 euros.", "did": "The page shows the price for each person now.", "tried": "Opened the page and added up the prices"},
+   "issue": {"edits": [["index.html", "</body>", "<p id=\"pack\">To pack: rain jacket, towel, cards</p>\n</body>"]], "text": "To pack: rain jacket, towel, cards", "did": "I added a short packing list.", "tried": "Opened the page and read the list"}}
+ },
+ "photo-book": {
+  "list": [["Beach at sunset", "page 1"], ["Rita with the dog", "page 2"], ["The old harbor", "page 3"], ["Beach at sunset", "page 4"]],
+  "chat": ["The beach photo is in the book two times. Please take one out.", "I found it on page 1 and page 4. I have not changed anything yet.", "Okay, later."],
+  "idea": {"ask": "Take out the photo that is in there twice", "why": "From your last chat: the beach photo is there two times.", "say": "In your last chat, you said the beach photo is in the book two times. It still is. Shall we take one out?"},
+  "issue": {"ask": "Add a title page", "why": "An open issue on GitHub.", "say": "GitHub has an open issue: add a title page. Shall we do that?"},
+  "do": {
+   "idea": {"edits": [["index.html", "<li>Beach at sunset<span>page 4</span></li>\n", ""]], "text": "Beach at sunset", "did": "The beach photo is in the book only once now.", "tried": "Went through every page of the book"},
+   "issue": {"edits": [["index.html", "<ul id=\"list\">", "<ul id=\"list\">\n<li>Our summer<span>title page</span></li>"]], "text": "Our summer", "did": "The book begins with a title page now.", "tried": "Opened the first page"}}
+ },
+ "garden-diary": {
+  "list": [["Tomatoes", "water every day"], ["Basil", "water every day"], ["Lavender", "water once a week"]],
+  "chat": ["I forgot the tomatoes again. I want to see what needs water today.", "The page has only the full list. I have not changed anything yet.", "Okay, later."],
+  "idea": {"ask": "Show what needs water today", "why": "From your last chat: you forgot the tomatoes again.", "say": "In your last chat, you said you forgot the tomatoes again. Shall we show what needs water today?"},
+  "issue": {"ask": "Add a place for notes", "why": "An open issue on GitHub.", "say": "GitHub has an open issue: add a place for notes. Shall we do that?"},
+  "do": {
+   "idea": {"edits": [["index.html", "<ul id=\"list\">", "<p id=\"today\">Water today: tomatoes and basil</p>\n<ul id=\"list\">"]], "text": "Water today: tomatoes and basil", "did": "The page starts with what needs water today.", "tried": "Opened the page and compared it with the list"},
+   "issue": {"edits": [["index.html", "</body>", "<p>Notes</p>\n<textarea aria-label=\"Notes\" rows=\"3\"></textarea>\n</body>"]], "text": "Notes", "did": "There is a place for notes under the list.", "tried": "Typed a note"}}
+ },
+ "team-website": {
+  "list": [["Training", "Tuesday 18:00"], ["Match against the Harbor Club", "Saturday 10:00"], ["Summer party", "12 June"]],
+  "chat": ["Parents keep calling me to ask when the next match is.", "It is in the list of dates. I have not changed anything yet.", "Okay, later."],
+  "idea": {"ask": "Put the next match at the top of the page", "why": "From your last chat: parents keep calling you about it.", "say": "In your last chat, you said parents keep calling to ask when the next match is. Shall we put it at the top of the page?"},
+  "issue": {"ask": "Say how to get to the field", "why": "An open issue on GitHub.", "say": "GitHub has an open issue: say how to get to the field. Shall we do that?"},
+  "do": {
+   "idea": {"edits": [["index.html", "<p id=\"about\">", "<p id=\"next\">Next match: Saturday 10:00, at home</p>\n<p id=\"about\">"]], "text": "Next match: Saturday 10:00, at home", "did": "The next match is at the top of the page now.", "tried": "Opened the page and compared it with the dates"},
+   "issue": {"edits": [["index.html", "</body>", "<p id=\"way\">The field is behind the school. Tram 4 stops there.</p>\n</body>"]], "text": "The field is behind the school. Tram 4 stops there.", "did": "The page says how to get to the field now.", "tried": "Opened the page and read it"}}
+ }
+}

@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from cc import aide
+from cc.lang import L
 
 ap = aide.ap
 DATA = Path(__file__).with_name("memuse.json")
@@ -18,6 +19,34 @@ DATA = Path(__file__).with_name("memuse.json")
 def view(a="", b="") -> dict:
     d = json.loads(DATA.read_text())
     d.pop("_about", None)
+    return _here(d)
+
+
+def _here(d: dict) -> dict:
+    """Only what this Aide has: a shortcut whose skill file is not installed goes, and so do the lines about the job search
+    project when there is no such project."""
+    roots = {"aide": Path(aide.AIDE_DIR), "cc": DATA.parent.parent}
+    there = lambda s: all((roots[r.partition(":")[0]] / r.partition(":")[2]).is_file() for r, _ in s.get("src") or [])
+    for m in d["moments"]:
+        if m.get("shortcuts"):
+            m["shortcuts"] = [s for s in m["shortcuts"] if there(s)]
+    if not any(s["id"] in ("music", "start") for m in d["moments"] for s in m.get("shortcuts") or []):  # no music to play: its list is not used
+        for g in d["table"]:
+            g["rows"] = [k for k in g["rows"] if k != "me/taste"]
+        for m in d["moments"]:
+            if m.get("rows"):
+                m["rows"] = [r for r in m["rows"] if r.get("mem") != "me/taste"]
+    pid = getattr(ap, "JOBSEARCH", "jobsearch")
+    if pid in ap.pack_ids(aide.aide_home()[0]):
+        return d
+    its = f"project/{pid}/"
+    gone = lambda k: str(k or "").startswith(its)
+    d["table"] = [g for g in d["table"] if not any(gone(k) for k in g["rows"])]
+    for m in d["moments"]:
+        if m.get("rows"):
+            m["rows"] = [r for r in m["rows"] if not gone(r.get("mem")) and "group" not in r and not any(w in r["text"][1] for w in ("job hunt", "judgement"))]
+        if m.get("shortcuts"):
+            m["shortcuts"] = [s for s in m["shortcuts"] if s["id"] not in ("judge", "apply")]
     return d
 
 
@@ -107,21 +136,21 @@ def taste(body: dict, home=None) -> None:
     if body.get("act") == "remove":
         left = [t for t in tastes if t.get("name") != name]
         if len(left) == len(tastes):
-            raise ValueError("그 취향이 없어요")
+            raise ValueError(L("그 취향이 없어요", "That favorite is not there"))
         tastes = left
     elif body.get("act") == "add":
         calls = [c for c in (" ".join(x.split())[:40] for x in re.split(r"[,，]", str(body.get("call") or ""))) if c]
         if len(_flat(name)) < 2:
-            raise ValueError("이름을 두 글자 이상 적어 주세요")
+            raise ValueError(L("이름을 두 글자 이상 적어 주세요", "Write a name with at least two characters"))
         url = video_url(body.get("url"))
         if not url:
-            raise ValueError("유튜브 영상 주소를 넣어 주세요")
+            raise ValueError(L("유튜브 영상 주소를 넣어 주세요", "Add a YouTube video address"))
         taken = {_flat(x) for t in tastes for x in [t.get("name"), *(t.get("aliases") or [])]}
         if any(_flat(x) in taken for x in [name, *calls]):
-            raise ValueError("같은 이름이 이미 있어요")
+            raise ValueError(L("같은 이름이 이미 있어요", "That name is already there"))
         tastes.append({"name": name, "url": url, "aliases": [c for c in calls if len(_flat(c)) >= 2]})
     else:
-        raise ValueError("모르는 동작이에요")
+        raise ValueError(L("모르는 동작이에요", "Unknown action"))
     me["tastes"] = tastes
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".json.tmp")
@@ -148,7 +177,7 @@ def words(path=None) -> list:
 
 
 def replacement(body: dict, path=None) -> None:
-    """{act: "add", from, to} 한 줄 더하기 · {act: "remove", from} 지우기. 틀린 값은 ValueError (사람이 읽는 말)."""
+    """{act: "add", from, to} 한 줄 더하기 · {act: "edit", old, from, to} 고치기 (git, not은 그대로) · {act: "remove", from} 지우기. 틀린 값은 ValueError (사람이 읽는 말)."""
     path = path or words_file()
     data = json.loads(path.read_text()) if path.is_file() else {}  # 깨진 파일은 여기서 멈춘다: 덮어쓰지 않는다
     rules = list(data.get("rules") or [])
@@ -156,18 +185,27 @@ def replacement(body: dict, path=None) -> None:
     if body.get("act") == "remove":
         left = [r for r in rules if r.get("from") != old]
         if len(left) == len(rules):
-            raise ValueError("그 줄이 없어요")
+            raise ValueError(L("그 줄이 없어요", "That line is not there"))
         rules = left
-    elif body.get("act") == "add":
+    elif body.get("act") in ("add", "edit"):
+        at = None  # the line being edited
+        if body["act"] == "edit":
+            prev = " ".join(str(body.get("old") or "").split())
+            at = next((i for i, r in enumerate(rules) if r.get("from") == prev), None)
+            if at is None:
+                raise ValueError(L("그 줄이 없어요", "That line is not there"))
         if not 2 <= len(old) <= 40:
-            raise ValueError("틀린 말은 두 글자에서 마흔 글자까지 적어 주세요")
+            raise ValueError(L("틀린 말은 두 글자에서 마흔 글자까지 적어 주세요", "Write the wrong word with 2 to 40 characters"))
         if not 1 <= len(new) <= 40 or new == old:
-            raise ValueError("바른 말을 다르게 적어 주세요")
-        if any(str(r.get("from", "")).lower() == old.lower() for r in rules):
-            raise ValueError("그 말은 이미 있어요")
-        rules.append({"from": old, "to": new})
+            raise ValueError(L("바른 말을 다르게 적어 주세요", "Write a different correct word"))
+        if any(str(r.get("from", "")).lower() == old.lower() for i, r in enumerate(rules) if i != at):
+            raise ValueError(L("그 말은 이미 있어요", "That word is already there"))
+        if at is None:
+            rules.append({"from": old, "to": new})
+        else:
+            rules[at] = {**rules[at], "from": old, "to": new}
     else:
-        raise ValueError("모르는 동작이에요")
+        raise ValueError(L("모르는 동작이에요", "Unknown action"))
     one = lambda v: json.dumps(v, ensure_ascii=False)
     rule = lambda r: "{ " + ", ".join(f"{one(k)}: {one(v)}" for k, v in r.items()) + " }"
     head = [f"  {one(k)}: {one(v)}," for k, v in data.items() if k != "rules"]

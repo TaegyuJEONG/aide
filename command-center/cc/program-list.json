@@ -1,0 +1,391 @@
+{
+ "checked": "2026-12-27",
+ "programs": [
+  {
+   "id": "yc",
+   "name": "Y Combinator",
+   "deadline": "2027-02-22",
+   "deadline_note": "Spring 2027 batch, 8pm PT. Late applications are still read, with no promised reply date.",
+   "period": "3 months, March to June 2027 (Spring batch)",
+   "stage": "Any early stage; idea is enough. Before Series A.",
+   "industry": "Any field",
+   "requirements": "Full-time during the batch. The founding team can build the product itself.",
+   "eligibility": "Any country. In person in San Francisco. Solo founders accepted.",
+   "terms": "$500K: $125K for 7%, plus $375K on an uncapped MFN SAFE",
+   "url": "https://www.ycombinator.com/apply",
+   "form_url": "https://apply.ycombinator.com/home",
+   "sign_in": true,
+   "sign_in_note": "Needs a YC account or Google sign-in before the form shows.",
+   "sources": {
+    "deadline": "https://www.ycombinator.com/apply",
+    "period": "https://www.ycombinator.com/apply",
+    "stage": "https://www.ycombinator.com/faq",
+    "industry": "https://www.ycombinator.com/faq",
+    "requirements": "https://www.ycombinator.com/faq",
+    "eligibility": "https://www.ycombinator.com/faq",
+    "terms": "https://www.ycombinator.com/deal",
+    "form_url": "https://www.ycombinator.com/apply",
+    "sign_in": "https://apply.ycombinator.com/home"
+   }
+  },
+  {
+   "id": "techstars",
+   "name": "Techstars",
+   "deadline": "2026-11-18",
+   "deadline_note": "Deadline for the programs starting March 2027 (New York, London, Boston, Chicago, Anywhere and others). Late applications go to a general pool with no promised reply date. Next dates not published.",
+   "period": "13 weeks, March 8 to June 3, 2027",
+   "stage": "Early. A product, first customers or clear demand helps, but none is required.",
+   "industry": "Any; many in health, finance, space and defense, critical infrastructure",
+   "requirements": "One program per cycle, with a second choice. Solo founders should show who else helps deliver results.",
+   "eligibility": "Most countries. Most programs are in person; Anywhere is remote-first, for American time zones. Solo founders accepted.",
+   "terms": "$220K: $20K for 5%, plus $200K on an uncapped MFN SAFE ($120K total in Asia-Pacific)",
+   "url": "https://www.techstars.com/accelerators",
+   "form_url": "https://apply.techstars.com/",
+   "sign_in": true,
+   "sign_in_note": "Needs a Techstars account before the form shows.",
+   "sources": {
+    "deadline": "https://www.techstars.com/accelerators/anywhere",
+    "deadline_note": "https://apply.techstars.com/",
+    "period": "https://www.techstars.com/accelerators/anywhere",
+    "stage": "https://www.techstars.com/faq",
+    "industry": "https://www.techstars.com/faq",
+    "requirements": "https://www.techstars.com/faq",
+    "eligibility": "https://www.techstars.com/faq",
+    "terms": "https://www.techstars.com/newsroom/investment-terms",
+    "form_url": "https://www.techstars.com/faq",
+    "sign_in": "https://apply.techstars.com/"
+   }
+  },
+  {
+   "id": "speedrun",
+   "name": "a16z Speedrun",
+   "deadline": "2026-11-01",
+   "deadline_note": "Deadline for the residency starting February 2027 (SR008). You can still apply; you are then considered for the next one (SR009, late July 2027). Its deadline is not published.",
+   "period": "12 weeks. SR008: February 1 to April 18, 2027 (the apply page says April 16). SR009: starts late July 2027, Demo Day October 5, 2027.",
+   "stage": "Very early: idea, prototype or early product",
+   "industry": "Almost any sector",
+   "requirements": "A team that can build its own product. Founders usually 18 or older. Traction not required.",
+   "eligibility": "Any country. In person in San Francisco, no permanent move. Solo founders accepted, teams preferred.",
+   "terms": "Up to $1M: $500K for 10% on a SAFE, plus up to $500K in your next round",
+   "url": "https://speedrun.a16z.com/",
+   "form_url": "https://speedrun.a16z.com/apply",
+   "sign_in": null,
+   "sign_in_note": "Asks for your email before the form shows. What comes after that was not checked.",
+   "sources": {
+    "deadline": "https://speedrun.a16z.com/faq",
+    "deadline_note": "https://speedrun.a16z.com/apply",
+    "period": "https://speedrun.a16z.com/faq",
+    "stage": "https://speedrun.a16z.com/faq",
+    "industry": "https://speedrun.a16z.com/faq",
+    "requirements": "https://speedrun.a16z.com/faq",
+    "eligibility": "https://speedrun.a16z.com/faq",
+    "terms": "https://speedrun.a16z.com/faq",
+    "form_url": "https://speedrun.a16z.com/faq",
+    "sign_in": "https://speedrun.a16z.com/apply"
+   }
+  },
+  {
+   "id": "500-global",
+   "name": "500 Global (500 Fellowship)",
+   "deadline": null,
+   "deadline_note": "Not published. The listed program began November 30, 2026; the page takes applications for the next batch.",
+   "period": "4 months. Listed program: November 30, 2026 to April 9, 2027.",
+   "stage": "Early, from day 0 to first users or revenue",
+   "industry": "Any tech-enabled field",
+   "requirements": "Already started building, with global ambition. Early U.S. traction helps.",
+   "eligibility": "In the U.S., or planning to be within 6 months. In person in San Francisco. Solo founders: not stated.",
+   "terms": "Up to $50K at the start, up to $1M more depending on progress. Equity not published. No fee.",
+   "url": "https://500.co/founders/flagship",
+   "form_url": "https://flagship.aplica.500.co/",
+   "sign_in": true,
+   "sign_in_note": "Needs a 500 Global account (email and password).",
+   "sources": {
+    "deadline_note": "https://500.co/founders/flagship",
+    "period": "https://500.co/founders/flagship",
+    "stage": "https://500.co/founders/flagship",
+    "industry": "https://500.co/founders/flagship",
+    "requirements": "https://500.co/founders/flagship",
+    "eligibility": "https://500.co/founders/flagship",
+    "terms": "https://500.co/founders/flagship",
+    "form_url": "https://500.co/founders/flagship",
+    "sign_in": "https://flagship.aplica.500.co/auth/signin"
+   }
+  },
+  {
+   "id": "antler",
+   "name": "Antler",
+   "deadline": null,
+   "deadline_note": "Rolling. The U.S. reviews applications year-round; the UK has no fixed start dates.",
+   "period": "Depends on location: up to 3 months in the U.S., up to 6 weeks in the UK",
+   "stage": "From before an idea or co-founder to pre-seed",
+   "industry": "Any; AI, SaaS, consumer, fintech, climate, deep tech, health",
+   "requirements": "At least one founder full-time in the residency (U.S.); full-time (UK)",
+   "eligibility": "In person at a local office. U.S.: a co-founder must already have work authorization. UK: right to work, or a visa in progress. Solo founders welcome.",
+   "terms": "U.S.: first investment $500K to $1M, equity not published. UK: £125K for 8.5% plus £85K convertible note, £40K program fee.",
+   "url": "https://www.antler.co/",
+   "form_url": "https://www.antler.co/pitch",
+   "sign_in": false,
+   "sign_in_note": "The form opens without an account.",
+   "sources": {
+    "deadline_note": "https://us.antler.co/",
+    "period": "https://us.antler.co/",
+    "stage": "https://us.antler.co/",
+    "industry": "https://us.antler.co/",
+    "requirements": "https://us.antler.co/",
+    "eligibility": "https://us.antler.co/",
+    "terms": "https://uk.antler.co/",
+    "form_url": "https://us.antler.co/",
+    "sign_in": "https://www.antler.co/pitch"
+   }
+  },
+  {
+   "id": "ef",
+   "name": "Entrepreneurs First",
+   "deadline": "2027-01-10",
+   "deadline_note": "London, April 2027 start. Late applications: not stated. Other tracks: U.S. is rolling; Bangalore closes January 4, 11 or 20, 2027, by program.",
+   "period": "From April 2027: 12 weeks in London, then 12 weeks in San Francisco for funded teams",
+   "stage": "Before a company: no idea or co-founder needed",
+   "industry": "Technology companies, any sector",
+   "requirements": "Full-time and in person. Mostly technical people. You apply as an individual.",
+   "eligibility": "You move to London; you may need a visa, and EF does not provide one. Solo founders accepted; you look for a co-founder in the program.",
+   "terms": "£6,000 grant with no equity, then up to $250K: $125K for 8%, plus an optional $125K on an uncapped MFN SAFE",
+   "url": "https://www.joinef.com/",
+   "form_url": "https://apply.joinef.com/",
+   "sign_in": null,
+   "sign_in_note": "Asks for name and email, then sends a link to the rest of the questions. What comes after that was not checked.",
+   "sources": {
+    "deadline": "https://apply.joinef.com/app/spring-27-london/",
+    "deadline_note": "https://apply.joinef.com/",
+    "period": "https://www.joinef.com/faqs/london/",
+    "stage": "https://www.joinef.com/faqs/",
+    "industry": "https://www.joinef.com/faqs/us/",
+    "requirements": "https://www.joinef.com/faqs/",
+    "eligibility": "https://www.joinef.com/faqs/london/",
+    "terms": "https://www.joinef.com/faqs/london/",
+    "form_url": "https://www.joinef.com/",
+    "sign_in": "https://apply.joinef.com/app/spring-27-london/"
+   }
+  },
+  {
+   "id": "spc",
+   "name": "South Park Commons",
+   "deadline": "2027-01-10",
+   "deadline_note": "To join in early 2027. Members are accepted on a rolling basis.",
+   "period": "6 months of membership",
+   "stage": "From before an idea to a working company",
+   "industry": "Frontier technology",
+   "requirements": "Full-time within 3 months of being accepted. In the space at least 3 days a week. Mostly technical people.",
+   "eligibility": "Based in San Francisco, New York or Bangalore. No visa sponsorship. You can apply alone or as a team.",
+   "terms": "No fee and no equity for membership. Funding is optional, from $100K, on flexible terms (upper size differs between its own pages).",
+   "url": "https://www.southparkcommons.com/membership",
+   "form_url": "https://www.southparkcommons.com/apply",
+   "sign_in": false,
+   "sign_in_note": "The form opens without an account.",
+   "sources": {
+    "deadline": "https://www.southparkcommons.com/apply",
+    "deadline_note": "https://www.southparkcommons.com/membership",
+    "period": "https://www.southparkcommons.com/faq",
+    "stage": "https://www.southparkcommons.com/faq",
+    "industry": "https://www.southparkcommons.com/apply",
+    "requirements": "https://www.southparkcommons.com/apply",
+    "eligibility": "https://www.southparkcommons.com/faq",
+    "terms": "https://www.southparkcommons.com/faq",
+    "form_url": "https://www.southparkcommons.com/membership",
+    "sign_in": "https://www.southparkcommons.com/apply"
+   }
+  },
+  {
+   "id": "founders-inc",
+   "name": "Founders, Inc. (Frontier I)",
+   "deadline": null,
+   "deadline_note": "Rolling. Decisions by January 15. No deadline date is given.",
+   "period": "January 21 to April 2 (the page also says 9 weeks)",
+   "stage": "Not stated; \"too early\" is welcome",
+   "industry": "Frontier tech: robotics, hardware, aerospace, AI models and infrastructure, energy, biosciences",
+   "requirements": "Deeply technical founders",
+   "eligibility": "International founders can apply. San Francisco preferred, exceptions possible. No visa sponsorship. Solo founders: not stated.",
+   "terms": "$200K at a $3M valuation (6.67%)",
+   "url": "https://f.inc/",
+   "form_url": "https://campus.f.inc/login?source=frontier",
+   "sign_in": true,
+   "sign_in_note": "Needs a Google or email sign-in before the form shows.",
+   "sources": {
+    "deadline_note": "https://f.inc/",
+    "period": "https://f.inc/",
+    "stage": "https://f.inc/",
+    "industry": "https://f.inc/about",
+    "requirements": "https://f.inc/about",
+    "eligibility": "https://f.inc/about",
+    "terms": "https://f.inc/about",
+    "form_url": "https://f.inc/",
+    "sign_in": "https://campus.f.inc/login?source=frontier"
+   }
+  }
+ ],
+ "questions": [
+  {
+   "id": "what",
+   "question": "What is your company going to make?",
+   "asked_by": [
+    "yc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox",
+    "https://www.ycombinator.com/howtoapply"
+   ]
+  },
+  {
+   "id": "problem",
+   "question": "What problem are you working on, and why is it important?",
+   "asked_by": [
+    "spc"
+   ],
+   "source_urls": [
+    "https://www.southparkcommons.com/apply"
+   ]
+  },
+  {
+   "id": "proud",
+   "question": "What is the most impressive thing you have built or achieved?",
+   "asked_by": [
+    "yc",
+    "spc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox",
+    "https://www.ycombinator.com/howtoapply",
+    "https://www.southparkcommons.com/apply"
+   ]
+  },
+  {
+   "id": "progress",
+   "question": "How far along are you? Is there a product, users or revenue?",
+   "asked_by": [
+    "yc",
+    "spc",
+    "antler"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox",
+    "https://www.southparkcommons.com/apply",
+    "https://www.antler.co/pitch"
+   ]
+  },
+  {
+   "id": "demo",
+   "question": "Can you share a link to a demo or something you have built?",
+   "asked_by": [
+    "yc",
+    "spc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox",
+    "https://www.southparkcommons.com/apply"
+   ]
+  },
+  {
+   "id": "why-you",
+   "question": "What do you know about this, and why are you the right person to build it?",
+   "asked_by": [
+    "spc"
+   ],
+   "source_urls": [
+    "https://www.southparkcommons.com/apply"
+   ]
+  },
+  {
+   "id": "new",
+   "question": "What is new about it, and what do people use today instead?",
+   "asked_by": [
+    "yc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox"
+   ]
+  },
+  {
+   "id": "competitors",
+   "question": "Who are your competitors, and who do you fear most?",
+   "asked_by": [
+    "yc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox"
+   ]
+  },
+  {
+   "id": "insight",
+   "question": "What do you understand about this business that others do not?",
+   "asked_by": [
+    "yc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox"
+   ]
+  },
+  {
+   "id": "money",
+   "question": "How do you or will you make money, and how much could you make?",
+   "asked_by": [
+    "yc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox"
+   ]
+  },
+  {
+   "id": "time",
+   "question": "How long have you worked on this, and is it full-time or part-time?",
+   "asked_by": [
+    "yc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox"
+   ]
+  },
+  {
+   "id": "team",
+   "question": "Who are you working with, and how do you know each other?",
+   "asked_by": [
+    "yc",
+    "spc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox",
+    "https://www.southparkcommons.com/apply"
+   ]
+  },
+  {
+   "id": "funding",
+   "question": "Have you raised any money so far?",
+   "asked_by": [
+    "yc",
+    "spc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/apply/dropbox",
+    "https://www.southparkcommons.com/apply"
+   ]
+  },
+  {
+   "id": "use-of-funds",
+   "question": "How much funding are you looking for, and how will it help?",
+   "asked_by": [
+    "spc"
+   ],
+   "source_urls": [
+    "https://www.southparkcommons.com/apply"
+   ]
+  },
+  {
+   "id": "video",
+   "question": "Record a 1-minute video: who you are, what you are doing and why.",
+   "asked_by": [
+    "yc"
+   ],
+   "source_urls": [
+    "https://www.ycombinator.com/video"
+   ]
+  }
+ ]
+}

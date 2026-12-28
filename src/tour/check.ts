@@ -44,7 +44,7 @@ export async function checkTour(scripts: string[], o: { timeoutMs?: number; log?
   }
   if (!existsSync(CHROME)) return { ok: false, url, failed: [], why: L("점검용 크롬이 없어요", "There is no Chrome for the check") };
   const dir = mkdtempSync(join(tmpdir(), "aide-tourcheck-"));
-  const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+  const chrome = spawn(CHROME, ["--headless=new", "--mute-audio", "--remote-debugging-port=0", `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   try {
     let port = "";
     for (let i = 0; i < 50 && !port; i++) { await sleep(100); try { port = readFileSync(join(dir, "DevToolsActivePort"), "utf8").split("\n")[0].trim(); } catch {} }

@@ -4,7 +4,9 @@ On 2026-12-07 the map was redrawn and the job search files (profile, appeal inde
 noticed. This check holds what a list in words could not:
   1. every file in a project's drawer (~/.aide/projects/<id>/…) is on that project's list (its pack's aide-pack.json
      memory.files, then project.json memory_files), apart from the drawer's own card and memory lines;
-  2. every listed file is really there (outside the drawer too: the pack folder, ~/.aide/services, the user's resume folder);
+  2. every listed file is really there (outside the drawer too: the pack folder, ~/.aide/services, the user's resume folder),
+     apart from files that exist only after use: a list entry with "on_use", or a built-in service's data that its
+     service.json names (a Mac that has not used it yet has none);
   3. the map's panel (cc/memview.py) gives back every listed file;
   4. the map page still has the 'project' card that opens them (cc/app.html).
 
@@ -12,6 +14,7 @@ noticed. This check holds what a list in words could not:
 Run by the aide repo's `npx tsx scripts/spec.mts --check`.
 """
 import fnmatch
+import re
 import sys
 from pathlib import Path
 
@@ -26,6 +29,21 @@ def _drawer_files(d: Path):
     for f in sorted(d.rglob("*")):
         if f.is_file() and f.name not in SKIP and not f.name.startswith(".") and not f.name.endswith((".lock", ".tmp")):
             yield f.relative_to(d).as_posix()
+
+
+def _made_on_use(x: dict) -> bool:
+    """May this listed file be absent because nothing has made it yet?"""
+    if x.get("on_use"):
+        return True
+    path = str(x.get("path") or "").rstrip("/")
+    parts = path.split("/")
+    if x.get("base") != "aide_home" or len(parts) < 2 or parts[0] != "services":
+        return False
+    try:
+        declared = (aide.CC_ROOT / "services" / parts[1] / "service.json").read_text(errors="replace")
+    except OSError:
+        return False
+    return bool(re.search(re.escape("~/.aide/" + path) + r'(?=["/])', declared))
 
 
 def problems(home=None) -> tuple:
@@ -49,7 +67,7 @@ def problems(home=None) -> tuple:
                 if x.get("base") == "setup":
                     continue  # a setup answer not given yet: nothing to show, nothing missing
                 out.append(f"{pid}: 목록의 {x['id']} 경로가 잘못됐어요 ({x.get('path')})")
-            elif not p.exists():
+            elif not p.exists() and not _made_on_use(x):
                 out.append(f"{pid}: 목록의 {x['id']} 파일이 없어요 ({memview._short(p)})")
         try:
             shown = {r["id"] for r in memview.view("project", pid)["items"]} if home == aide.aide_home()[0] else {x["id"] for x in data}

@@ -304,7 +304,7 @@ logs() { printf '  <key>StandardOutPath</key><string>%s</string>\n  <key>Standar
   printf '  <key>WorkingDirectory</key><string>%s</string>\n' "$(xml "$ROOT")"
   printf '  <key>EnvironmentVariables</key>\n  <dict>\n'
   kv HOME "$HOME"; kv PATH "$PATH_SVC"; kv VS_SUPERVISED 1; kv AIDE_TALK_KEY rightcmd; kv VS_ARCH cc; kv AIDE_LABEL "$L_AIDE"
-  kv VS_CLAUDE "$CLAUDE"; kv VS_CLAUDE_BIN "$CLAUDE"; kv CC_DIR "$ROOT/command-center"; kv VS_PROJECT "$ROOT"
+  kv VS_CLAUDE "$CLAUDE"; kv VS_CLAUDE_BIN "$CLAUDE"; kv CC_DIR "$ROOT/command-center"; kv CC_DATA "$DATA_HOME/command-center"; kv VS_PROJECT "$ROOT"
   kv VS_LOCALE "en-US"; kv VS_COMMAND_CENTER "$CC_URL"; kv VS_CC_URL "$CC_URL/"; kv VS_STT_MODEL "$STT_MODEL"; kv HF_HOME "$RT/models"
   if [ -n "$CHROME_BIN" ]; then kv VS_CHROME "$CHROME_BIN"; fi
   printf '  </dict>\n'

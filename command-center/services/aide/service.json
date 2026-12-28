@@ -3,24 +3,16 @@
   "order": 90,
   "name_ko": "설정",
   "name_en": "Settings",
-  "summary_ko": "지금 하는 일, 세션, 기억, 설정",
-  "summary_en": "Live work, sessions, memory, settings",
+  "summary_ko": "에이전트 트리, 기억, 데이터 출처",
+  "summary_en": "Agent tree, memory, data sources",
   "views": [
     {
-      "id": "now",
+      "id": "tree",
       "kind": "builtin",
       "section": "aide",
-      "pane": "now",
-      "title_ko": "지금",
-      "title_en": "Now"
-    },
-    {
-      "id": "tasks",
-      "kind": "builtin",
-      "section": "aide",
-      "pane": "tasks",
-      "title_ko": "세션",
-      "title_en": "Sessions"
+      "pane": "tree",
+      "title_ko": "에이전트 트리",
+      "title_en": "Agent tree"
     },
     {
       "id": "memory",
@@ -31,12 +23,20 @@
       "title_en": "Memory"
     },
     {
+      "id": "skills",
+      "kind": "builtin",
+      "section": "aide",
+      "pane": "skills",
+      "title_ko": "스킬",
+      "title_en": "Skills"
+    },
+    {
       "id": "settings",
       "kind": "builtin",
       "section": "aide",
       "pane": "settings",
-      "title_ko": "일반",
-      "title_en": "General"
+      "title_ko": "데이터 출처",
+      "title_en": "Data sources"
     }
   ]
 }

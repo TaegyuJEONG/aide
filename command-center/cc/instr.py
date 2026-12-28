@@ -10,6 +10,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from cc import aide
+from cc.lang import L
 
 ap = aide.ap
 KIND = {"add": ("더하기", "Add"), "update": ("고치기", "Change"), "delete": ("지우기", "Delete")}
@@ -85,7 +86,7 @@ def _take(r: dict, home) -> str:
         if p is None:
             return "gone"
         if not any(m.get("text") == r.get("line") for m in p.get("memories") or []):
-            p.setdefault("memories", []).append({"text": r["line"], "at": date.today().isoformat(), "source": "Claude Code 지침", "from": src})
+            p.setdefault("memories", []).append({"text": r["line"], "at": date.today().isoformat(), "source": L("Claude Code 지침", "Your rules for Claude Code"), "from": src})
             ap.save_pack(pid, p, home)
         return "taken"
     found = _find_line(str(r.get("target") or ""), home)

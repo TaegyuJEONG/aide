@@ -6,6 +6,7 @@ import { confirm, deploy, music, start, today } from "./basics.js";
 import { loadSkills, match, newState, type Ctx, type Effects, type SkillCode, type UiPatch } from "./engine.js";
 import { emailReply } from "./email.js";
 import { record } from "./record.js";
+import { newCardSkill } from "../first-job-skill.js";
 import { replaySkill } from "./replay.js";
 import { icon } from "../icons.js";
 import type { Step } from "./engine.js";
@@ -38,7 +39,9 @@ export type SkillIO = {
 };
 
 export function createSkills(io: SkillIO, dir?: string) {
-  const skills = loadSkills(CODE, dir);
+  // the user's own "New idea" skills (first-job-skill.ts) load whatever the skill folder holds, also when there is none
+  const cards = { name: "new-card", description: "Adds a card to one of the user's tabs", priority: 5, intents: [], ...newCardSkill };
+  const skills = [...loadSkills(CODE, dir), cards].sort((a, b) => a.priority - b.priority);
   let state = newState();
   // 뒤에서 하는 일은 한 줄로 세워 순서를 지킨다 (예: 할 일을 만든 뒤에야 같은 할 일에 덧붙일 수 있다)
   let queue: Promise<unknown> = Promise.resolve();
