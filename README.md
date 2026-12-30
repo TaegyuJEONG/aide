@@ -1,5 +1,9 @@
 # Aide
 
+[![Watch the Aide demo](https://img.youtube.com/vi/quUyk3iAiGg/hqdefault.jpg)](https://youtu.be/quUyk3iAiGg)
+
+[Watch the demo](https://youtu.be/quUyk3iAiGg) · [aide.surf](https://aide.surf)
+
 Aide is a voice partner for your Mac. Hold the right Command key, talk, and Aide sees your screen, remembers your
 work, and does it through Claude Code.
 
