@@ -16,7 +16,6 @@ const NEW_IDEAS = { inside: ["A flat finder", "A used car checker"], own: ["An a
 export function answers(): string[] {
   const s = C.step(), key = s ? C.keyOf(s) : "", j = FJ.jobNow();
   if (key === "build/ask") return ["Underline them", "Color them"];
-  if (key === "start/pick") return ["Make Program Apply mine", "Continue my project", "Build on top of Aide"];
   if (s?.step !== "start" || !j) return [];
   if (j.kind === "apply" && ["things", "latest", "missing"].includes(j.phase)) return G.choices(j);
   if (j.phase === "program") return [...(j.programs ?? []).filter((p: any) => !p.passed).slice(0, 3).map((p: any) => String(p.name).replace(/ \(.*\)$/, "")), ...(j.flow ? ["Not yet"] : [])];
@@ -33,6 +32,24 @@ export function answers(): string[] {
   if (j.phase === "product") return (j.products ?? []).slice(0, 4).map((p: any) => typeof p === "string" ? p : p.name);
   return [];
 }
+const OVER = ["done", "failed", "stopped", "undone"];
+/** The ways on of a job on the last page. The card is the only place for them: the page draws no box of its own. */
+function ways(j: any): Button[] {
+  const again = { id: "again", label: "Try something else" }, finish = { id: "finish", label: "Finish" }, out: Button[] = [];
+  if (OVER.includes(j.phase)) return [again, finish];
+  if (j.kind === "build" && ["made", "add"].includes(j.phase) && j.where !== "own") return [finish, again];
+  if (j.kind === "build" && j.phase === "made") return [{ id: "enough", label: "That's all" }];
+  // the card leaves out the "stop" above (the app has its own box for that): a step in a project can be stopped from here
+  if (j.kind !== "apply" && ["working", "making", "reading"].includes(j.phase)) out.push({ id: "stopjob", label: "Stop" });
+  if (j.kind === "fix" && j.phase === "which" && !j.projects?.length) out.push({ id: "somethingnew", label: "Something new" });
+  if (j.kind === "fix" && j.phase === "words" && j.last?.text) out.push({ id: "carry", label: "Carry on with that" });
+  const kept = (j.steps ?? []).filter((x: any) => x.state === "kept").pop(), asked = String(kept?.asked ?? "");
+  if (j.phase === "next" && kept) out.push({ id: "undolast", label: `Undo: ${asked.length > 26 ? `${asked.slice(0, 26).replace(/\s+\S*$/, "")}\u2026` : asked}` });
+  if (j.kind === "fix" && ["allow", "connect", "reading", "suggest", "next"].includes(j.phase)) out.push(again);
+  return out;
+}
+/** What a press of these says, as the user's own words */
+const SAID: Record<string, string> = { enough: "That's all.", somethingnew: "Something new.", carry: "Carry on with that.", undolast: "Undo." };
 /** tour: the finished example card is up, with its Tour (the app has these on that card already) */
 export function buttons(o: { tour?: boolean } = {}): Button[] {
   const out: { id: string; label: string }[] = [];
@@ -43,9 +60,10 @@ export function buttons(o: { tour?: boolean } = {}): Button[] {
   { const n = C.step()?.step === "start" ? FJ.jobNow() : null; if (n?.kind === "build" && n.phase === "words" && n.where) { for (const a of NEW_IDEAS[n.where]) out.push({ id: `idea:${a}`, label: a }); out.push({ id: "threestarts", label: "Back to the three starts" }); } }
   { const p = C.step()?.step === "start" ? FJ.jobNow()?.phase : ""; if (p === "allow") out.push({ id: "reach:files:yes", label: "Allow" }, { id: "reach:files:shut", label: "Skip this" }); if (p === "connect") out.push({ id: "reach:github:yes", label: "Sign in to GitHub" }, { id: "reach:github:shut", label: "Go on without it" }); }
   if (C.step()?.step === "start" && (FJ.jobNow()?.kind === "apply" && FJ.jobNow()?.phase === "which" || FJ.jobNow()?.phase === "program" && !FJ.jobNow()?.flow)) out.push({ id: "picks", label: "Back to the three starts" });
-  { const f = FJ.jobNow(); if (f?.kind === "fix" && C.step()?.step === "start" && ["which", "words", "done", "failed"].includes(f.phase)) out.push({ id: "picks", label: "Back to the three starts" }); }
+  { const f = FJ.jobNow(); if (f?.kind === "fix" && C.step()?.step === "start" && ["which", "words"].includes(f.phase)) out.push({ id: "picks", label: "Back to the three starts" }); }
   const j = FJ.jobNow();
   if (j && C.step()?.step === "start" && RUNNING.has(j.phase)) out.push({ id: "stop", label: "Stop" });
+  if (j && C.step()?.step === "start") out.push(...ways(j));
   if (j && C.step()?.step === "start" && j.kind !== "apply" && j.phase === "look") out.push({ id: "keep", label: "Keep it" }, { id: "undo", label: "Undo it" });
   if (j && C.step()?.step === "start" && j.kind === "apply" && j.phase === "check") out.push({ id: "keep", label: "Keep it" }, { id: "shorter", label: "Make it shorter" });
   if (j && C.step()?.step === "start" && j.phase === "where") out.push(...(j.choices ?? []));
@@ -68,8 +86,11 @@ export function press(id: string, o: { deps: T.Deps; hear: (text: string) => voi
     const [, what, text] = id.split(":"); o.quiet();
     void act({ do: "reach", id: what, text }).catch(lost); return true;
   }
+  if (id in SAID) { if (!there()) return false; o.hear(SAID[id]); return true; }
+  if (id === "again" || id === "finish") { if (!there()) return false; o.quiet(); void act({ do: id }).catch(lost); return true; }
+  if (id === "stopjob") { if (!there()) return false; o.quiet(); void act({ do: "stop" }).catch(lost); return true; }
   if (id === "picks") { if (!there()) return false; o.quiet(); void act({ do: "again" }).catch(lost); return true; }
-  if (id === "skipcc") { const s = C.step(); if (!s || s.step !== "project") return false; o.quiet(); return C.move(C.keyOf(s), AROUND.includes(C.keyOf(s)) ? "start/pick" : "project/programs"); }
+  if (id === "skipcc") { const s = C.step(); if (!s || s.step !== "project") return false; o.quiet(); return C.move(C.keyOf(s), AROUND.includes(C.keyOf(s)) ? "start/pick" : "apply/"); }
   if (id === "stop") { o.quiet(); T.cancel(); return true; }
   if (["keep", "undo", "shorter"].includes(id)) {
     if (!there()) return false;
@@ -78,4 +99,22 @@ export function press(id: string, o: { deps: T.Deps; hear: (text: string) => voi
   const j = FJ.jobNow();
   if (j?.phase === "where" && j.choices?.some((c) => c.id === id)) { void act({ do: "answer", id: "where", text: id }).catch(lost); return true; }
   return null;
+}
+
+/** A press on an example card's own button: Hear or Skip on the Coder's, Tour, Tell me or Skip on the Designer's. What the card
+ *  says afterwards; "" when it keeps its buttons; null when it has none now. Once everything is
+ *  fixed there is nothing left to light: Tour then only says the change. */
+export function pressCard(what: "now" | "show" | "tell" | "skip", role: "Coder" | "Designer", o: { deps: T.Deps; quiet: () => void }): string | null {
+  const s = C.step(), key = s ? C.keyOf(s) : "";
+  if (!s || !C.exampleCards(key).some((c) => c.role === role && c.hear)) return null;
+  const fixed = key === "yours/gone", done = what === "skip" ? "Skipped. It stays in the record." : "Report heard.";
+  if (what === "skip") { if (key === "yours/ready" && role === "Designer") C.move(key, "start/pick"); return done; }
+  o.quiet();
+  if (what === "now") o.deps.say(T.LINES.coderReport);
+  // "Tell me" while Aide asks for the Tour: the change in words, and the Tour stays on the card
+  else if (what === "tell") { if (T.tellMe(o.deps)) return ""; o.deps.say(T.LINES.designerReport); }
+  // the tour, also again from the Fix all step: each changed part is lit and told, Fix all last
+  else if (!fixed) { T.untell("yours/t1", "yours/t2", "yours/t4"); C.move(key, "yours/t1"); o.deps.raise?.(); }
+  else o.deps.say(C.line({ ...s, view: "t2", say: undefined }) ?? "");
+  return done;
 }

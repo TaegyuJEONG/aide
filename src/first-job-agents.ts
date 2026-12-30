@@ -17,11 +17,7 @@ import { asText, material, type Sources } from "./first-job-material.js";
 const CAN_CHANGE = "Can change files in this project. Nothing is sent or published without your yes.";
 const ONLY_READS = "Only reads. Changes nothing.";
 export const mayOf = (access: "read" | "change") => (access === "change" ? CAN_CHANGE : ONLY_READS);
-export const KIT: C.Agent[] = [
-  { name: "Coder", does: "Builds and fixes things, one step at a time.", may: CAN_CHANGE, access: "change", words: [], kit: true },
-  { name: "Designer", does: "Makes it look good and easy to use.", may: CAN_CHANGE, access: "change", words: ["design", "look", "looks", "color", "colour", "font", "spacing", "layout", "style", "bigger", "smaller", "title", "prettier"], kit: true },
-  { name: "QA", does: "Checks the work when you ask, and says what could break.", may: ONLY_READS, access: "read", words: ["check", "review", "qa", "test", "break"], kit: true },
-];
+export const KIT: C.Agent[] = UP.BASIC.map((w) => ({ name: w.name, does: w.job, may: mayOf(w.access), access: w.access, words: w.words ?? [], kit: true }));
 
 const openIssues = (cwd: string): R.Issue[] => { try { return R.openIssues(cwd); } catch { return []; } };
 

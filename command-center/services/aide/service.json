@@ -3,8 +3,8 @@
   "order": 90,
   "name_ko": "설정",
   "name_en": "Settings",
-  "summary_ko": "에이전트 트리, 기억, 데이터 출처",
-  "summary_en": "Agent tree, memory, data sources",
+  "summary_ko": "에이전트 트리, 기억, 에이전트, 스킬, 데이터 출처",
+  "summary_en": "Agent tree, memory, agents, skills, data sources",
   "views": [
     {
       "id": "tree",
@@ -21,6 +21,14 @@
       "pane": "memory",
       "title_ko": "기억",
       "title_en": "Memory"
+    },
+    {
+      "id": "agents",
+      "kind": "builtin",
+      "section": "aide",
+      "pane": "agents",
+      "title_ko": "에이전트",
+      "title_en": "Agents"
     },
     {
       "id": "skills",

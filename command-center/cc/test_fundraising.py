@@ -4,6 +4,7 @@ Everything runs in a temporary home and a temporary data folder; the real ~/.aid
 The last test starts Command Center on FR_TEST_PORT (default 8961) with that home and reads the API over HTTP.
 """
 import hashlib
+import shutil
 import json
 import os
 import re
@@ -12,11 +13,12 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 import urllib.request
 from datetime import date
 from pathlib import Path
 
-from cc import fundraising
+from cc import fundraising, services
 
 CC = Path(__file__).resolve().parent.parent
 MINE = [CC / "cc" / "fundraising.py", CC / "cc" / "fundraising.js", CC / "services" / "fundraising" / "service.json"]
@@ -88,6 +90,64 @@ class SeedTest(unittest.TestCase):
     def test_missing_home(self):
         s = fundraising.state(self.tmp / "none")
         self.assertEqual((s["profile"], s["answers"], s["programs"], s["shortlist"], s["backlog"]), ([], [], [], [], []))
+
+
+class CleanInstallTest(unittest.TestCase):
+    """No install adds the example. The walk reads it from memory, and an older unused one is put aside."""
+    setUp = SeedTest.setUp
+    seed = SeedTest.seed
+    backlog = SeedTest.backlog
+
+    def test_the_sample_needs_no_files(self):
+        s = fundraising.sample()
+        self.assertTrue(any("Kilnbook" in r["value"] for r in s["profile"]))
+        self.assertEqual(len(s["answers"]), 2)
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_no_project_no_page(self):
+        listed = lambda: [m["id"] for m in services.manifests()]
+        with mock.patch.object(services, "_home", lambda: self.home):
+            self.assertNotIn("fundraising", listed())
+            self.seed()
+            self.assertIn("fundraising", listed())
+
+    def test_an_unused_example_is_put_aside_whole(self):
+        self.seed()
+        was = snapshot(self.home / "projects" / "fundraising")
+        self.assertTrue(fundraising.retire(self.home, self.data))
+        self.assertFalse((self.home / "projects" / "fundraising").exists())
+        now = snapshot(self.home / "hidden" / "fundraising")
+        self.assertEqual({k: v for k, v in now.items() if k != "backlog.json"}, was)
+        self.assertIn("Remove AI signals", (self.home / "hidden" / "fundraising" / "backlog.json").read_text())
+        self.assertEqual(self.backlog(), [])
+        self.assertFalse(fundraising.retire(self.home, self.data))
+
+    def test_a_used_example_stays(self):
+        def told():
+            (fundraising.shared(self.home) / "told.jsonl").write_text('{"a": "mine"}\n')
+
+        def status():
+            fundraising.set_status(self.home, "northwind", "submitted")
+
+        def edited():
+            f = fundraising.shared(self.home) / "profile.json"
+            f.write_text(f.read_text().replace("Portugal", "France"))
+            os.utime(f, (time.time() + 600,) * 2)
+
+        def backlog():
+            fundraising_backlog().add("Call them", "user", "fundraising")
+
+        def worked():
+            (self.home / "tasks.jsonl").write_text('{"id": "a", "pack": "fundraising"}\n')
+
+        fundraising_backlog = lambda: __import__("cc.backlog").backlog.BacklogStore(self.data / "backlog.json")
+        for use in (told, status, edited, backlog, worked):
+            shutil.rmtree(self.tmp, ignore_errors=True)
+            self.seed()
+            use()
+            before = snapshot(self.tmp)
+            self.assertFalse(fundraising.retire(self.home, self.data), use.__name__)
+            self.assertEqual(snapshot(self.tmp), before, use.__name__)
 
 
 class RealProgramsTest(unittest.TestCase):

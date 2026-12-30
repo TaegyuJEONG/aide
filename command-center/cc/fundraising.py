@@ -1,5 +1,6 @@
-"""Program Apply: the real programs with the answers kept for each, and the built-in example project (programs, shortlist,
-application material, skills). Its id stays "fundraising".
+"""Program Apply: the real programs with the answers kept for each, and an example (programs, shortlist, application
+material). Its id is "fundraising". An install does not add this project: the walk reads the example from memory
+(sample), and an example an older install added and nobody used is put aside (retire).
 
 The real part (never mixed with the example's rows):
   cc/program-list.json      the checked list that comes with Aide, read only. A deadline is compared with today.
@@ -359,8 +360,8 @@ EXAMPLE_SHORTLIST = [
 ]
 
 PROJECT_JSON = {"name": "Program Apply", "name_en": "Program Apply", "aliases": ["program apply", "fundraising", "funding"], "roles": ["Applier", "Startup Coach"],
-                "repos": [], "summary": "Built-in example: apply for funding. Lena and her startup are made up.",
-                "summary_en": "Built-in example: apply for funding. Lena and her startup are made up.", "example": True,
+                "repos": [], "summary": "Example: apply for funding. Lena and her startup are made up.",
+                "summary_en": "Example: apply for funding. Lena and her startup are made up.", "example": True,
                 # what Memory lists under this project (cc/memview.py). What the user tells Aide for a form comes on top (src/first-job-apply.ts)
                 "memory_files": [{"id": i, "path": f"shared/{p}", "where": "shared", "name_ko": n, "name_en": n, "who_ko": w, "who_en": w, "when_ko": t, "when_en": t, **more} for i, p, n, w, t, more in (
                     ("profile", "profile.json", "Example: profile and rules", "Program Apply", "Shown on its page", {}),
@@ -419,13 +420,69 @@ def seed(home, data=None):
     return wrote
 
 
+def sample():
+    """What the walk's form and Memory page are filled from: the made-up startup, from this file. Nothing is read or written."""
+    return {"example": True, "profile": EXAMPLE_PROFILE["rows"], "rules": EXAMPLE_PROFILE["rules"],
+            "answers": [{"by": "user", **a} for a in EXAMPLE_ANSWERS]}
+
+
+SEEDED = {"project.json", "shared/profile.json", "shared/answers.jsonl", "shared/programs.jsonl", "shared/shortlist.json", "shared/seeded.json"}
+
+
+def _untouched(home, store):
+    """True only when nothing shows the user ever put something of their own in the seeded example."""
+    proj, sh = home / "projects" / PROJECT, shared(home)
+    at = _read_json(sh / "seeded.json", {}).get("at")
+    if not isinstance(at, int):
+        return False
+    for f in proj.rglob("*"):
+        if not f.is_file() or f.name == ".DS_Store":
+            continue
+        # a file of its own, or one changed after the seed wrote it
+        if f.relative_to(proj).as_posix() not in SEEDED or f.stat().st_mtime > at + 60:
+            return False
+    if any(r.get("by") != "seed" for r in _lines(sh / "programs.jsonl")):
+        return False
+    if any((ap.me_dir(home) / n).exists() for n in ("program-profile.json", "program-answers.json", "application-material.json")):
+        return False
+    if any(r.get("pack") == PROJECT for p in (ap.journal(home), home / "tasks.jsonl") for r in _lines(p)):
+        return False
+    return all(i.get("title") == BACKLOG_TITLE and not i.get("done") for i in store.list() if i.get("project") == PROJECT)
+
+
+def retire(home, data=None):
+    """An older install added the example project. Never used: move it (and its one backlog line) to <home>/hidden, so no
+    page lists it. Nothing is deleted. True when it was moved."""
+    from cc.backlog import BacklogStore
+    home = Path(home).expanduser()
+    store = BacklogStore((Path(data).expanduser() if data else home / "command-center") / "backlog.json")
+    proj, away = home / "projects" / PROJECT, home / "hidden" / PROJECT
+    if away.exists() or not _untouched(home, store):
+        return False
+    away.parent.mkdir(parents=True, exist_ok=True)
+    proj.rename(away)
+    lines = [i for i in store.list() if i.get("project") == PROJECT]
+    if lines:
+        (away / "backlog.json").write_text(json.dumps(lines, ensure_ascii=False, indent=2) + "\n")
+        for i in lines:
+            store.remove(i["id"])
+    return True
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="python3 -m cc.fundraising")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    parser = argparse.ArgumentParser(prog="python3 -m cc.fundraising")
+    sub = parser.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("seed", help="put the example project (Program Apply) into an Aide home that has none")
     s.add_argument("--home", default=os.environ.get("AIDE_HOME") or "~/.aide")
     s.add_argument("--data", default=None, help="Command Center data folder with backlog.json (default: <home>/command-center)")
-    a = ap.parse_args(argv)
+    r = sub.add_parser("retire", help="put aside the example project an older install added, if nobody used it")
+    r.add_argument("--home", default=os.environ.get("AIDE_HOME") or "~/.aide")
+    r.add_argument("--data", default=None)
+    a = parser.parse_args(argv)
+    if a.cmd == "retire":
+        if retire(a.home, a.data):
+            print("The unused example project of an earlier Aide was put aside (nothing was deleted).")
+        return 0
     wrote = seed(a.home, a.data)
     print("seeded: " + ", ".join(wrote) if wrote else "nothing to do: Program Apply is already in this home")
     return 0

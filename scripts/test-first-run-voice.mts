@@ -39,6 +39,7 @@ for (const name of NAMES) {
 }
 ok(sounded("Hi 민수.", "en") === "Hi Minsu.", "a Hangul name is romanised", sounded("Hi 민수.", "en"));
 ok(sounded("Hi 太郎. I'll remember that.", "en") === "Hi. I'll remember that.", "a name with no reading is left out", sounded("Hi 太郎. I'll remember that.", "en"));
+ok(sounded("I'm Aide. Aide's card, then Aide, on AIDE.", "en") === "I'm Aid. Aid's card, then Aid, on Aid.", "the English voice gets the name as the word aid");
 ok(latinName("太郎") === null, "no Latin form for Chinese characters");
 ok(nameToKeep("태그", { alt: "I'm Tego" }) === "Tego", "the Latin name the Mac heard wins", nameToKeep("태그", { alt: "I'm Tego" }));
 ok(nameToKeep("태그") === "Taegeu", "else it is romanised", nameToKeep("태그"));

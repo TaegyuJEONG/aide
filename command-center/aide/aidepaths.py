@@ -26,6 +26,7 @@ shape the code used when a pack was one file, so callers do not change.
 """
 import json
 import os
+import threading
 import re
 import time
 from contextlib import contextmanager
@@ -121,7 +122,8 @@ def _read(p: Path, fallback):
 
 def _write(p: Path, data):
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(p.suffix + ".tmp")
+    # one of its own for each writer: the server answers several requests at once, and two sharing one name lost an answer
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
     tmp.replace(p)
 

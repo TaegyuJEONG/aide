@@ -112,6 +112,10 @@
   #line{margin:0;padding-top:4px;font-size:15px;line-height:1.36;font-weight:600;overflow-wrap:anywhere}
   #line{transition:opacity .18s}#line.gone{opacity:0}
   #line span{color:#a8a8a8}#line span.on{color:var(--ink)}
+  /* "What Aide saw": the screen as it was when the key went down, on the black fish step (from the earlier onboarding design) */
+  #saw{margin:2px 0 4px}#saw[hidden]{display:none}
+  #saw p{margin:0 0 5px;font-size:11px;font-weight:600;color:#666}
+  #saw canvas{display:block;width:100%;border-radius:8px;box-shadow:0 0 0 1px rgba(23,23,23,.16)}
   #doing{display:flex;flex-direction:column;gap:5px}
   .now{display:flex;align-items:center;gap:8px;background:var(--ink6);border-radius:9px;padding:6px 9px 6px 8px;font-size:13px;font-weight:600;line-height:18px;overflow-wrap:anywhere}
   .now svg{flex:none;width:18px;height:18px;padding:2px;margin:-1px 0;border-radius:5px;background:rgba(23,23,23,.1);fill:none;stroke:#171717;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -127,7 +131,10 @@
   .role{margin-top:19px;padding:15px 11px 10px;overflow-wrap:anywhere;animation:in .3s ease both}
   @keyframes in{from{opacity:0;transform:translateY(-8px)}}
   .role .ti{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;margin:0 0 7px;min-height:34px}
-  .role .fig{flex:none;width:38px;height:41px;margin:-1px 0 -3px 2px;background:center/100% 100% no-repeat;filter:grayscale(1)}
+  .role .fig{flex:none;width:38px;height:41px;margin:-1px 0 -3px 2px;background:center/100% 100% no-repeat}
+  /* the real card's name tag: the role's name in its hat's color (helper Look.swift soulColor) */
+  .role .lab{font-weight:700}.role .lab[data-who=coder]{color:#3fa9c9}.role .lab[data-who=designer]{color:#de6f9c}.role .lab[data-who=applier]{color:#3bb58c}
+  .role .used{margin-top:2px}.role .used small{display:block;margin:0 0 3px 2px;font-size:11px;font-weight:600;color:#888}.role .used .now{margin-top:3px;font-size:12px;padding-top:3px;padding-bottom:3px}
   .role .fig.think{background-size:1200% 900%;background-position:0 0;animation:gx 1s steps(12) infinite,gy 9s steps(9) infinite}
   @keyframes gx{to{background-position-x:109.0909%}}@keyframes gy{to{background-position-y:112.5%}}
   .role .ri{position:absolute;right:14px;top:-10px;background:#f4f4f4;border-radius:7px;padding:2px 8px;font-size:13px;line-height:17px;color:#444;box-shadow:0 0 0 1px #c9c9c9}
@@ -213,6 +220,7 @@ body.plain #beats,body.plain #reset,body.plain #nextb,body.plain #hold{display:n
     <button id="tools" type="button" aria-expanded="false">Memory and tools</button>
     <div id="ch"><span>Stand-in for Aide's card</span><button type="button" class="rd stop" id="stop" title="Stop" aria-label="Stop" hidden><i></i></button></div>
     <div id="talk"><div id="ring" data-m="idle"><canvas width="210" height="210"></canvas></div><p id="line" aria-live="polite"></p><div id="btns"></div></div>
+    <div id="saw" hidden></div>
     <div id="doing"></div>
     <div id="why" hidden></div>
     <div id="toolbox" hidden></div>
@@ -233,7 +241,7 @@ body.plain #beats,body.plain #reset,body.plain #nextb,body.plain #hold{display:n
   </div>
 </div>
 <div id="real" hidden></div>
-<div id="tap" style="position:fixed;inset:32px 0 58px;display:grid;place-items:center;color:#fff;font-size:18px;font-weight:600;pointer-events:none;z-index:20" hidden>Click to begin</div>
+<div id="tap" style="position:fixed;inset:32px 0 58px;display:grid;place-items:center;font-size:18px;font-weight:600;pointer-events:none;z-index:20" hidden></div>
 <div id="start"><h1>Lena's application is due tonight</h1><p>The whole onboarding: the permissions, then the story in five parts. Each part stops and waits for you. To talk, hold Space. Lena is made up, the Mac pop-ups are pretend, and nothing is sent.</p><div><button type="button" id="go">Play with voice</button><button type="button" id="jump">Play without sound</button></div><p class="no" id="jumpno" role="status" hidden></p></div>
 <script>
 // one walk, one tab (run.mts keeps which): a second tab changes nothing in the first
@@ -299,7 +307,7 @@ function read(text, spans, darken, guess) {
 const ring = () => { $("ring").dataset.m = S.down ? "listening" : S.speaking || S.st.speaking ? "speaking" : "idle"; };
 
 // ---------- what the key says when nothing is typed: the words this place asks for
-const WORDS = { "start/": "Make Program Apply mine.", "start/pick": "Make Program Apply mine.", "name/": "My name is Sam.", "see/fish": "A black fish, swimming.", "project/programs": "Let's apply this.", "yours/t4": "Fix all.", "apply/go": "Let's apply this.", "yours/ready": "Tour.", "yours/center": "Yes, something of my own.", "change/": "Find AI-sounding words.", "build/ask": "Underline them." };
+const WORDS = { "start/": "Make Program Apply mine.", "start/pick": "Make Program Apply mine.", "name/": "My name is Sam.", "see/fish": "A black fish, swimming.", "yours/t4": "Fix all.", "apply/go": "Apply to this for me.", "yours/ready": "Tour.", "yours/center": "Yes, something of my own.", "change/": "Remove the AI-sounding words.", "build/ask": "Underline them." };
 const JOB_WORDS = {
   "apply/things": "Yes, look for them.", "apply/latest": "Yes, all latest.", "apply/missing": "Go on without them.",
   "apply/signin": "Okay.", "apply/ready": "I'll do it later.",
@@ -336,6 +344,7 @@ function press(down, drop) {
   if (down && __clk.on) return;   // drop: the key was part of a shortcut, nothing is said
   if (!S.started || down === S.down) return;
   S.down = down; fold(); if (!down && S.st.place === "see/back") openAide(); for (const b of [$("key"), $("wmic"), $("bk")]) b.classList.toggle("down", down); ring(); $("bkt").textContent = down ? "Let go to send" : "Hold it and talk";
+  if (down) { sawScreen(); fit(); }
   if (REAL) { if (down) hush(); act({ key: down ? "down" : "up" }); return; }   // no microphone: the key writes no words
   // the words are written into the input box itself while the key is held, after anything typed there, and stay until sent
   clearInterval(S.live); clearTimeout(S.sendT);
@@ -386,6 +395,7 @@ function pane(what, key) {
     setTimeout(() => {
       if (mine !== veilN || askKey(S.st.ask) !== key || S.answered[key]) return;
       if (ax) { S.answered[key] = 1; closeVeil(); act({ allow: what }); return; }
+      act({ box: 1 });   // Aide asks for that button once the box is there
       dialog('"Aide" may not be able to record the contents of your screen until it is quit.', "You can quit Aide now, or do it later on your own.", "Later", "Quit & Reopen",
         () => { S.answered[key] = 1; closeVeil(); act({ deny: what }); }, () => { S.answered[key] = 1; closeVeil(); act({ allow: what }); });
     }, 600);
@@ -536,14 +546,34 @@ function picture() {
   S.pictured = true; setTimeout(() => act({ picture: c.toDataURL("image/png") }), 2500);   // once the drawing has had time to show
 }
 
+// ---------- "What Aide saw": on the black fish step the card shows the screen as it was when you spoke (the key, or a typed answer)
+function sawScreen() {
+  const pl = String(S.st.place || ""), box = $("saw"), was = S.sawAt; S.sawAt = pl;
+  if (pl !== "see/fish" && pl !== "see/sodo" || pl === "see/fish" && was !== pl) { box.hidden = true; box.replaceChildren(); S.shot = null; }   // the step taken again starts empty
+  if (pl !== "see/fish" && pl !== "see/sodo" || !box.hidden) return;
+  let fish; try { fish = $("frame").contentDocument.getElementById("fishc"); } catch (_) {}
+  if (fish && fish.width) {
+    const c = document.createElement("canvas"); c.width = 724; c.height = 400; const x = c.getContext("2d");
+    const rr = (l, t, w, h, r, f) => { x.beginPath(); x.roundRect(l, t, w, h, r); x.fillStyle = f; x.fill(); };
+    const bg = x.createRadialGradient(564, 440, 10, 564, 440, 690); bg.addColorStop(0, "#8d7d6c"); bg.addColorStop(.4, "#5b5560"); bg.addColorStop(.72, "#2b2f40"); bg.addColorStop(1, "#171a26");
+    x.fillStyle = bg; x.fillRect(0, 0, 724, 400); x.fillStyle = "rgba(20,22,30,.5)"; x.fillRect(0, 0, 724, 14);
+    rr(10, 22, 470, 366, 8, "#fff"); rr(10, 22, 470, 22, 8, "#dee1e6");   // the browser, with the fish
+    const w = Math.min(400, 320 * fish.width / fish.height), h = w * fish.height / fish.width; x.drawImage(fish, 245 - w / 2, 216 - h / 2, w, h);
+    rr(492, 22, 222, 44, 8, "#eef0f3"); rr(492, 78, 222, 92, 8, "#eef0f3");   // Aide's card
+    S.shot = c;
+  }
+  if (!S.shot || !(S.down || pl === "see/sodo")) return;
+  box.replaceChildren(el("p", "", "What Aide saw · " + new Date().toTimeString().slice(0, 5)), S.shot); box.hidden = false;
+}
+
 // ---------- drawing what /state says
 function draw() {
   const st = S.st;
   document.body.classList.toggle("solo", st.away != null ? !!st.away : String(st.place || "").startsWith("voice/"));
-  const pl = String(st.place || ""), mine = /^(apply\/.*|change\/.*|yours\/(t\d|gone))$/.test(pl);
+  const pl = String(st.place || ""), mine = /^(apply\/(?!facts|skill).*|change\/.*|yours\/(t\d|gone))$/.test(pl);
   if (mine !== document.body.classList.contains("mine")) { document.body.classList.toggle("mine", mine); if (mine) { document.body.classList.add("opening"); setTimeout(() => document.body.classList.remove("opening"), 1100); } }
   document.body.classList.toggle("inlit", false); document.body.classList.toggle("cardlit", pl === "project/card");
-  const tabName = mine ? "Y Combinator application" : /^(project|change|build|yours)\//.test(pl) ? "Command Center" : inStart() && (st.job || {}).kind === "fix" ? "Command Center" : "Welcome to Aide"; if ($("t-welcome").textContent !== tabName) $("t-welcome").textContent = tabName;
+  const tabName = mine ? "Y Combinator application" : /^(project|apply|change|build|yours)\//.test(pl) ? "Command Center" : inStart() && (st.job || {}).kind === "fix" ? "Command Center" : "Welcome to Aide"; if ($("t-welcome").textContent !== tabName) $("t-welcome").textContent = tabName;
   const page = st.page ? new URL(st.page, location.href).pathname : "";   // kept on this page's own address
   if (page && $("frame").dataset.src !== page) { $("frame").dataset.src = page; $("frame").src = page; }
   // a new screen never stands beside the words of the one before: they go with it, and the new words come in
@@ -563,22 +593,26 @@ function draw() {
   $("why").hidden = !st.why; $("why").replaceChildren(el("b", "", "Why"), st.why || "");
   $("pack").hidden = !st.pack; $("pack").textContent = st.pack || "";
   // a role's own buttons sit on its card: Tour under its finished work. A question has none: Aide asks it by voice
-  const press1 = (b, cls) => { const e = button(b.label, async () => { for (const x of e.parentNode.children) x.disabled = true; e.classList.add("went"); if (!$("other").hidden) tab(false); await act({ button: b.id }); }, cls); return e; };
+  const press1 = (b, cls) => { const e = button(b.label, async () => { for (const x of e.parentNode.children) x.disabled = true; e.classList.add("went"); if (!$("other").hidden) tab(false); await act({ button: b.id }); }, cls); e.dataset.press = b.id; return e; };
   const all = st.buttons || [], TOUR = ["tour", "tell", "skip"], onRole = b => (TOUR.includes(b.id) && (st.cards || []).some(c => c.hear));
   const cs = JSON.stringify([st.cards || [], all.filter(onRole)]);
   if ($("cards").dataset.s !== cs) { $("cards").dataset.s = cs;
     const old = new Map([...$("cards").children].map(e => [e.dataset.id, e])), next = (st.cards || []).map(c => {
     const own = JSON.stringify([c, all.filter(onRole)]), was = old.get(c.id); if (was && was.dataset.s === own) return was;
     const d = el("div", "role box"), step = (c.steps || [])[0], lab = el("div", "lab", c.role), ti = el("div", "ti"), who = String(c.role).toLowerCase(), run = c.state === "run";
-    d.dataset.id = c.id; d.dataset.s = own; if (was) d.style.animation = "none";
+    d.dataset.id = c.id; d.dataset.s = own; if (was) d.style.animation = "none"; lab.dataset.who = who;
     if (c.pack) lab.append(el("i", "", " at " + c.pack));
     const fig = el("span", "fig" + (run ? " think" : "")); fig.style.backgroundImage = `url(/figures/gat-${["applier", "coder", "designer"].includes(who) ? who : "other"}-${run ? "think" : "rest"}.webp)`;
     ti.append(fig, el("span", "", c.title));
     d.append(lab, el("div", "ri", { run: "working", done: "done", ask: "asks you", fail: "stopped" }[c.state] || ""), ti);
-    if (step && step.title && c.state !== "ask") d.append(doingRow(step.title, step.icon, !run));
+    // at work: the step it is on. Finished: the last tools it used
+    const used = (c.steps || []).filter(x => x.title), last = used[used.length - 1];
+    if (run && last) d.append(doingRow(last.title, last.icon, false));
+    else if (c.state === "done" && used.length) { const u = el("div", "used"); u.append(el("small", "", "Tools used \u00b7 " + used.length), ...used.slice(-2).map(x => doingRow(x.title, x.icon, true))); d.append(u); }
     if (c.reply) d.append(el("p", c.state === "ask" ? "q" : "", c.reply));
     for (const t of [c.context, c.answer && "You: " + c.answer]) if (t) d.append(el("p", "", t));
-    const mine = c.hear ? all.filter(b => TOUR.includes(b.id)) : [];
+    // the real card's buttons: Hear and Skip, or Tour, Tell me and Skip when the change can be seen
+    const mine = !c.hear ? [] : (c.hear.tour ? [["tour", "Tour"], ["tell", "Tell me"], ["skip", "Skip"]] : [["hear", "Hear"], ["skip", "Skip"]]).map(([what, label]) => ({ id: `card:${what}:${c.role}`, label }));
     if (mine.length) { const row = el("div", "pills end"); row.append(...mine.map((b, k) => press1(b, !k ? "a" : ""))); d.append(row); }
     return d;
   }); $("cards").replaceChildren(...next); }
@@ -596,7 +630,7 @@ function draw() {
   // with the user's own things, these pages show what is really theirs
   const theirs = window.AIDE_REAL && /^project\/(sources|mem|own|kit|tree)?$/.test(String(st.place || ""));
   $("exa").hidden = theirs || !/^(project|apply|change|build|yours)\//.test(String(st.place || ""));
-  picture(); hint(); ring(); fit();
+  picture(); sawScreen(); hint(); ring(); fit();
 }
 let busy = false;
 async function poll() {
@@ -647,7 +681,7 @@ const marks = () => { $("tap").hidden = S.started && /^#(form|agents|things)$/.t
 // ---------- Stop: everything stands still where it is, also in the middle of a word. The same button goes on from there
 const SHAPE = { stop: '<svg viewBox="0 0 12 12"><rect width="12" height="12" rx="2"/></svg>', go: '<svg viewBox="0 0 12 12"><path d="M1.5 0l10 6-10 6z"/></svg>' };
 function drawHold() {
-  const on = __clk.on; document.body.classList.toggle("held", on); $("glass").hidden = !on;
+  const on = __clk.on; document.body.classList.toggle("held", on); $("glass").hidden = !on || !!S.byPage;   // paused by the page: it says so itself, and its Resume stays free
   $("hold").innerHTML = (on ? SHAPE.go : SHAPE.stop) + (on ? "Continue" : "Stop");
   if (on) $("glass").firstChild.textContent = "Paused";
 }
@@ -659,7 +693,10 @@ function hold(on) {
   if (on) { __clk.hold(); drawHold(); return turning = turning.then(tell); }
   return turning = turning.then(tell).then(() => { __clk.go(); drawHold(); });
 }
-$("hold").onclick = () => { $("hold").blur(); hold(!__clk.on); }; drawHold();
+$("hold").onclick = () => { $("hold").blur(); S.byPage = false; hold(!__clk.on); }; drawHold();
+// Pause and Resume on the guide bar inside the page (cc/first-nav.js calls this): the voice, the words and the walk's
+// clock stop with the screen, and go on from the same point. The real beta keeps its own pause
+if (!REAL) window.aidePause = on => { if (on && (!S.started || going)) return false; S.byPage = on; hold(on); return true; };
 async function part(n) {
   await hold(false);
   if (!S.started || going) return; going = true; BEAT = n; marks();
@@ -720,7 +757,9 @@ tick(); setInterval(tick, 30000);
 $("start").hidden = true; S.started = true; S.sound = true; $("snd").textContent = "Voice: on";
 // #2 opens at that part: it waits for one click, so the voice can sound
 if (REAL) { marks(); poll(); } else   // the real beta never starts itself over: the walk is where it is
-{ const n = TOFORM || TOAGENTS || TOTHINGS ? 3 : Number(location.hash.slice(1)); if (n >= 1 && n <= LASTP) { BEAT = n; S.started = false; const go = () => { if (S.started) return; S.started = true; $("tap").style.pointerEvents = "none"; $("tap").style.background = ""; part(n); }; $("tap").style.pointerEvents = "auto"; $("tap").style.background = "#111"; addEventListener("click", go, { once: true, capture: true }); } else part(0); }
+{ // a refresh starts over from the welcome, whatever part the address named
+  const again = performance.getEntriesByType("navigation")[0]?.type === "reload"; if (again) { CLOSE = TOAGENTS = TOFORM = TOTHINGS = false; history.replaceState(null, "", location.pathname + location.search); }
+  const n = again ? 0 : TOFORM || TOAGENTS || TOTHINGS ? 3 : Number(location.hash.slice(1)); if (n >= 1 && n <= LASTP) { $("tap").textContent = "Click to begin"; $("tap").style.color = "#fff"; BEAT = n; S.started = false; const go = () => { if (S.started) return; S.started = true; $("tap").style.pointerEvents = "none"; $("tap").style.background = ""; part(n); }; $("tap").style.pointerEvents = "auto"; $("tap").style.background = "#111"; addEventListener("click", go, { once: true, capture: true }); } else part(0); }
 hint();
 setInterval(poll, 130);
 addEventListener("resize", () => { fit(); light(); });

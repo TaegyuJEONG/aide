@@ -115,7 +115,7 @@ export async function words(d: C.JobDeps, id: string, said: string): Promise<voi
     // its history is made by Aide, outside the sandbox (inside it, git may not create it)
     FR.ensureRepo(cwd);
     entry = UP.ensure(cwd);
-    if (entry) entry = call(entry);
+    if (entry) entry = UP.withBasic(call(entry));
   } catch {}
   if (!cwd || !entry) return C.fail(d, id, `I couldn't make a new folder on this Mac.${rest(cwd)}`);
   C.patch(id, { project: { cwd, name: entry.name }, own: { folder: `${basename(dirname(cwd))}/${basename(cwd)}`, page: "", saved: false } });

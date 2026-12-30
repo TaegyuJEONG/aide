@@ -21,7 +21,7 @@ from supertonic import TTS
 # Speaking speed (Supertonic default 1.05). Also shortens the pauses between sentences.
 SPEED = float(os.environ.get("VS_VOICE_SPEED", "1.0"))
 SILENCE = float(os.environ.get("VS_VOICE_SILENCE", "0.1"))
-TAIL = float(os.environ.get("VS_VOICE_TAIL", "0.35"))  # Pause appended at the end (seconds)
+TAIL = float(os.environ.get("VS_VOICE_TAIL", "0.1"))  # Pause appended at the end (seconds)
 # Upper limit on the speed the model generates at. Generating at 1.3x randomly breaks short sentences (2026-12-02, values measured with Whisper:
 # generating "지원할까요?" ("shall we apply?") four times at 1.3x gave "지원할" · "치와 나" · "지원하죠" · silence; at 1.05x all four were correct).
 # So the model only generates up to this speed, and anything above it is stretched with ffmpeg atempo (pitch preserved). The player plays the file it receives as is.
@@ -42,7 +42,7 @@ EVEN_MIN, EVEN_MAX = 0.8, 1.15
 # Even out the leading and trailing silence too: the model arbitrarily added 0.2–0.4 s of silence at the start and 0.2–0.5 s at the end of each sentence (at 1.6x). The first sound was late by that much
 # and the pauses between sentences were uneven at 0.5–0.9 s. Keep only LEAD_PAD of the leading silence, and set the end to PAUSE_END at a sentence end, or PAUSE_COMMA at a comma (seconds, in playback time).
 LEAD_PAD = 0.03
-PAUSE_END = float(os.environ.get("VS_VOICE_PAUSE", "0.55"))
+PAUSE_END = float(os.environ.get("VS_VOICE_PAUSE", "0.35"))
 PAUSE_COMMA = 0.22
 VOICED = 0.006  # It is sound if the RMS of a 10 ms window is greater than this (after setting every sentence to -22 dB)
 CONNECTIVE = re.compile(r"(?:[가-힣]고|[가-힣]며|[가-힣]면|는데|은데|던데|지만|니까|어서|아서|해서|도록|려고)$")  # Same as CONNECTIVE in src/speech-plan.ts

@@ -4,11 +4,9 @@ import json, os, time
 from datetime import datetime
 from pathlib import Path
 
-GROUP = {"id": "fundraising", "name_ko": "Program Apply", "name_en": "Program Apply"}
 
-
-def _step(by, do, reads=""):
-    return {"by": by, "do_en": do, "do_ko": do, **({"reads_en": reads, "reads_ko": reads} if reads else {})}
+def _step(by, do, reads="", role="", stop=""):
+    return {"by": by, "do_en": do, "do_ko": do, **({"role": role} if role else {}), **({"stop_en": stop, "stop_ko": stop} if stop else {}), **({"reads_en": reads, "reads_ko": reads} if reads else {})}
 
 
 def _skill(i, say, name, steps, group=None):
@@ -20,15 +18,21 @@ def skills():
     return {"fast": [
         _skill("open-cc", "Open Command Center", "Open Command Center", [_step("code", "Open the page"), _step("you", "Look at your board")]),
         _skill("music-x", "Play some music", "Play music", [_step("code", "Find the song"), _step("code", "Play it")]),
-        _skill("pa-write", "Let's apply this", "Fill in the application", [
-            _step("code", "See which form is open"), _step("ai", "Write the answers", "The project's memory"),
-            _step("code", "Fill the form"), _step("you", "Check it, and submit it yourself")], GROUP),
+        # the steps of the real "Let's apply" (aide packs/jobsearch/aide-pack.json), for a startup's application
+        _skill("pa-write", "Let's apply this", "Fill in an application. Close words work too: Apply to this for me", [
+            _step("code", "Find the open form"),
+            _step("code", "Check you haven't applied yet", "Your applications", stop="Already sent? Aide tells you and stops."),
+            _step("code", "Open it in a tab of Aide's own", stop="Your own tabs stay as they are."),
+            _step("ai", "Call the Applier", role="Aide", stop="A subagent that only does this job."),
+            _step("ai", "Match each question to a fact", "Memory: Kilnbook", role="Applier"),
+            _step("ai", "Fill in the form", role="Applier", stop="Not in Memory? It stays blank. Nothing is made up."),
+            _step("you", "Check it, and press Submit", stop="Only you send it.")]),
     ], "actions": [], "plans": [], "recipes": [], "sites": [], "vocabulary": []}
 
 
 def connectors():
-    row = lambda n: {"name": n, "kind": "connector", "state": "new" if n == "Notion" else "on", "has": [], "on": [], "expired": [], "url": ""}
-    return {"list": [row(n) for n in ("Gmail", "Google Calendar", "Google Drive", "Notion")], "at": time.time(), "running": False}
+    row = lambda n: {"name": n, "kind": "connector", "state": "on", "has": [], "on": [], "expired": [], "url": ""}
+    return {"list": [row(n) for n in ("Gmail", "Google Calendar", "Google Drive", "Notion")], "at": time.time(), "running": False, "example": True}
 
 
 _t0 = int(time.time() * 1000)

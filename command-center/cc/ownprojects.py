@@ -19,6 +19,8 @@ ONLY_READS = "Only reads. Changes nothing."
 # the three every project starts with, when an entry has only their names (aide src/first-job-agents.ts KIT)
 KIT = {"Coder": "change", "Designer": "change", "QA": "read"}
 KINDS = ("claude-code", "aide-tab")
+KOREAN = "Its description is written in Korean."
+FROM = "From this project's own folder, made for Claude Code"
 
 
 def _read(p: Path, fallback):
@@ -44,7 +46,9 @@ def _front(text: str):
     """(frontmatter fields, the rest)"""
     m = re.match(r"---\n(.*?)\n---\n?", text, re.S)
     meta = {}
-    for line in (m.group(1).splitlines() if m else []):
+    # a long value written on the lines under its key ("description: >") is joined into one
+    head = re.sub(r"(?m)^(\w[\w-]*:)[ \t]*[>|][+-]?[ \t]*\n((?:[ \t]+.*(?:\n|$)|[ \t]*\n)+)", lambda x: x[1] + " " + " ".join(x[2].split()) + "\n", m.group(1)) if m else ""
+    for line in head.splitlines():
         k, _, v = line.partition(":")
         if v.strip():
             meta.setdefault(k.strip(), v.strip().strip("\"'"))
@@ -83,14 +87,18 @@ def claude_memory(cwd: str) -> list:
 
 
 def skills_of(cwd: str) -> list:
-    """The skills saved in the project itself (.claude/skills/<name>/SKILL.md)."""
+    """The skills saved in the project itself (.claude/skills/<name>/SKILL.md). Its description is written for Claude (when to use
+    it, the words that start it), so a person gets a plain name and the first sentence. does_en: the line on an English page, which
+    says so when the description is in Korean; the user's own words are never translated here."""
     root, out = Path(cwd) / ".claude" / "skills", []
     for d in sorted(root.iterdir()) if root.is_dir() else []:
         f = d / "SKILL.md"
         if not f.is_file() or not _inside(f, Path(cwd)):
             continue
         meta, _ = _front(_text(f, 4000))
-        out.append({"name": _short(meta.get("name") or d.name, 60), "does": _short(meta.get("description"), 180), "from": "Saved in this project"})
+        name = re.sub(r"[-_]+", " ", str(meta.get("name") or d.name)).strip()
+        does = _short(re.split(r"(?<=[.!?])\s", str(meta.get("description") or "").strip())[0], 180)
+        out.append({"name": _short(name[:1].upper() + name[1:], 60), "does": does, "does_en": KOREAN if re.search(r"[가-힣]", does) else does, "from": FROM})
     return out[:40]
 
 

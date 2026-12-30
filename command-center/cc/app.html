@@ -1042,7 +1042,7 @@ h4.md-h{font-size:18px;margin-top:4px}
 .cs-row .cs-n .cs-p{display:block}
 .cs-row .cs-cn{color:#c96442;font:500 12.5px var(--sans);min-width:66px;text-align:right}
 .cs-row .st-sw{margin-left:auto}
-.cs-foot{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;border-top:1px solid var(--line-2);padding:4px 10px}.cs-foot .fresh{margin-left:auto}
+.cs-foot{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;border-top:1px solid var(--line-2);padding:4px 10px}.cs-foot .fresh{margin-left:auto}.cs-foot[hidden]{display:none}
 .cs-foot .cs-more-link{width:auto;border:0;margin-top:0;padding:8px 8px;background:none;box-shadow:none;text-decoration:none}
 .keep-act[hidden]{display:none}
 .st .mw-l small{font:12.5px/1.45 var(--sans)}
@@ -1075,9 +1075,6 @@ h4.md-h{font-size:18px;margin-top:4px}
 .vm-prop-src{padding:8px 0 0;font:11.5px/1.5 var(--mono);color:var(--ink-4);word-break:break-all}
 .vm-prop-src pre{margin:6px 0 0}
 /* Project section: rules and materials, actual paths, things that are outside, table (D54) */
-.vm-item{margin:0 0 8px}
-.vm-item .vm-row{margin:0}
-.vm-item.none .vm-row{opacity:.55}
 .vm-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:4px 12px 0;font:12px var(--sans);color:var(--ink-4)}
 .vm-meta a{color:var(--ink-3)}
 .vm-out{color:#8a5a00}
@@ -1099,7 +1096,43 @@ button.vm-file:hover,button.vm-file:focus-visible{color:var(--ink-2);text-decora
 .vm-tbl td:first-child{white-space:nowrap}
 .vm-tbl td .c{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .vm-tbl td{min-width:84px}
+#vm-panel.roomy{width:min(620px,100vw)}
 #vm-panel.wide{width:min(980px,100vw)}
+/* a project's panel (aide D138): one summary line, then Memory · Agents · Skills */
+.vm-about{margin:0 0 8px;font:14px/1.5 var(--sans);color:var(--ink-3);max-width:60ch}
+.vm-ptabs{display:flex;gap:26px;margin:12px 0 0;border-bottom:1px solid var(--line-2)}
+.vm-ptabs button{padding:8px 0 11px;margin-bottom:-1px;border:0;border-bottom:2px solid transparent;background:none;font:500 15px var(--sans);color:var(--ink-4);cursor:pointer}
+.vm-ptabs button[aria-selected="true"]{color:var(--ink-black);font-weight:600;border-color:var(--ink-black)}
+.vm-ptabs i{margin-left:5px;font:400 13px var(--sans);color:var(--ink-4)}
+#vm-view{padding-top:18px}
+#vm-view[data-tab=memory]{padding-top:4px}
+.vm-box{background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line-2);overflow:hidden}
+.vm-box>.vm-row,.vm-box>.mcard.mline{margin:0;border-radius:0;box-shadow:none;background:none}
+.vm-box>*+*{border-top:1px solid var(--line-2)}
+.vm-box>.vm-row{padding:11px 16px}
+.vm-box>.vm-row:hover{background:rgba(23,24,26,.03);box-shadow:none}
+.vm-box>.vm-row:focus-visible,.vm-rule:focus-visible{outline:2px solid var(--ink-black);outline-offset:-3px;border-radius:12px}
+.vm-box>.vm-row::after{content:"›";color:var(--ink-4)}
+.vm-box>.vm-row b{font-weight:600}
+.vm-box>.vm-row em{font:12.5px var(--sans);color:var(--ink-4)}
+.vm-own{display:flex;align-items:center;gap:10px;padding:0 16px 0 0}
+.vm-sk{margin:0;padding:11px 16px;font:14px/1.45 var(--sans);color:var(--ink-3)}
+.vm-sk b{display:block;font-weight:600;color:var(--ink-black)}
+.vm-sk small{display:block;font-size:12.5px;color:var(--ink-4)}
+.vm-own .vm-row{flex:1;min-width:0;margin:0;padding:11px 0 11px 16px;border-radius:0;box-shadow:none;background:none}
+.vm-box>.vm-row.none b{color:var(--ink-4);font-weight:500}
+.vm-box>.mcard.mline{padding:8px 44px 8px 16px}
+.vm-rule{display:block;width:100%;padding:11px 16px;border:0;background:none;text-align:left;cursor:pointer;font:13.5px/1.5 var(--sans);color:var(--ink-2)}
+.vm-rule+.vm-rule{border-top:1px solid var(--line-2)}
+.vm-rule:hover{background:rgba(23,24,26,.03)}
+.vm-rule span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.vm-rule[aria-expanded="true"] span{display:block}
+.vm-rule small{display:block;margin-top:3px;font:12.5px/1.45 var(--sans);color:var(--ink-4)}
+.vm-rules:has([data-trwait])::before{content:"Putting this into English. The first time takes a little while.";display:block;margin:0 0 8px;font:12.5px var(--sans);color:var(--ink-4)}
+#vm-panel .sk-list{background:#fff}
+#vm-panel .sk-key{margin:0 0 12px}
+#vm-panel .sk-flow{flex-direction:column}
+#vm-panel .sk-st+.sk-st::before{content:"↓";left:18px;top:-22px}
 .vm-raw{margin:10px 0}
 .vm-raw summary{cursor:pointer;font:12px var(--sans);color:var(--ink-3)}
 
@@ -1566,6 +1599,12 @@ nav#tabs button.on, .atabs button.on { background:var(--ink-black); box-shadow:n
 .wb-x { flex:none; width:30px; height:30px; border:0; border-radius:8px; background:#f1f1f2; color:var(--ink-3); font:15px var(--sans); cursor:pointer; } .wb-x:hover { background:#e5e5e7; color:var(--ink); }
 #src-all:disabled { background:#ececee; color:#85888e; box-shadow:none; cursor:default; }
 #cs-list>li>.pending { margin:0; padding:10px 8px; font:13px/1.5 var(--sans); }
+/* a long list of sources scrolls inside itself; the bar stays in sight and the last row fades while there is more below */
+#cs-list { max-height:clamp(180px,calc(100vh - 300px),440px); overflow-y:auto; overscroll-behavior:contain; }
+#cs-list::-webkit-scrollbar { width:10px; }
+#cs-list::-webkit-scrollbar-track { background:rgba(0,0,0,.05); border-radius:8px; }
+#cs-list::-webkit-scrollbar-thumb { background:rgba(0,0,0,.34); border-radius:8px; border:2px solid transparent; background-clip:padding-box; }
+#cs-list.more { -webkit-mask:linear-gradient(to left,#000 10px,transparent 10px),linear-gradient(#000 calc(100% - 46px),rgba(0,0,0,.12)); mask:linear-gradient(to left,#000 10px,transparent 10px),linear-gradient(#000 calc(100% - 46px),rgba(0,0,0,.12)); }
 #src .wb-x { position:absolute; top:16px; right:16px; }
 .wb-side h4 { font-size:12px; font-weight:600; color:var(--ink-4); margin:18px 0 6px; }
 .wb-side blockquote { margin:0 0 8px; padding:0 0 0 12px; border-left:2px solid var(--ink-black); font-size:15px; line-height:1.55; color:var(--ink); white-space:pre-wrap; }
@@ -1608,9 +1647,6 @@ nav#tabs button { color:var(--ink-3); }
 nav#tabs button:hover { background:rgba(55,83,106,.08); color:var(--ink); }
 nav#tabs button.on { background:var(--ink-black); color:#eef0ec; box-shadow:none; }
 nav#tabs .t-home { font-size:15px; font-weight:600; letter-spacing:0; padding:9px 22px; box-shadow:inset 0 0 0 1px var(--line); }
-.t-plugs { display:flex; align-items:center; gap:6px; margin-left:8px; padding-left:18px; border-left:1px dashed var(--line); }
-.t-plabel { font:11px var(--mono); color:var(--ink-5); margin-right:4px; letter-spacing:.02em; }
-nav#tabs .t-plug { min-height:32px; padding:5px 13px; border-radius:10px; font-size:13px; letter-spacing:0; box-shadow:inset 0 0 0 1px var(--hair); }
 nav#tabs .t-set { margin-left:auto; min-height:34px; padding:6px 14px 6px 11px; font-size:13px; letter-spacing:0; gap:7px; }
 nav#tabs .t-set .ico { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .atabs { background:var(--hj-sheet-2); }
@@ -1641,8 +1677,6 @@ nav#tabs .t-set .ico { width:16px; height:16px; fill:none; stroke:currentColor; 
 .gen-v .fresh { color:var(--ink-4); }
 @media (max-width:860px) {
   aside.side { background:var(--hj) var(--hj-fiber); }
-  .t-plugs { margin-left:0; padding-left:10px; }
-  .t-plabel { display:none; }
 }
 </style>
 <style id="tone-fog">
@@ -1669,16 +1703,12 @@ nav#tabs button.on:hover, .aide .btn:not(.ghost):not(.danger):not(:disabled):hov
 aside.side { overflow:visible; }
 nav#tabs { overflow:visible; align-items:flex-start; }
 nav#tabs .t-home, nav#tabs .t-set { flex:none; }
-nav#tabs .t-plugs { flex:0 1 auto; min-width:0; flex-wrap:wrap; min-height:42px; }
-nav#tabs .t-plug { display:block; max-width:min(210px,100%); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 nav#tabs .t-set { margin-top:4px; }
 @media (max-width:860px) {
   aside.side { flex-wrap:nowrap; }
   aside.side { padding:10px 14px; gap:10px; }
   nav#tabs { flex:1 1 0; gap:4px; }
   nav#tabs .t-home { padding:9px 8px; border-radius:12px; }
-  nav#tabs .t-plugs { margin-left:0; padding-left:7px; }
-  nav#tabs .t-plug { padding:5px 10px; }
   nav#tabs .t-set { padding:6px 9px; }
 }
 /* Only titles are in Myeongjo. Body text, buttons and numbers are unchanged */
@@ -1763,6 +1793,13 @@ body.set-side .st,body.set-side .apane>.mw-t,body.set-side .apane>.mw-sub,body.s
 .sk-rd .sk-i{width:14px;height:14px;margin-top:1.5px}
 button.sk-rd{cursor:pointer;text-decoration:underline;text-decoration-color:rgba(17,18,20,.25);text-underline-offset:3px}button.sk-rd:hover{color:var(--ink-black)}
 .sk-stop{margin:9px 0 0;padding-top:8px;border-top:1px dashed var(--hair);font:12.5px/1.4 var(--sans);color:var(--ink-3)}
+/* more than five steps: a list from top to bottom, with who does each one */
+.sk-flow.long{display:block;padding:0 20px 14px}
+.sk-flow.long .sk-st{display:grid;grid-template-columns:104px minmax(0,1.1fr) minmax(0,1fr);gap:0 14px;align-items:center;padding:8px 10px;min-height:44px;border-radius:10px;box-shadow:none}
+.sk-flow.long .sk-st+.sk-st::before{display:none}.sk-flow.long .sk-st:not(:last-child)::after{content:"";position:absolute;left:22px;top:50%;width:1.5px;height:100%;background:rgba(17,18,20,.22)}
+.sk-flow.long .sk-top{position:relative;z-index:1}.sk-flow.long .sk-st:has(.sk-rd+.sk-stop) :is(.sk-top,b){grid-row:1/3}.sk-h[aria-expanded=true]:has(+div .long) .sk-mini{display:none}
+.sk-flow.long .sk-st b{margin:0}.sk-flow.long .sk-rd{margin:0;grid-column:3}.sk-flow.long .sk-stop{margin:0;padding:0;border:0;grid-column:3}
+@media (max-width:760px){.sk-flow.long .sk-st{grid-template-columns:96px minmax(0,1fr)}.sk-flow.long .sk-rd,.sk-flow.long .sk-stop{grid-column:2;margin-top:3px}}
 .sk-also{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 20px 20px;margin-top:-8px;font:13px var(--sans);color:var(--ink-3)}
 .sk-pill{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:4px 12px;background:#f4f4f4;color:var(--ink-2);font:13px/1.5 var(--sans)}
 button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
@@ -1777,6 +1814,7 @@ button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
 </style>
 <link rel="stylesheet" href="/memuse.css">
 <link rel="stylesheet" href="/agenttree.css">
+<link rel="stylesheet" href="/agents.css">
 <script src="/project-tab.js"></script>
 </head>
 <body>
@@ -1930,6 +1968,13 @@ button.sk-pill{cursor:pointer}button.sk-pill:hover{background:#e9e9e9}
       <div id="a-memory"><p class="pending" data-en="Loading…">불러오는 중…</p></div>
       <div class="mw-rows" id="mu-how-row" hidden style="display:none"><button class="mw-row mw-p" type="button" data-mu-view="use"><span class="mw-l"><b data-en="How Aide uses memory">에이드가 기억을 쓰는 법</b><small data-en="What each request reads, step by step">요청마다 무엇을 읽는지, 단계별로</small></span><span class="mw-k" aria-hidden="true">›</span></button></div>
       <div id="mu-use" hidden></div>
+    </div>
+
+    <!-- Agents (cc/agents.js, cc/agents.py) -->
+    <div class="apane" data-a="agents">
+      <h2 class="mw-t" data-en="Agents">에이전트</h2>
+      <p class="mw-sub" data-en="Each agent's job, memory, folders and tools. What they all share is in Memory.">에이전트마다 맡은 일, 기억, 폴더, 도구예요. 함께 읽는 것은 기억에 있어요.</p>
+      <div class="ag" id="ag"><p class="ag-foot" data-en="Loading…">불러오는 중…</p></div>
     </div>
 
     <!-- Skills -->
@@ -2925,7 +2970,7 @@ function wbRender() {
   const run = cards.filter(c => c.lane === "running" || c.lane === "stuck").sort((a, b) => (a.lane === "stuck") - (b.lane === "stuck") || b.at.localeCompare(a.at));
   const later = (ex.later || []).filter(i => !t.cur || t.ofItem(i) === t.cur);
   const backlog = (ex.backlog || []).filter(i => !t.cur || t.ofItem(i) === t.cur);
-  $("#wb-tabs").hidden = t.list.length < 2;
+  $("#wb-tabs").hidden = true;
   $("#wb-tabs").innerHTML = t.list.map(p => {
     const n = wbNeeds(every.filter(c => t.ofCard(c) === p.id && (c.hear || c.lane === "mine")));
     return `<button type="button" role="tab" aria-selected="${p.id === t.cur}"${p.id === t.cur ? ' class="on"' : ""} data-bd="tab" data-p="${esc(p.id)}">${esc(wbTabName(p))}${n ? `<span title="${esc(tr("확인 필요", "Needs review"))}">${n}</span>` : ""}</button>`;
@@ -3151,12 +3196,10 @@ const svcNow = () => { const s = svcOf(SVC.cur); return [s, viewOf(s, SVC.view[S
 function svcRenderNav() {
   if (SVC.failed) { $("#tabs").innerHTML = `<button disabled>${tr("서비스 목록을 읽지 못했어요. 서버를 다시 시작해 주세요.", "Couldn't read the service list. Restart the server.")}</button>`; return; }
   const [s, cur] = svcNow(); if (!s) return;
-  // The top bar is tiered (2026-12-09): the command center is the main body (a large pill), projects like job application · knowledge map are small slots plugged in later, and settings is the gear at the far right.
+  // The top bar: the command center, and settings (the gear) at the far right. No project tabs: the user's projects are under Settings > Memory.
   const tabBtn = (x, cls, inner) => `<button data-s="${esc(x.id)}" class="${cls}${x === s ? " on" : ""}" title="${esc([svcName(x), tr(x.summary_ko, x.summary_en)].filter(Boolean).join(": "))}">${inner}</button>`;
   const homeS = SVC.list.filter(x => x.id === "cc"), setS = SVC.list.filter(x => x.id === "aide");
-  const plugS = SVC.list.filter(x => x.id !== "cc" && x.id !== "aide");
   $("#tabs").innerHTML = homeS.map(x => tabBtn(x, "t-home", esc(svcName(x)))).join("")
-    + (plugS.length ? `<span class="t-plugs" role="group" aria-label="${esc(tr("프로젝트", "Projects"))}"><span class="t-plabel">${esc(tr("프로젝트", "Projects"))}</span>${plugS.map(x => tabBtn(x, "t-plug", esc(svcName(x)))).join("")}</span>` : "")
     + setS.map(x => tabBtn(x, "t-set", `${ico("gear")}${esc(svcName(x))}`)).join("");
   $("#viewtabs").innerHTML = s.views.map(v => {
     const c = SVC.counts[`${s.id}/${v.id}`];
@@ -4005,7 +4048,8 @@ function mwRow(kind, ko, en, dko, den, count, attr) {
 function mwListHtml(r) {
   return `<div class="mw"><div class="mw-g"><i style="background:#c96442"></i>${tr("에이드가 더한 것", "Added by Aide")}</div><div class="mw-rows">
     ${mwRow("me", "나", "You", "에이드에게 알려 준 나에 대한 것", "What you told Aide about yourself", null, 'data-vm="me"')}
-    ${mwRow("project", "프로젝트", "Projects", "프로젝트마다 규칙과 자료", "Rules and files for each project", mwPacks(r).length, 'data-vm="project"')}
+    ${mwRow("rules", "모두가 따르는 규칙", "Rules every agent follows", "보내기, 올리기, 지우기 전에는 멈추고 물어요", "Stop and ask before sending, publishing or deleting", null, 'data-vm="rules"')}
+    ${mwRow("project", "프로젝트", "Projects", "프로젝트마다 기억, 에이전트, 스킬", "Memory, agents and skills for each project", mwPacks(r).length, 'data-vm="project"')}
     ${mwRow("journal", "일지", "Journal", "한 일마다 한 줄", "One line for each piece of work", null, 'data-vm="journal"')}
     ${mwRow("words", "받아쓰기 교정", "Dictation fixes", "잘못 받아 적는 말과 대신 적을 말", "Words heard wrong, and how to write them", null, 'data-vm="words"')}
     </div><div class="mw-g"><i style="background:#5b6478"></i>${tr("Claude Code에서 빌려 온 것", "Borrowed from Claude Code")}</div><div class="mw-rows">
@@ -4085,7 +4129,7 @@ const mmJosa = (w, a, b) => { const t = String(w || "").trim(), c = t.charCodeAt
 const VM_TITLE = {
   docs: ["CLAUDE.md · AGENTS.md", "Instructions"], settings: ["내 Claude Code 설정", "My Claude Code settings"],
   automem: ["자동 메모리", "Auto memory"], agents: ["서브에이전트 = 역할", "What each role is told"], session: ["세션 기록", "Open conversations"],
-  me: ["나", "You"], rules: ["에이드 공통 규칙", "Aide's own rules"], project: ["프로젝트", "Projects"], journal: ["일지", "Journal"], words: ["받아쓰기 교정", "Dictation fixes"], past: ["지난 대화", "Past conversations"],
+  me: ["나", "You"], rules: ["모두가 따르는 규칙", "Rules every agent follows"], project: ["프로젝트", "Projects"], journal: ["일지", "Journal"], words: ["받아쓰기 교정", "Dictation fixes"], past: ["지난 대화", "Past conversations"],
 };
 const vmTag = { m: ["메인", "Main"], r: ["역할", "Roles"], only: ["그 역할만", "That role only"], w: ["Claude Code가 적음", "Written by Claude Code"], k: ["꺼내 읽음", "Read on demand"], x: ["안 읽힘", "Not read"], xs: ["안 씀", "Not used"] };
 function vmCard(kind, tags, desc, off) {
@@ -4174,9 +4218,11 @@ function vmPanel() {
     if (e.target.closest("[data-vm-folder]")) return vmWhereOpen($("#vm-where").hidden);
     if (e.target.closest("[data-vm-back]")) { VM.stack.pop(); return vmShow(); }
     const tab = e.target.closest("[data-vm-tab]");
-    if (tab) { VM.stack[VM.stack.length - 1].tab = tab.dataset.vmTab; $("#vm-body").scrollTop = 0; return vmShow(true); }
-    const rc = e.target.closest("[data-vm-role]");
-    if (rc) { VM.stack[VM.stack.length - 1].role = rc.dataset.vmRole; return vmShow(true); }
+    if (tab) return vmTab(tab.dataset.vmTab);
+    const rule = e.target.closest(".vm-rule");
+    if (rule) return rule.setAttribute("aria-expanded", String(rule.getAttribute("aria-expanded") !== "true"));
+    if (typeof agClick === "function" && agClick(e)) return; // the Agents tab (cc/agents.js)
+    if (skClick(e)) return; // the Skills tab
     const rv = e.target.closest("[data-vm-reveal]");
     if (rv) { vmReveal(rv); return; }
     const it = e.target.closest("[data-instr-take]");
@@ -4206,12 +4252,26 @@ function vmPanel() {
       link.closest("label").insertAdjacentHTML("afterend", `<span class="vm-ok">${tr("걸었어요", "Linked")}</span>`);
       return;
     }
+    if (e.target.closest("[data-ag-tool]")) return agChange(e);
     memChange(e, vmRedrawEdit);
+  });
+  el.addEventListener("keydown", e => {
+    const on = e.target.closest(".vm-ptabs [data-vm-tab]"), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!on || !step) return;
+    e.preventDefault();
+    vmTab(VM_TABS[(VM_TABS.indexOf(on.dataset.vmTab) + step + VM_TABS.length) % VM_TABS.length]);
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !el.hidden) el.querySelector("textarea") ? vmShow(true) : vmClose(); });  // while a text is being changed, Escape first leaves the change
   return el;
 }
 function vmRedrawEdit(r) { AIDE.lastMemory = r; vmShow(true); }
+const VM_TABS = ["memory", "agents", "skills"]; // a project's
+async function vmTab(tab) {
+  VM.stack[VM.stack.length - 1].tab = tab;
+  $("#vm-body").scrollTop = 0;
+  await vmShow(true);
+  $(`#vm-panel [data-vm-tab="${CSS.escape(tab)}"]`)?.focus({ preventScroll: true });
+}
 // A Claude Code memory file (auto memory, CLAUDE.md, AGENTS.md), edited in the panel. The text comes unmasked from
 // /api/aide/brain-file (the panel's view hides token-shaped text, so it is never what gets saved).
 const vmBrainBtn = (path, missing) => `<button class="mini" data-vm-brain="${esc(path)}">${missing ? tr("만들기", "Create") : tr("고치기", "Edit")}</button>`;
@@ -4276,14 +4336,14 @@ async function vmInstrDecide(btn) {
 // Editing a role card: project.json role_cards (POST /api/aide/role-card). The role receives that text from its next conversation.
 function vmRcEdit(box) {
   const now = box.querySelector("p").dataset.card;
-  box.innerHTML = `<textarea maxlength="600" aria-label="${tr("역할 카드", "Role card")}">${esc(now)}</textarea>
+  box.innerHTML = `<textarea maxlength="4000" aria-label="${esc(tr(`${box.dataset.rcRole}의 맡은 일`, `${box.dataset.rcRole}'s job`))}">${esc(now)}</textarea>
     <button data-vm-rc-save>${tr("저장", "Save")}</button> <button data-vm-rc-cancel>${tr("취소", "Cancel")}</button>`;
   box.querySelector("textarea").focus();
 }
 async function vmRcSave(box) {
   const r = await aPost("role-card", { pack: box.dataset.rcPack, role: box.dataset.rcRole, text: box.querySelector("textarea").value }).catch(() => ({ error: "x" }));
   if (r.error) return alert(tr("저장하지 못했어요.", "Couldn't save it."));
-  vmShow(true);
+  await agLoad(); // both places that show it: the page and the open panel (cc/agents.js)
 }
 function vmOpen(kind, from) {
   VM.from = from || null;
@@ -4346,55 +4406,71 @@ function vmShelf(at) {
 // ({pack, item, sub} | {pack, place} | {pack, role}); the server opens only what the map lists (cc/memview.py reveal)
 const vmFile = (p, ref) => p ? `<button class="vm-file" data-vm-reveal="${esc(JSON.stringify(ref || {}))}" title="${esc(tr("누르면 Finder에서 보여요", "Click to show it in Finder"))}">${tr("Finder에서 보기", "Show in Finder")}</button>` : "";
 function vmItem(a, x) {
-  const sub = [tr(x.who_ko, x.who_en), tr(x.when_ko, x.when_en)].filter(Boolean).join(" · ");
   const side = !x.exists ? tr("아직 없음", "Not yet") : x.count != null ? `${mmN(x.count)}${tr(x.unit_ko, x.unit_en ? " " + x.unit_en : "")}` : "";
-  const name = tr(x.name_ko, x.name_en);
-  return `<div class="vm-item${x.exists ? "" : " none"}">${vmRow(a, name, sub, side, x.id)}<div class="vm-meta">`
-    + (x.id === "app" && x.exists ? `<button class="btn sm" type="button" data-own-open="${esc(a)}">${tr("열기", "Open")}</button> ` : "")
-    + (x.outside ? `<span class="vm-out">↗ ${tr("밖에 있음", "Outside")} · ${esc(tr(x.outside_ko, x.outside_en))}</span>` : "")
-    + (x.edit ? `<a href="${esc(x.edit)}">${tr("고치는 곳", "Where to edit")}</a>` : "") + `</div></div>`;
+  const row = vmRow(a, tr(x.name_ko, x.name_en), "", side, x.id).replace('class="vm-row"', `class="vm-row${x.exists ? "" : " none"}"`);
+  return x.id === "app" && x.exists ? `<div class="vm-own">${row}<button class="btn sm" type="button" data-own-open="${esc(a)}">${tr("열기", "Open")}</button></div>` : row; // the user's own app opens in a new tab
 }
-const vmItems = (a, xs) => xs.length ? xs.map(x => vmItem(a, x)).join("") : vmNone("아직 자료가 없어요.", "No files here yet.");
+const vmBox = html => `<div class="vm-box">${html}</div>`;
+const vmItems = (a, xs) => xs.length ? vmBox(xs.map(x => vmItem(a, x)).join("")) : vmNone("아직 자료가 없어요.", "No files here yet.");
 const vmItemPlaces = (a, xs) => xs.forEach(x => vmPlace(tr(x.name_ko, x.name_en), x.path, { pack: a, item: x.id }));
-function vmRoleCard(pid, ro) {
-  return `<div class="vm-rc" data-rc-pack="${esc(pid)}" data-rc-role="${esc(ro.name)}"><p data-card="${esc(ro.card || "")}">${ro.card ? mwTx(ro.card, ro.card_en) : tr("역할 카드가 없어요.", "Nothing written for this role yet.")}</p>
-    <button data-vm-rc>${tr("고치기", "Edit")}</button> <small class="vm-note">${tr("이 역할이 받는 한 줄 (프로젝트 카드에 있어요)", "What this role is told about its job")}</small></div>`;
+// ----- a project: one summary line, then Memory · Agents · Skills (aide D138, mockup docs/aide-look/settings-project-tabs) -----
+// Memory holds what the project's agents share, once, and each agent's own lines and files under its name. Agents is the Agents
+// page's own box (cc/agents.js), Skills the Skills page's own rows. The four sources come together (vmProjectLoad); when one
+// fails, only its tab says so.
+const vmFirst = t => String(t || "").trim().split(/(?<=[.!?])\s/)[0];
+const vmFailed = () => vmNone("불러오지 못했어요.", "Couldn't load it.");
+async function vmProjectLoad(at) {
+  const [d, mem, ag, sk, own] = await Promise.allSettled([vmGet("project", at.a, ""), aGet("memory"), typeof agFetch === "function" ? agFetch() : Promise.reject(new Error("cc/agents.js")), aGet("skills"),
+    fetch("/api/own-projects").then(x => { if (!x.ok) throw new Error(x.status); return x.json(); })]); // the skills saved in the user's own projects (cc/ownprojects.py)
+  if (mem.status === "fulfilled" && mem.value.packs) AIDE.lastMemory = mem.value;
+  if (sk.status === "fulfilled" && sk.value.fast) AIDE.lastSkills = sk.value;
+  return { a: at.a, d: d.status === "fulfilled" && !d.value.error ? d.value : null, mem: mem.status === "fulfilled" && !!mem.value.packs,
+    agents: ag.status === "fulfilled", skills: sk.status === "fulfilled" && !!sk.value.fast && own.status === "fulfilled",
+    own: (own.status === "fulfilled" ? own.value : []).some(x => x.id === at.a && x.kind === "folder"),
+    saved: ((own.status === "fulfilled" ? own.value : []).find(x => x.id === at.a) || {}).skills || [] };
 }
-function vmProjectPage(at, d) {
-  const r = AIDE.lastMemory || {}, targets = memTargets(r);
-  const p = (r.packs || []).find(x => x.id === at.a) || { id: at.a, memories: [] };
-  const cards = role => p.memories.map((m, i) => [m, i]).filter(([m]) => role ? m.role === role : !m.role)
-    .map(([m, i]) => memLine(p.id, m, i, targets.filter(t => t.v !== p.id + "|" + (role || "")), mwTx(m.text, m.text_en))).join("") || vmNone("아직 규칙이 없어요. 에이드에게 이 프로젝트에서 늘 지킬 것을 말하면 여기에 남아요.", "No rules yet. When you ask Aide to remember something for this project, it shows here.");
-  const tab = at.tab === "role" ? "role" : "shared";
-  const tabs = `<div class="vm-tabs" role="tablist"><button role="tab" data-vm-tab="shared" aria-selected="${tab === "shared"}">${tr("공통", "For every role")}</button><button role="tab" data-vm-tab="role" aria-selected="${tab === "role"}">${tr("역할별", "Role by role")}</button></div>`;
-  const svc = (typeof SVC !== "undefined" ? SVC.list : []).find(x => x.pack === at.a);
-  const repos = (d.repos || []).map(x => x.mem
-    ? `<button class="vm-chip" data-vm-go data-kind="automem" data-a="${esc(x.mem)}" data-title="${esc(x.name)}">${esc(x.name)} ${x.count}</button>`
-    : `<span class="vm-chip faint" title="${esc(tr("아직 Claude Code 기억이 없어요", "Claude Code has no notes about this folder yet"))}">${esc(x.name)} 0</span>`).join("");
-  const head = (d.summary ? `<p class="vm-note">${mwTx(d.summary, d.summary_en)}</p>` : "")
-    + (svc ? `<p><button class="plink" data-svc-go="${esc(svc.id)}">${esc(tr(`${svc.name_ko} 서비스에서 보기`, `Open in the ${svc.name_en} service`))} →</button></p>` : "")
-    + (repos ? `<div class="vm-meta" style="padding:0 0 6px">${tr("저장소의 Claude Code 기억", "Claude Code's notes about its folders")}</div><div class="vm-chips">${repos}</div>` : "")
-    + tabs;
-  vmPlace(tr("이 프로젝트 폴더", "Everything Aide keeps about this project"), d.path, { pack: at.a, place: "project" });
-  (d.repos || []).forEach(x => vmPlace(tr(`저장소 ${x.name}`, `The project's own files: ${x.name}`), x.path));
-  if (tab === "shared") {
-    const shared = d.items.filter(x => x.where === "shared");
-    vmPlace(tr("공통 규칙", "Rules every role follows"), d.shared ? d.shared + "/memories.json" : "", { pack: at.a, place: "shared" });
-    vmItemPlaces(at.a, shared);
-    return head + `<h5>${tr("규칙 · 모든 역할이 받아요", "Rules every role follows")}</h5>${cards("")}`
-      + `<h5>${tr("자료 · 누르면 내용을 봐요", "Files · press one to look inside")}</h5>${vmItems(at.a, shared)}`;
+/** What the project's agents are given word for word, one row a source: the repos' instruction files and Claude Code's notes. An agent
+ *  that is not given one is left out of the names beside it. */
+function vmAlsoRead(d, agents) {
+  const names = has => { const l = agents.filter(has); return !agents.length || l.length === agents.length ? "" : l.map(x => x.role).join(", "); };
+  const row = (kind, a, name, sub, who) => `<button class="vm-row" data-vm-go data-kind="${kind}" data-a="${esc(a)}" data-title="${esc(sub)}"><span><b>${esc(name)}</b><small>${esc([sub, who && tr(`${who}만`, `only ${who}`)].filter(Boolean).join(" · "))}</small></span></button>`;
+  const docs = new Map(agents.flatMap(x => (x.docs || []).map(f => [f.id, f.name])));
+  return [...docs].map(([id, name]) => row("docs", id, tr("이 코드의 지침", "Your instructions for this code"), name, names(x => (x.docs || []).some(f => f.id === id))))
+    .concat((d.repos || []).filter(x => x.mem).map(x => row("automem", x.mem, tr("Claude Code가 여기서 기억하는 것", "What Claude Code remembers here"), `${x.name} · ${tr(`${mmN(x.count)}개`, `${mmN(x.count)} notes`)}`, names(y => y.claude !== false))));
+}
+function vmMemoryTab(at, d, agents) {
+  const r = AIDE.lastMemory || {}, targets = memTargets(r), p = (r.packs || []).find(x => x.id === at.a) || { id: at.a, memories: [] };
+  const lines = role => p.memories.map((m, i) => [m, i]).filter(([m]) => role ? m.role === role : !m.role) // i: the place it is saved under
+    .map(([m, i]) => memLine(p.id, m, i, targets.filter(t => t.v !== p.id + "|" + (role || "")), mwTx(m.text, m.text_en)));
+  const roles = [...new Set([...(d.roles || []).map(x => x.name), ...p.memories.map(m => m.role), ...d.items.map(x => x.role)].filter(Boolean))];
+  const files = role => d.items.filter(x => (x.role || "") === role).map(x => vmItem(at.a, x));
+  const groups = [[tr("모든 에이전트가 기억하는 것", "All agents remember"), lines("")], [tr("모든 에이전트가 함께 읽는 것", "All agents also read"), vmAlsoRead(d, agents)],
+    ...roles.map(x => [tr(`${x}만 기억하는 것`, `Only ${x} remembers`), lines(x)]), [tr("파일", "Files"), files("")],
+    ...roles.map(x => [tr(`${x}만 쓰는 파일`, `Files only ${x} uses`), files(x)])].filter(([, l]) => l.length);
+  const more = VM.page && VM.page.own ? memSuggest(at.a) : ""; // from the user's past chats: only Keep saves one (project-tab.js)
+  return { n: groups.reduce((n, [, l]) => n + l.length, 0), html: more + groups.map(([h, l]) => `<h5>${esc(h)}</h5>${vmBox(l.join(""))}`).join("") || vmNone("아직 없어요. 에이드에게 이 프로젝트에서 기억할 것을 말하면 여기에 남아요.", "Nothing here yet. When you ask Aide to remember something for this project, it shows here.") };
+}
+function vmSkillsTab(at, saved) {
+  const r = AIDE.lastSkills || {}, list = skCards(r).filter(f => f.group && f.group.id === at.a);
+  const own = saved.length ? vmBox(saved.map(x => `<p class="vm-sk"><b>${esc(x.name)}</b> ${esc(lang === "en" ? x.does_en ?? x.does : x.does)}<small>${esc(x.from)}</small></p>`).join("")) : "";
+  return { n: list.length + saved.length, html: own && !list.length ? own : list.length ? own + skKey() + `<div class="sk-list">${list.map(f => skRow(f, list, r, "vsk")).join("")}</div>` : vmBox(`<p class="mempty" style="padding:16px">${tr("이 프로젝트에는 아직 스킬이 없어요.", "No skills in this project yet.")}</p>`) };
+}
+function vmProjectPage(at, got) {
+  const d = got.d, tab = VM_TABS.includes(at.tab) ? at.tab : "memory", ag = got.agents ? agProjectOf(at.a) : null, agents = ag ? ag.agents : [];
+  if (d) {
+    vmPlace(tr("이 프로젝트 폴더", "Everything Aide keeps about this project"), d.path, { pack: at.a, place: "project" });
+    vmPlace(tr("공통 규칙", "What every agent here remembers"), d.shared ? d.shared + "/memories.json" : "", { pack: at.a, place: "shared" });
+    (d.repos || []).forEach(x => vmPlace(tr(`저장소 ${x.name}`, `The project's own files: ${x.name}`), x.path));
+    (d.roles || []).forEach(x => vmPlace(tr(`${x.name} 역할 폴더`, `What Aide keeps for ${x.name}`) + (x.folder ? "" : ` · ${tr("아직 안 생김", "nothing yet")}`), x.path, { pack: at.a, role: x.name }));
+    vmItemPlaces(at.a, d.items);
   }
-  const roles = d.roles || [];
-  if (!roles.length) return head + vmNone("이 프로젝트에는 아직 역할이 없어요.", "This project has no roles yet.");
-  const filesOf = ro => d.items.filter(x => x.role === ro.name);
-  const empty = ro => !p.memories.some(m => m.role === ro.name) && !filesOf(ro).length;
-  const on = roles.find(x => x.name === at.role) || roles.find(x => !empty(x)) || roles[0];
-  const chips = `<div class="vm-chips">${roles.map(x => `<button class="vm-chip${empty(x) ? " faint" : ""}" data-vm-role="${esc(x.name)}" aria-pressed="${x === on}"${empty(x) ? ` title="${esc(tr("아직 규칙도 자료도 없어요", "No rules or files for this role yet"))}"` : ""}>${esc(x.name)}</button>`).join("")}</div>`;
-  vmPlace(tr(`${on.name} 역할 폴더`, `What Aide keeps for ${on.name}`) + (on.folder ? "" : ` · ${tr("아직 안 생김", "nothing yet")}`), on.path, { pack: at.a, role: on.name });
-  vmItemPlaces(at.a, filesOf(on));
-  return head + chips + vmRoleCard(at.a, on)
-    + `<h5>${tr("규칙 · 이 역할만 받아요", "Rules only this role follows")}</h5>${cards(on.name)}`
-    + `<h5>${tr("자료", "Files")}</h5>${vmItems(at.a, filesOf(on))}`;
+  const svc = (typeof SVC !== "undefined" ? SVC.list : []).find(x => x.pack === at.a);
+  const view = { memory: d && got.mem ? vmMemoryTab(at, d, agents) : null, agents: got.agents ? { n: agents.length, html: agPanel(at.a) } : null, skills: got.skills ? vmSkillsTab(at, got.saved) : null };
+  const name = { memory: tr("기억", "Memory"), agents: tr("에이전트", "Agents"), skills: tr("스킬", "Skills") };
+  return (d && d.summary ? `<p class="vm-about">${mwTx(vmFirst(d.summary), vmFirst(d.summary_en))}</p>` : "")
+    + (svc ? `<button class="plink" data-svc-go="${esc(svc.id)}">${esc(tr(`${svc.name_ko} 서비스에서 보기`, `Open in the ${svc.name_en} service`))} →</button>` : "")
+    + `<div class="vm-ptabs" role="tablist" aria-label="${esc(at.title)}">${VM_TABS.map(t => `<button role="tab" id="vm-tab-${t}" data-vm-tab="${t}" aria-controls="vm-view" tabindex="${t === tab ? 0 : -1}" aria-selected="${t === tab}">${name[t]}${view[t] ? `<i>${view[t].n}</i>` : ""}</button>`).join("")}</div>
+    <div id="vm-view" role="tabpanel" aria-labelledby="vm-tab-${tab}" data-tab="${tab}">${view[tab] ? view[tab].html : vmFailed()}</div>`;
 }
 function vmTable(d) {
   const cols = d.columns || [];
@@ -4410,8 +4486,9 @@ function vmTable(d) {
 function vmContent(at, d) {
   const [item, sub] = [at.b.split(":")[0], at.b.slice(at.b.indexOf(":") + 1 || at.b.length)], ref = { pack: at.a, item, sub };
   vmPlace(at.title || (d.dir ? tr("폴더", "Folder") : tr("파일", "File")), d.path, d.missing ? null : ref);
-  const meta = `<div class="vm-meta" style="padding:0 0 10px">${d.at ? `<span>${esc(fmtAt(d.at))}</span>` : ""}${d.kb != null ? `<span>${d.kb} KB</span>` : ""}</div>`;
-  if (d.missing) return vmNote("아직 파일이 안 생겼어요. 처음 쓰일 때 생겨요.", "Nothing here yet. It fills the first time it is used.");
+  const about = d.outside || d.edit ? `<div class="vm-meta" style="padding:0 0 6px">${d.outside ? `<span class="vm-out">↗ ${tr("밖에 있음", "Outside")}${tr(d.outside_ko, d.outside_en) ? ` · ${esc(tr(d.outside_ko, d.outside_en))}` : ""}</span>` : ""}${d.edit ? `<a href="${esc(d.edit)}">${tr("고치는 곳", "Where to edit")}</a>` : ""}</div>` : "";
+  const meta = about + `<div class="vm-meta" style="padding:0 0 10px">${d.at ? `<span>${esc(fmtAt(d.at))}</span>` : ""}${d.kb != null ? `<span>${d.kb} KB</span>` : ""}</div>`;
+  if (d.missing) return about + vmNote("아직 파일이 안 생겼어요. 처음 쓰일 때 생겨요.", "Nothing here yet. It fills the first time it is used.");
   if (d.dir) return meta + ((d.items || []).map(x => vmRow(at.a, x.id, x.hidden ? tr("비밀값이 섞일 수 있어 내용은 안 보여요", "May hold secrets, so its content is hidden") : x.binary ? tr("PDF·그림 파일", "PDF or image") : "", `${fmtAt(x.at)} · ${x.kb} KB`, `${at.b.split(":")[0]}:${x.id}`)).join("") || vmNone());
   if (d.hidden) return meta + vmNote("비밀값이 섞일 수 있는 파일이라 내용은 보여 주지 않아요.", "This file may hold secrets, so its content is not shown.");
   if (d.binary) return meta + vmNote("PDF·그림 같은 파일이라 여기서는 열지 않아요. 위 폴더 아이콘에서 Finder로 열 수 있어요.", "A PDF or image is not opened here. Use the folder icon above to find it in Finder.");
@@ -4426,9 +4503,8 @@ function vmContent(at, d) {
 }
 const VM_VIEW = {
   project(at, d) {
-    if (!at.a) return ((d.items || []).map(x => vmRow(x.id, tr(x.name_ko || x.name, x.name_en || x.name), (x.roles || []).join(", "),
-      x.files ? tr(`자료 ${x.files}`, `${x.files} file${x.files > 1 ? "s" : ""}`) : "")).join("") || vmNone("아직 프로젝트가 없어요. 폴더에서 첫 일을 맡기면 생겨요.", "No projects yet. One shows here after the first job you give Aide in a folder."))
-      + vmPlace(tr("프로젝트 폴더", "All your projects, one folder each"), d.path, { place: "projects" });
+    if (!at.a) return ((d.items || []).length ? vmBox(d.items.map(x => vmRow(x.id, tr(x.name_ko || x.name, x.name_en || x.name),
+      lang === "en" && x.summary_en ? vmFirst(x.summary_en) : vmFirst(x.summary) || (x.roles || []).join(", "))).join("")) : vmNone("아직 프로젝트가 없어요. 폴더에서 첫 일을 맡기면 생겨요.", "No projects yet. One shows here after the first job you give Aide in a folder.")) + vmPlace(tr("프로젝트 폴더", "All your projects, one folder each"), d.path, { place: "projects" });
     if (!at.b) return vmProjectPage(at, d);
     return vmContent(at, d);
   },
@@ -4461,6 +4537,11 @@ const VM_VIEW = {
       + (d.items.map(x => vmRow(x.id, x.role, x.pack)).join("") || vmNone("아직 없어요. 에이드가 처음 켜질 때 역할마다 써요.", "Nothing yet. Aide writes these when it starts.")) + vmPath(d.path, tr("폴더", "What each role is told"));
   },
   rules(at, d) {
+    const about = vmNote("모든 프로젝트의 모든 에이전트가 따라요. 에이드의 코드에 있어서 여기서는 고치지 않아요. 누르면 전부 보여요.", "Every agent in every project follows these. They are part of Aide, so they are not edited here. Press one to read all of it.");
+    // the agents of a project made from the user's own folder are given rules of their own (aide src/project-work.ts workerCard)
+    const apart = (d.apart || []).length ? vmNote(`${d.apart.join(", ")}의 에이전트는 더 짧은 규칙을 따로 받아요.`, `Agents in ${d.apart.join(", ")} have a shorter list of their own.`) : "";
+    const line = x => `<button type="button" class="vm-rule" aria-expanded="false"><span>${esc(typeof agLine === "function" ? agLine(x.text) : x.text)}</span>${x.not.length ? `<small>${esc(tr(`${x.not.join(", ")}에게는 주지 않아요`, `Not given to ${x.not.join(", ")}`))}</small>` : ""}</button>`;
+    if ((d.groups || []).length) return about + apart + `<div class="vm-rules">${d.groups.map(g => `<h5>${esc(tr(g.title_ko, g.title_en))}</h5>${vmBox(g.items.map(line).join(""))}`).join("")}</div>` + vmPath(d.path, tr("파일", "Aide's rules"));
     return vmNote("에이드가 어떻게 말하고 움직이는지예요. 코드 한 곳에 있어 여기서는 고치지 않아요.", "The rules Aide follows when it talks and acts. They are part of Aide, so they can't be changed here.")
       + (d.text ? `<pre>${esc(d.text)}</pre>` : vmNone("지금은 읽지 못했어요.", "Couldn't read them right now.")) + vmPath(d.path, tr("파일", "Aide's rules"));
   },
@@ -4492,6 +4573,17 @@ async function vmShow(keep) {
   folder.title = tr("저장된 파일과 폴더", "Where this is kept on your Mac"); folder.setAttribute("aria-label", folder.title);
   if (!keep) { vmWhereOpen(false); folder.hidden = true; }
   const kind = at.kind === "me" && at.b ? "project" : at.kind;
+  el.classList.toggle("roomy", kind === "project" || kind === "rules");
+  if (at.kind === "project" && at.a && !at.b) {
+    if (!keep || !VM.page || VM.page.a !== at.a) {
+      if (!keep) body.innerHTML = `<p class="pending">${tr("불러오는 중…", "Loading…")}</p>`;
+      const got = await vmProjectLoad(at);
+      if (seq !== VM.seq) return;
+      VM.page = got;
+    }
+    VM.places = [];
+    return put(vmProjectPage(at, VM.page));
+  }
   if (VM_VIEW[kind]) {
     if (!keep) body.innerHTML = `<p class="pending">${tr("불러오는 중…", "Loading…")}</p>`;
     try {
@@ -4626,14 +4718,16 @@ function skSay(f) {
   if (!say) return esc(tr("녹화할 때 정한 말", "Your own words"));
   return `"${esc(say.replace("{music}", first ? (lang === "en" ? first.name : (first.aliases || [])[0] || first.name) : "…"))}"`;
 }
-function aRenderSkills(r) {
-  AIDE.lastSkills = r;
-  const fast = (r.fast || []).filter(f => f.card).sort((a, b) => (a.card.order || 9) - (b.card.order || 9)), groups = new Map([["", []]]);
-  for (const f of fast) { const g = f.group ? tr(f.group.name_ko, f.group.name_en) : ""; groups.set(g, [...(groups.get(g) || []), f]); }
-  const also = f => {
-    if (f.id === "music") return `<div class="sk-also" id="a-music"></div>`;
+const skCards = r => (r.fast || []).filter(f => f.card).sort((a, b) => (a.card.order || 9) - (b.card.order || 9));
+const skKey = () => `<ul class="sk-key"><li>${skWho("code")}${tr("코드, AI 없이", "Code, no AI")}</li><li>${skWho("ai")}AI</li><li>${skWho("you")}${skName("you")}</li><li>${skIco("mem")}${tr("에이드가 아는 것을 찾아봐요", "Looks up what Aide knows")}</li></ul>`;
+/** One skill's row and its steps. list: the skills shown beside it (what "yes" starts is a jump inside them). pre: the ids' first
+ *  part, one for the page ("sk") and one for a project's panel ("vsk"), as both can be on the page at once. */
+function skRow(f, list, r, pre) {
+  const on = SK.open.has(f.id), c = f.card;
+  const also = () => {
+    if (f.id === "music") return pre === "sk" ? `<div class="sk-also" id="a-music"></div>` : "";
     if (f.saved && f.saved.length) return `<div class="sk-also">${tr("내 녹화", "Your recordings")} ${f.saved.map(x => `<span class="sk-pill"${x.triggers.length ? ` title="${esc(x.triggers.map(w => `"${w}"`).join(" · "))}"` : ""}>${esc(x.name)}</span>`).join("")}</div>`;
-    const next = f.card.next && fast.find(x => x.id === f.card.next);
+    const next = f.card.next && list.find(x => x.id === f.card.next);
     if (next) return `<div class="sk-also">${tr("네라고 하면", "Yes starts")} <button class="sk-pill" type="button" data-sk-go="${esc(next.id)}">${skSay(next)} ${skIco("chev")}</button></div>`;
     const sites = f.id === "write" ? r.sites || [] : []; // ways into a form that Aide worked out on a site
     return sites.length ? `<div class="sk-also">${tr("방법을 배운 사이트", "Sites Aide learned")} ${sites.map(x => `<span class="sk-pill" title="${esc(x.how || x.value || "")}">${esc(x.host)}</span>`).join("")}</div>` : "";
@@ -4641,26 +4735,33 @@ function aRenderSkills(r) {
   const step = (s, i) => `<li class="sk-st" style="--i:${i}"><span class="sk-top">${skWho(s.by)}${esc(s.role || skName(s.by))}</span><b>${esc(skT(s, "do"))}</b>${
     skT(s, "reads") ? (s.reads_at ? `<button type="button" class="sk-rd" data-mu-reads="${esc(s.reads_at)}">` : `<span class="sk-rd">`) + `${skIco("mem")}<span>${esc(skT(s, "reads"))}</span>` + (s.reads_at ? "</button>" : "</span>") : ""}${
     skT(s, "stop") ? `<p class="sk-stop">${esc(skT(s, "stop"))}</p>` : ""}</li>`;
-  const row = f => { const on = SK.open.has(f.id), c = f.card; return `<div class="sk" id="sk-${esc(f.id)}"><button class="sk-h" type="button" data-sk="${esc(f.id)}" aria-expanded="${on}" aria-controls="sk-b-${esc(f.id)}">
+  return `<div class="sk" id="${pre}-${esc(f.id)}"><button class="sk-h" type="button" data-sk="${esc(f.id)}" aria-expanded="${on}" aria-controls="${pre}-b-${esc(f.id)}">
       <span class="sk-w"><span class="sk-say">${skSay(f)}</span><span class="sk-nm">${esc(skT(c, "name"))}</span></span>
       <span class="sk-mini" role="img" aria-label="${esc(`${c.steps.length} ${tr("단계", "steps")}: ${c.steps.map(s => skName(s.by)).join(", ")}`)}">${c.steps.map(s => skWho(s.by)).join("")}</span><span class="sk-chev">${skIco("chev")}</span></button>
-    <div id="sk-b-${esc(f.id)}" ${on ? "" : "hidden"}><ol class="sk-flow">${c.steps.map(step).join("")}</ol>${also(f)}</div></div>`; };
-  $("#a-fast").innerHTML = !fast.length ? `<p class="body">${tr("스킬을 읽지 못했어요.", "Couldn't read the skills.")}</p>`
-    : `<ul class="sk-key"><li>${skWho("code")}${tr("코드, AI 없이", "Code, no AI")}</li><li>${skWho("ai")}AI</li><li>${skWho("you")}${skName("you")}</li><li>${skIco("mem")}${tr("에이드가 아는 것을 찾아봐요", "Looks up what Aide knows")}</li></ul>`
-      + [...groups].map(([g, l]) => `<div class="sk-g" role="heading" aria-level="3">${esc(g || tr("일반", "General"))}</div><div class="sk-list">${l.map(row).join("")}</div>`).join("")
+    <div id="${pre}-b-${esc(f.id)}" ${on ? "" : "hidden"}><ol class="sk-flow${c.steps.length > 5 ? " long" : ""}">${c.steps.map(step).join("")}</ol>${also()}</div></div>`;
+}
+function aRenderSkills(r) {
+  AIDE.lastSkills = r;
+  const fast = skCards(r), groups = new Map([["", []]]);
+  for (const f of fast) { const g = f.group ? tr(f.group.name_ko, f.group.name_en) : ""; groups.set(g, [...(groups.get(g) || []), f]); }
+  $("#a-fast").innerHTML = !fast.length ? `<p class="body">${tr("아직 스킬이 없어요.", "No skills yet.")}</p>`
+    : skKey()
+      + [...groups].map(([g, l]) => `<div class="sk-g" role="heading" aria-level="3">${esc(g || tr("일반", "General"))}</div><div class="sk-list">${l.map(f => skRow(f, fast, r, "sk")).join("")}</div>`).join("")
       + `<p class="sk-foot">${tr('원한 게 아니면 "이건 아니야"라고 하세요.', 'Not what you meant? Say "not this".')}</p>`;
   if (AIDE.lastMemory && typeof muMusicDraw === "function") muMusicDraw();
 }
 /** one open at a time, as a person reads them */
 function skOpen(id, on = true) {
   SK.open = new Set(on ? [id] : []);
-  document.querySelectorAll("#a-fast .sk-h").forEach(b => { const o = SK.open.has(b.dataset.sk); b.setAttribute("aria-expanded", String(o)); b.nextElementSibling.hidden = !o; });
+  document.querySelectorAll("#a-fast .sk-h, #vm-panel .sk-h").forEach(b => { const o = SK.open.has(b.dataset.sk); b.setAttribute("aria-expanded", String(o)); b.nextElementSibling.hidden = !o; });
 }
-$("#a-fast").addEventListener("click", e => {
+function skClick(e) {
   const h = e.target.closest("[data-sk]"), go = e.target.closest("[data-sk-go]");
-  if (h) return skOpen(h.dataset.sk, h.getAttribute("aria-expanded") !== "true");
-  if (go) { skOpen(go.dataset.skGo); $(`[data-sk="${go.dataset.skGo}"]`).focus(); }
-});
+  if (h) skOpen(h.dataset.sk, h.getAttribute("aria-expanded") !== "true");
+  if (go) { skOpen(go.dataset.skGo); go.closest("#a-fast, #vm-panel").querySelector(`[data-sk="${CSS.escape(go.dataset.skGo)}"]`).focus(); }
+  return !!(h || go);
+}
+$("#a-fast").addEventListener("click", skClick);
 
 // ---------- Settings ----------
 const A_KEEP = [
@@ -4808,6 +4909,7 @@ function csRender() {
   const bad = CS.all.filter(c => CS_BAD.includes(c.state)).length, total = CS.all.length;
   $("#cstack").setAttribute("aria-label", total ? tr(`데이터 출처 ${total}개${bad ? `, 확인할 것 ${bad}개` : ""}`, `Data sources: ${total}${bad ? `, ${bad} need attention` : ""}`) : tr("데이터 출처", "Data sources"));
   $("#cs-q").placeholder = tr("출처 검색", "Search sources"); $("#cs-q").setAttribute("aria-label", tr("출처 검색", "Search sources"));
+  $("#cs-manage").closest(".cs-foot").hidden = !!CS.example;
   $("#cs-manage").textContent = tr("커넥터 관리 ↗", "Manage connectors ↗");
   const rb = $("#cs-recheck");
   rb.innerHTML = ico("refresh"); rb.classList.toggle("spin", CS.running);
@@ -4823,16 +4925,17 @@ function csRender() {
   };
   const group = (txt, l) => l.length ? `<li class="cs-hd">${txt} · ${l.length}</li>` + l.map(row).join("") : "";
   const ok = A.filter(c => !CS_BAD.includes(c.state));
-  $("#cs-list").innerHTML = A.length ? group(tr("확인할 것", "Needs attention"), A.filter(c => CS_BAD.includes(c.state)))
+  $("#cs-list").innerHTML = A.length ? (CS.example ? `<li class="cs-hd">${tr("예시입니다. 내 서비스는 설정이 끝난 뒤에 보여요.", "Example services. Yours show here after setup.")}</li>` : "") + group(tr("확인할 것", "Needs attention"), A.filter(c => CS_BAD.includes(c.state)))
     + group(tr("작동 중", "Active"), ok.filter(c => c.kind === "connector")) + group(tr("다른 플러그인", "Other plugins"), ok.filter(c => c.kind === "plugin"))
     : `<li><p class="pending">${!CS.loaded || CS.running ? tr("확인 중…", "Checking…") : q ? tr("찾는 출처가 없어요", "No match") : CS.failed ? tr("Claude Code에 물어보지 못해서 연결된 서비스를 확인하지 못했어요. Claude Code에 로그인한 뒤 새로 고침을 눌러요.", "Couldn't ask Claude Code, so the services are not checked. Sign in to Claude Code, then press the round arrow.") : tr("연결된 서비스가 없어요", "Nothing connected yet. Press Manage connectors to connect a service.")}</p></li>`;
+  csMore();
 }
 function csApply(d) {
   // A server started before cc/connections.py sends no kind, and its "on" was never tried with a real read: say only what it knows.
   const all = (d.list || []).map(c => c.kind ? c : { ...c, kind: "connector", state: c.state === "on" ? "unsure" : c.state }), base = c => CONN_LOGO(c.name).base;
   CS.all = all.map(c => ({ ...c, twin: c.kind === "connector" && all.some(x => x !== c && x.kind === c.kind && base(x) === base(c)) }))
     .sort((a, b) => base(a).localeCompare(base(b)) || a.name.localeCompare(b.name));
-  CS.at = d.at || 0; CS.running = !!d.running; CS.failed = !!d.failed; CS.loaded = !d.running || CS.all.length > 0;
+  CS.at = d.at || 0; CS.running = !!d.running; CS.failed = !!d.failed; CS.example = !!d.example; CS.loaded = !d.running || CS.all.length > 0;
   csRender();
   clearTimeout(csApply.t);
   if (d.running) csApply.t = setTimeout(csLoad, 3000);
@@ -4842,6 +4945,9 @@ $("#cs-q").oninput = e => { CS.q = e.target.value; csRender(); };
 $("#cs-recheck").onclick = e => { e.stopPropagation(); CS.running = true; csRender(); aPost("connectors").then(csApply).catch(() => csLoad()); };
 // Back from signing in on claude.ai: check again at once, so the row does not keep asking for it.
 $("#cs-list").addEventListener("click", e => { if (e.target.closest("a.cs-row")) CS.went = true; });
+const csMore = () => { const l = $("#cs-list"); l.classList.toggle("more", l.scrollHeight - l.clientHeight - l.scrollTop > 2); };
+$("#cs-list").addEventListener("scroll", csMore);
+new ResizeObserver(csMore).observe($("#cs-list"));
 $("#cs-manage").addEventListener("click", () => { CS.went = true; });
 window.addEventListener("focus", () => { if (CS.went) { CS.went = false; $("#cs-recheck").click(); } });
 csLoad(); setInterval(csLoad, 5 * 60 * 1000);
@@ -4909,6 +5015,7 @@ function aLoadPane(a) {
   if (a === "tree" && typeof atTick === "function") atTick();
   if (a === "memory") aGet("memory").then(aRenderMemory).catch(() => {});
   if (a === "arch") mmArch();
+  if (a === "agents" && typeof agLoad === "function") agLoad();
   if (a === "skills") { aGet("skills").then(aRenderSkills).catch(() => {}); if (typeof muMusic === "function") muMusic(); }
   if (a === "settings") { csLoad(); aLoadGuard(); aGet("settings").then(aRenderSettings).catch(() => {}); aGet("status").then(s => aSetUp(s.up)).catch(() => {}); }
 }
@@ -6067,9 +6174,11 @@ loadCosts();
 setInterval(loadCosts, 10 * 60 * 1000);
 </script>
 <script src="/memuse.js"></script>
+<script src="/meet.js"></script>
 <script src="/fundraising.js"></script>
 <script src="/first-bar.js"></script><!-- only during the last step of the first run -->
 <script src="/first-nav.js"></script><!-- the first run's guide bar, while the welcome is not over -->
+<script src="/agents.js" onerror="document.querySelector('#ag').textContent = tr('새 화면이라 한 번 다시 켜야 보여요. 위의 다시 켜기를 눌러 주세요.', 'This page is new and needs one restart. Press Restart at the top.')"></script>
 <script src="/agenttree.js" onerror="document.querySelectorAll('#at > :not(h2, .mw-sub)').forEach(e => (e.hidden = true)); document.querySelector('#at .mw-sub').textContent = tr('새 화면이라 한 번 다시 켜야 보여요. 위의 다시 켜기를 눌러 주세요.', 'This page is new and needs one restart. Press Restart at the top.')"></script>
 </body>
 </html>

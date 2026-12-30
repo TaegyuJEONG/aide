@@ -12,6 +12,7 @@
 //   journal = one line + the path of the conversation when the work changes (v2/sessions.ts keeps it without photos).
 //   sent  = after the Application Writer stops, code watches the tab it filled and writes "sent" to the journal when the
 //           success screen shows (cc/sent.ts). The user presses the button; no model is asked.
+import { held as chromeHeld } from "../chrome-consent.js";
 import * as sendYes from "./sendgate.mjs";
 import * as P from "../aide-paths.js";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -2182,6 +2183,7 @@ ${ctx.applicantFacts(essayGrounds.numberedFacts() || profile.memory())}${writing
   c.activate();
   return hit ? "reused" : "new tab";
 }`;
+    if (await chromeHeld()) { spawn("open", [`${CC_URL()}/#svc=knowmap`], { stdio: "ignore" }); return; }
     const out = await runJxaViaHelper(js, `${CC_URL()}/#svc=knowmap`).catch((e) => `error: ${e?.message ?? e}`);
     this.d.log?.(`  (open Knowledge Map: ${out})`);
   }

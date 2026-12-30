@@ -148,6 +148,7 @@ if (!REAL) env = {
   PATH: [BIN, dirname(process.execPath), dirname(python), "/usr/bin", "/bin"].join(":"),
   CC_DATA: DATA, // a request put on the Later list (src/later.ts) stays in this throwaway home
   VS_CLAUDE: join(BIN, "claude"), VS_NEW_PROJECTS_DIR: join(HOME, "Aide Projects"), CC_NODE: process.execPath,
+  VS_GH: "", // no GitHub in the sample, whatever is signed in on this Mac
   VS_SAMPLE: "1", // the Command Center shows its example Data sources (cc/server.py)
   VS_FORM_HEADLESS: "1", ...(process.env.VS_CHROME ? { VS_CHROME: process.env.VS_CHROME } : {}),
   ...(process.env.VS_FIRST_RUN_PACE ? { VS_FIRST_RUN_PACE: process.env.VS_FIRST_RUN_PACE } : {}),
@@ -279,7 +280,7 @@ type Item = { id: string; icon: string; title: string; state: string; kind?: str
 type Card = { id: string; pack: string; role: string; title: string; state: string; model: string; reply: string; steps: any[]; [k: string]: unknown };
 const fresh = () => ({ line: "", voiced: false, heard: "", until: 0, ms: 0, sound: null as { at: number; ms: number } | null, said: 0, queue: [] as string[], held: false, away: false, working: 0,
   activity: [] as Item[], why: "", pack: "", cards: [] as Card[], jobs: new Map<string, Card>(), lines: new Map<string, any>(),
-  point: null as { url: string; text: string; job: string; asked?: boolean } | null, answered: new Set<string>() });
+  point: null as { url: string; text: string; job: string; asked?: boolean } | null, answered: new Set<string>(), heardCards: new Map<string, string>() });
 let S = fresh();
 
 const lasts = (l: string) => (recorded(l) || C.lineMs(l)) * SPEECH;
@@ -315,11 +316,19 @@ function dress(key: string) {
   const look = C.lookOf(key), name = C.step()?.name;
   S.activity = look ? [{ id: "first-run", icon: look.icon, title: look.title, state: look.over ? "done" : "run" }] : [];
   if (name && key === "name/hi") S.activity.push({ id: "first-run-name", kind: "memory", icon: "brain", title: `Name: ${name}`, state: "done" });
-  if (["see/", "project/", "project/programs", "change/", "start/pick"].includes(key)) S.heard = "";
+  // the hand-over is seen too: Aide called a subagent, and goes on
+  if (key === "apply/fill" || key === "apply/filled") S.activity.unshift({ id: "called", icon: "person.2.fill", title: "Called a subagent: the Applier", state: "done" });
+  if (["see/", "project/", "apply/", "change/", "start/pick"].includes(key)) S.heard = "";
   S.why = look?.why ?? ""; S.pack = look?.pack ?? "";
   S.cards = C.exampleCards(key) as unknown as Card[];
+  heardAlready();
   // a job's page stays while its phase changes; state() lets go of it when the job is another one
   if (key !== "start/job" && key !== "start/end") S.point = null;
+}
+
+/** A report that was heard or skipped loses its buttons, as in the app */
+function heardAlready() {
+  for (const c of S.cards as any[]) { const after = S.heardCards.get(c.role); if (after && c.hear) { delete c.hear; c.reply = after; } }
 }
 
 /** A page Aide opens: a file of the sample or of a new project is served over http, so the shell can show it. */
@@ -411,11 +420,13 @@ function allow(what: string, yes: boolean) {
   const p = readJson(me("permissions.json")) ?? {};
   if (what === "files" || what === "github" || what.startsWith("folder:")) { void FJ.doAct({ do: "reach", id: what, text: yes ? "open" : "shut" }, T.jobDeps(deps)); return true; }
   if (what === "microphone" || what === "speech") p[what] = yes ? "authorized" : "denied";
-  else if (what === "accessibility" || what === "screen") p[what] = yes;
+  else if (what === "accessibility" || what === "screen") { p[what] = yes; if (what === "screen") p.screen_waits = p.reopen_box = false; }
   else return false;
   writeJson(me("permissions.json"), { ...p, at: now() });
   return true;
 }
+/** The Mac's "Quit & Reopen" box is up: the switch is on, and Aide has to start again (helper Perms.swift writes the same) */
+function box() { const p = readJson(me("permissions.json")) ?? {}; if (p.screen) return false; writeJson(me("permissions.json"), { ...p, screen_waits: true, reopen_box: true, at: now() }); return true; }
 /** The Mac's pop-up that would be up now: what was asked for and is not answered. */
 function asking(): { what: string; at: string } | null {
   const a = readJson(me("permissions-ask.json")), p = readJson(me("permissions.json")) ?? {};
@@ -433,6 +444,20 @@ const WEB = new Set(["opening", "signin", "filling", "ask", "ready", "sent"]); /
 const tourUp = () => S.cards.some((c: any) => c.hear?.tour);
 const buttons = () => B.buttons({ tour: tourUp() });
 function press(id: string): boolean {
+  // Hear, Tour, Tell me and Skip on one example card: card:<what>:<role>
+  if (id.startsWith("card:")) {
+    const [, what, role] = id.split(":"), s = C.step();
+    if (!s || !S.cards.some((c: any) => c.role === role && c.hear)) return false;
+    const atFix = ["yours/t4", "yours/gone"].includes(C.keyOf(s));
+    S.heardCards.set(role, what === "skip" ? "Skipped. It stays in the record." : "Report heard.");
+    heardAlready();
+    if (!atFix) return press(what); // the board's Tour step: the walk's own buttons
+    if (what === "skip") return true;
+    hush();
+    if (what === "tour") { T.untell("yours/t1", "yours/t2", "yours/t4"); return C.move(C.keyOf(s), "yours/t1"); }
+    say(what === "hear" ? T.LINES.coderReport : T.LINES.designerReport);
+    return true;
+  }
   const done = B.press(id, { deps, hear, quiet: hush, tour: tourUp() });
   if (done !== null) return done;
   if (id === "web:signin" || id === "web:submit") {
@@ -574,6 +599,7 @@ const web = createServer((req, res) => {
       else if (b?.voice === "none") shellSpeaks = false; // the voice is switched off: no sound to wait for
       else if (b?.voice === "on" || b?.voice === "off") sounds(b.voice === "on", String(b.line ?? ""));
       else if (typeof b?.allow === "string") ok = allow(b.allow, true);
+      else if (b?.box) ok = box();
       else if (typeof b?.deny === "string") ok = allow(b.deny, false);
       else if (typeof b?.button === "string") ok = press(b.button);
       else if (b?.reset) await reset();

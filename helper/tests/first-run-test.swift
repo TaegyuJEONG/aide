@@ -38,6 +38,11 @@ struct Fake: UINode {
         """
     }
 
+    // tccd's real line from the mix-up of 2026-12-29
+    static func saved(_ service: String, _ app: String = PermCheck.me, _ type: String = "Modify") -> String {
+        "2026-12-29 10:17:15.648 Df tccd[175:7ea290] [com.apple.TCC:events] Publishing <TCCDEvent: type=\(type), service=\(service), identifier_type=Bundle ID, identifier=\(app)> to 0 subscribers: {\n}\n"
+    }
+
     static func permissions() {
         typealias A = PermCheck.Answer
         let no = A(accessibility: false, screen: false)
@@ -53,6 +58,10 @@ struct Fake: UINode {
         ok("another app's refusal is not ours", look(own: no, fresh: no, log: line("kTCCServiceScreenCapture", app: "dev.other.app")) == .init())
         ok("a switch that works is never called refused", look(own: no, fresh: A(accessibility: true, screen: true), log: line("kTCCServiceScreenCapture")) == .init(accessibility: true, screen: true))
         ok("log not readable: off, nothing claimed", look(own: no, fresh: nil, log: nil) == .init())
+        let daily = "dev.other.aide.helper", sc = "kTCCServiceScreenCapture"
+        ok("2026-12-29: my entry saved under another Aide's id is seen", PermCheck.savedElsewhere(.screen, in: saved(sc, daily)))
+        ok("saved under my own id: fine, also next to another app's", !PermCheck.savedElsewhere(.screen, in: saved(sc, daily) + saved(sc)))
+        ok("the other list, a removed entry or silence say nothing", !PermCheck.savedElsewhere(.screen, in: saved("kTCCServiceAccessibility", daily) + saved(sc, daily, "Delete")) && !PermCheck.savedElsewhere(.screen, in: ""))
 
         // the long-running app: what it writes for the welcome page
         var asked: [String] = [], quits = 0
@@ -62,6 +71,10 @@ struct Fake: UINode {
         Perms.promptUp = { promptShown }
         Perms.tidy = {}
         Perms.quit = { quits += 1 }
+        var forgets = 0, dropped: [PermCheck.Service] = [], canDrop = true
+        PermCheck.forgetPlaces = { forgets += 1 }        // never the Mac's own helper, never a real entry
+        PermCheck.dropOwn = { dropped.append($0); return canDrop }
+        Perms.savedAfter = 0.3
         PermCheck.own = { no }; PermCheck.fresh = { no }; PermCheck.log = { _ in "" }
         write("first-run.json", ["step": "see", "view": "scr", "started_at": "x"])
         Perms.start(); spin(0.5)
@@ -71,6 +84,7 @@ struct Fake: UINode {
         write("permissions-ask.json", ["ask": "screen", "at": Perms.iso.string(from: Date())])
         Perms.tick(); spin(0.3)
         ok("the page's ask goes to macOS once", asked == ["screen"])
+        ok("and the Mac's pop-up helper starts fresh before it", forgets == 1)
         ok("and does not look like a restart to the page", read("permissions.json")["at"] as? String == at)
         spin(1.6)
         ok("no box from the Mac: Aide opens the list itself", opened == ["screen"])
@@ -86,7 +100,30 @@ struct Fake: UINode {
         Perms.lastAsk = ""; Perms.start(); spin(0.3)
         ok("so \"Quit & Reopen\" does not bring the same box again", asked == ["screen"])
 
+        spin(1.6)                                        // the earlier ask has had its turn at the list
+        promptShown = false; opened = []
+        PermCheck.log = { _ in saved("kTCCServiceScreenCapture") }
+        Perms.took(.init(accessibility: true, screenRefused: true)); spin(0.3)
+        ok("old entry of my own: Aide removes it and asks again, and the page never says refused", dropped == [.screen] && asked == ["screen", "screen"] && read("permissions.json")["screen_refused"] as? Bool == false)
+        spin(1.6)
+        ok("and the list is shown again", opened == ["screen"] && forgets == 1)
+
+        PermCheck.log = { _ in saved("kTCCServiceScreenCapture", "dev.other.aide.helper") }
+        asked = []
+        write("permissions-ask.json", ["ask": "screen", "at": Perms.iso.string(from: Date().addingTimeInterval(2))])
+        Perms.tick(); spin(2.0)
+        ok("saved under another app's id: a fresh helper and one more ask, no more", asked == ["screen", "screen"] && forgets == 2)
+        Perms.took(.init(accessibility: true));
+        ok("still under another id: the page is told, so nobody is stuck", read("permissions.json")["screen_refused"] as? Bool == true)
+        PermCheck.log = { _ in "" }
+        write("permissions-ask.json", ["ask": "screen", "at": Perms.iso.string(from: Date().addingTimeInterval(3))])
+        Perms.tick(); spin(0.5); Perms.took(.init(accessibility: true)); Perms.took(.init(accessibility: true))
+        ok("Ask again clears that", read("permissions.json")["screen_refused"] as? Bool == false)
+        asked = ["screen"]
+
+        canDrop = false
         Perms.took(.init(accessibility: true, screenRefused: true))
+        ok("each list is cleared once only: after that the user is told", dropped == [.screen])
         ok("refused is written", read("permissions.json")["screen_refused"] as? Bool == true)
         Perms.took(.init(accessibility: true))
         ok("one clean look is not trusted", read("permissions.json")["screen_refused"] as? Bool == true && asked.count == 1)
@@ -95,6 +132,14 @@ struct Fake: UINode {
 
         Perms.took(.init(accessibility: true, screen: true))
         ok("switched on, Mac's restart box still open: not on yet, and the page asks for Quit & Reopen", read("permissions.json")["screen"] as? Bool == false && read("permissions.json")["screen_waits"] as? Bool == true && quits == 0)
+        ok("no box of the Mac seen yet: the page is not told of one", read("permissions.json")["reopen_box"] as? Bool == false)
+        Perms.box(true)
+        ok("the Mac's box is up: the page is told, so Aide asks for its button now", read("permissions.json")["reopen_box"] as? Bool == true)
+        Perms.lateSince = Date().addingTimeInterval(-Perms.lateAfter - 1)
+        Perms.took(.init(accessibility: true, screen: true))
+        ok("Aide never restarts itself under the open box", quits == 0)
+        Perms.box(false); Perms.took(.init(accessibility: true, screen: true))
+        ok("closed: the Mac gets a moment to do it", quits == 0 && read("permissions.json")["reopen_box"] as? Bool == false)
         Perms.lateSince = Date().addingTimeInterval(-Perms.lateAfter - 1)
         fnDown = true; Perms.took(.init(accessibility: true, screen: true)); fnDown = false
         ok("never while the user is talking", quits == 0)
@@ -131,7 +176,28 @@ struct Fake: UINode {
         ok("a row scrolled out of the window: nothing", SwitchFinder.all(in: window([row("Aide", false, 1500)])).isEmpty)
         ok("two rows named Aide: the one that is off", SwitchFinder.pick(SwitchFinder.all(in: window([row("Aide", true, 530), row("Aide", false, 572)])))?.frame == aide)
         ok("two that look the same: no guess", SwitchFinder.pick(SwitchFinder.all(in: window([row("Aide", false, 530), row("Aide", false, 572)]))) == nil)
+        // the Mac's box after the second switch, an alert sheet over the list
+        func sheet(_ title: String, _ buttons: [String], field: Bool = false) -> UINode {
+            Fake(role: "AXSheet", kids: [Fake(role: "AXImage"), Fake(role: "AXStaticText", name: title)] + buttons.map { Fake(role: "AXButton", name: $0) } + (field ? [Fake(role: "AXTextField")] : []))
+        }
+        func over(_ s: UINode) -> [UINode] { let w = window([row("Aide", true, 572)]) as! Fake; return [Fake(role: w.role, frame: w.frame, kids: w.kids + [s])] }
+        ok("the Quit & Reopen box is seen", ReopenBox.up(in: over(sheet("“Aide” may not be able to record the contents of your screen until it is quit.", ["Later", "Quit & Reopen"]))))
+        ok("in the Mac's own language too", ReopenBox.up(in: over(sheet("‘Aide’을(를) 종료할 때까지 화면 콘텐츠를 기록하지 못할 수 있습니다.", ["나중에", "종료 및 다시 열기"]))))
+        ok("no box: only the list, with Aide in it", !ReopenBox.up(in: [window([row("Aide", true, 572)])]))
+        ok("another app's box is not ours", !ReopenBox.up(in: over(sheet("“Zoom” may not be able to record the contents of your screen until it is quit.", ["Later", "Quit & Reopen"]))))
+        ok("the Mac's password box is not it", !ReopenBox.up(in: over(sheet("Privacy & Security wants to turn on Aide. Enter your password.", ["Cancel", "Modify Settings"], field: true))))
         let o = SwitchLabel.origin(aide, NSSize(width: 200, height: 100), mainHeight: 1440)
+        let scr = CGRect(x: 0, y: 0, width: 2560, height: 1400), pill = NSSize(width: 200, height: 40)
+        ok("no switch to ring: the guide sits under the window", SwitchLabel.dock(CGRect(x: 800, y: 200, width: 700, height: 600), pill, mainHeight: 1440, screen: scr) == NSPoint(x: 1050, y: 590))
+        ok("a window as high as the screen: inside its lower edge", scr.contains(CGRect(origin: SwitchLabel.dock(CGRect(x: 800, y: 40, width: 700, height: 1390), pill, mainHeight: 1440, screen: scr), size: pill)))
+        let t = Date()
+        ok("Aide's own Quit & Reopen box: only once the switch is on", !SwitchLabel.needsOwnBox(waitsSince: nil) && !SwitchLabel.needsOwnBox(waitsSince: t, now: t) && SwitchLabel.needsOwnBox(waitsSince: t, now: t.addingTimeInterval(SwitchLabel.ownBoxAfter)))
+        let (b, side) = SwitchLabel.beside(CGRect(x: 53, y: 85, width: 740, height: 923), { _ in pill }, mainHeight: 1080, screen: CGRect(x: 0, y: 0, width: 1855, height: 1050), taken: 430)
+        ok("the user's own screen, 2026-12-29: the guide stands right of the list", b == NSPoint(x: 805, y: 805) && side == -1)
+        ok("Settings at the right edge, by Aide's card: left of the list", SwitchLabel.beside(CGRect(x: 900, y: 85, width: 740, height: 923), { _ in pill }, mainHeight: 1080, screen: CGRect(x: 0, y: 0, width: 1855, height: 1050), taken: 430).1 == 1)
+        let mine = SwitchLabel.firstSwitch(in: CGRect(x: 53, y: 445, width: 740, height: 923))
+        ok("first switch, not readable yet: the ring goes on the list's first row", mine.map { $0.midX == 744.5 && $0.midY == 600 } == true)
+        ok("a window of another width: no ring", SwitchLabel.firstSwitch(in: CGRect(x: 0, y: 0, width: 900, height: 700)) == nil)
         ok("the ring sits around the switch", o.x + SwitchLabel.margin + SwitchLabel.ring.width / 2 == aide.midX && 1440 - (o.y + 50) == aide.midY)
     }
 
@@ -194,7 +260,7 @@ struct Fake: UINode {
             let one = offscreen(ZStack { (dark ? Color(red: 0.17, green: 0.18, blue: 0.25) : Color.white); KeyHintView(big: false) }, NSSize(width: 240, height: 160))
             spin(0.6); save(k, "keys-big-\(name)"); save(one, "keys-small-\(name)")
         }
-        let l = offscreen(ZStack { Color(white: 0.93); VStack { SwitchLabelView(on: false); SwitchLabelView(on: true) } }, NSSize(width: 320, height: 260))
+        let l = offscreen(ZStack { Color(white: 0.93); VStack { SwitchLabelView(on: false); SwitchLabelView(on: true); DockLabelView(title: "Turn on Aide", small: "Switch 1 of 2. Find Aide in this list", side: -1); RestartBoxView {} } }, NSSize(width: 340, height: 600))
         spin(0.4); save(l, "switch-label")
     }
 

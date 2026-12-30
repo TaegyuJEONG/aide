@@ -4,7 +4,7 @@
   "places": {
     "me": ["나", "You"],
     "me/taste": ["스킬 › 내 음악", "Your music"],
-    "rules": ["에이드 공통 규칙", "Aide's own rules"],
+    "rules": ["모두가 따르는 규칙", "Rules every agent follows"],
     "project": ["프로젝트", "Projects"],
     "project/rules": ["프로젝트 › 규칙", "Rules of each project"],
     "project/jobsearch/profile": ["지원자 프로필", "Applicant profile"],

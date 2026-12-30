@@ -27,8 +27,9 @@ from cc.later import LaterStore
 from cc.backlog import BacklogStore
 from cc import instr, memuse, memview, running
 from cc import firstrun
+from cc import agents
 from cc import fundraising
-from cc import ownprojects
+from cc import memsuggest, ownprojects
 from cc import demo  # first-run example: the demo form and the example board cards (cc/demo.py)
 from cc import packs as aide_packs
 from cc.ideas import STAGES as IDEA_STAGES, IdeaStore, task_from
@@ -329,15 +330,20 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/welcome", "/welcome/"):
             return self._send(200, WELCOME_HTML.read_bytes(), "text/html")
         if url.path == "/api/fundraising/state":  # Fundraising: the example project's profile, answers, programs, shortlist, backlog (cc/fundraising.py)
-            return self._send(200, fundraising.state(aide.aide_home()[0], backlog.list()))
+            return self._send(200, fundraising.sample() if "sample=1" in url.query.split("&") else fundraising.state(aide.aide_home()[0], backlog.list()))
         if url.path.startswith("/demo/"):  # the example application form (cc/demo/) for first-run steps 6-12
             name = url.path[len("/demo/"):]
             hit = demo.page(name)
             return self._send(200, hit[0], hit[1]) if hit else self._send(404, {"error": "not found"})
+        if url.path == "/api/firstrun/picker":  # the last page's projects (cc/firstrun.py picker)
+            return self._send(200, firstrun.listed(aide.aide_home()[0], "github=1" in url.query.split("&")))
+        if url.path == "/api/firstrun/meet":  # after the pick: the part of the project Aide is naming (cc/meet.js)
+            return self._send(200, firstrun.meet(aide.aide_home()[0]))
         if url.path == "/api/firstrun":
             home = aide.aide_home()[0]
+            firstrun.read_ahead(home)
             return self._send(200, firstrun.beat(home) if "beat=1" in url.query.split("&") else firstrun.view(home))
-        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/project-tab.js", "/first-bar.js", "/first-nav.js", "/clock.js", "/welcome-ring.js", "/agenttree.js", "/agenttree.css"):  # Storage and use under Aide › Memory (cc/memuse.js)
+        if url.path in ("/memuse.js", "/memuse.css", "/aide-lang.js", "/fundraising.js", "/project-tab.js", "/first-bar.js", "/first-nav.js", "/clock.js", "/welcome-ring.js", "/agenttree.js", "/agenttree.css", "/agents.js", "/agents.css", "/meet.js"):  # Storage and use under Aide › Memory (cc/memuse.js)
             return self._send(200, (ROOT / "cc" / url.path[1:]).read_bytes(), "text/css" if url.path.endswith(".css") else "text/javascript")
         if url.path in ("/docs", "/docs/"):
             return self._send(200, page(DOCS_HTML), "text/html")
@@ -346,6 +352,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"stale": names, "changes": running.changes(names)})
         if url.path == "/api/docs":
             return self._send(200, docs_list())
+        if agents.HAT.match(url.path):  # the agents' hats, the same pictures as on Aide's cards (cc/agents.py)
+            hat = agents.HATS / f"{agents.HAT.match(url.path)[1]}-rest.png"
+            return self._send(200, hat.read_bytes(), "image/png") if hat.is_file() else self._send(404, {"error": "no such hat"})
+        if url.path == "/api/aide/agents":  # each agent's job, folders and tools; read only here (cc/agents.py)
+            return self._send(200, agents.view())
         if re.fullmatch(r"/figures/gat-[a-z]+-(rest|think)\.webp", url.path):  # the agents' faces (project-tab.js)
             face = Path(__file__).resolve().parents[2] / "scripts/preview" / url.path[1:]
             if face.is_file():
@@ -393,6 +404,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, aide_packs.all_packs())
         if url.path == "/api/own-projects":  # the tabs of the user's own projects, read only (cc/ownprojects.py)
             return self._send(200, ownprojects.projects(aide.aide_home()[0]))
+        if url.path == "/api/own-projects/suggest":  # what a project's past chats suggest to remember; the first look reads them (cc/memsuggest.py)
+            if not self._own_page():
+                return self._send(403, {"error": "forbidden"})
+            q = parse_qs(url.query)
+            try:
+                return self._send(200, memsuggest.view(aide.aide_home()[0], q.get("id", [""])[0], q.get("again", [""])[0] == "1"))
+            except KeyError as e:
+                return self._send(404, {"error": str(e).strip("'")})
         if url.path == "/api/services":
             return self._send(200, services.manifests())
         if url.path.startswith("/api/services/"):
@@ -412,14 +431,22 @@ class Handler(BaseHTTPRequestHandler):
         return urlparse("//" + host).hostname in ("127.0.0.1", "localhost") and not (origin and urlparse(origin).netloc != host) \
             and self.headers.get("Sec-Fetch-Site") != "cross-site"
 
+    def _sample_sources(self):
+        """Data sources is a made-up list from the first moment of the walk until it ends, never the user's own."""
+        return os.environ.get("VS_SAMPLE") == "1" or firstrun.active(aide.aide_home()[0])
+
     def _aide_get(self, name):
         if name == "status":
             return self._send(200, aide.status())
         if name == "history":
             return self._send(200, aide.history())
-        if name in ("tree", "skills", "connectors") and os.environ.get("VS_SAMPLE") == "1":  # the sample walk's example data
+        # the walk's example data
+        if name in ("tree", "skills") and (os.environ.get("VS_SAMPLE") == "1" or firstrun.example(aide.aide_home()[0])):
             from cc import demosample
-            return self._send(200, demosample.tree(aide.aide_home()[0]) if name == "tree" else getattr(demosample, name)())
+            return self._send(200, demosample.tree(aide.aide_home()[0]) if name == "tree" else demosample.skills())
+        if name == "connectors" and self._sample_sources():
+            from cc import demosample
+            return self._send(200, demosample.connectors())
         if name == "settings":
             return self._send(200, aide.settings())
         if name == "connectors":
@@ -574,7 +601,11 @@ class Handler(BaseHTTPRequestHandler):
                 if origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1"):
                     return self._send(403, {"error": "forbidden"})
                 try:
-                    return self._send(200, firstrun.change(aide.aide_home()[0], body))
+                    home = aide.aide_home()[0]
+                    r = firstrun.change(home, body)
+                    if demo.left(home) and not firstrun.example(home):  # the walk was left or got past its example: nothing of it stays
+                        demo.board(home, {"phase": "clear"})
+                    return self._send(200, r)
                 except KeyError as e:
                     return self._send(400, {"error": str(e).strip("'")})
             if url.path == "/api/firstrun/ask":  # "Show me the switch": Aide's helper asks macOS (cc/firstrun.py ask_mac)
@@ -666,6 +697,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, services.pipeline_action(*url.path.split("/")[3:5], body))
             if url.path.startswith("/api/services/") and len(url.path.split("/")) == 5:
                 return self._send(200, services.pipeline_write(*url.path.split("/")[3:], body))
+            if url.path == "/api/own-projects/suggest":  # Keep or No on a suggested memory: only this page may write it (cc/memsuggest.py)
+                if not self._own_page() or not self.headers.get("Content-Type", "").startswith("application/json"):
+                    return self._send(403, {"error": "forbidden"})
+                try:
+                    return self._send(200, memsuggest.decide(aide.aide_home()[0], body))
+                except KeyError as e:
+                    return self._send(404, {"error": str(e).strip("'")})
             if url.path == "/api/aide/memory" and "replacement" in body:
                 # a dictation fix added or removed on the memory map (cc/memuse.py): it changes what Aide hears the user
                 # say, so only this page may write it
@@ -752,6 +790,9 @@ class Handler(BaseHTTPRequestHandler):
                         (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
                     return self._send(403, {"error": "forbidden"})
                 if url.path == "/api/aide/connectors":
+                    if self._sample_sources():
+                        from cc import demosample
+                        return self._send(200, demosample.connectors())
                     return self._send(200, aide.connectors(refresh=True))
                 if url.path == "/api/aide/tour-report":  # Report that the screen changed (aide 12.26a)
                     return self._send(200, aide.set_tour_report(body))
@@ -762,6 +803,13 @@ class Handler(BaseHTTPRequestHandler):
                         (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
                     return self._send(403, {"error": "forbidden"})
                 return self._send(200, demo.board(aide.aide_home()[0], body))
+            if url.path == "/api/demo/wire":  # the example form in Aide's own browser and the welcome page (cc/demo.py wire)
+                origin = self.headers.get("Origin") or ""
+                if not self.headers.get("Content-Type", "").startswith("application/json") or \
+                        (origin and urlparse(origin).hostname not in ("localhost", "127.0.0.1")):
+                    return self._send(403, {"error": "forbidden"})
+                s = firstrun.state(aide.aide_home()[0]) if body.get("side") == "form" else {}
+                return self._send(200, demo.wire(body, bool(s.get("paused_at") or s.get("left_at"))))
             if url.path == "/api/work-board/later":  # The Later column: add, Now (one), run all, move running work to Later
                 origin = self.headers.get("Origin") or ""
                 if not self.headers.get("Content-Type", "").startswith("application/json") or \
@@ -843,7 +891,7 @@ def main():
     threading.Thread(target=sessions.index, daemon=True).start()
     threading.Thread(target=_watch_loop, daemon=True).start()
     if os.environ.get("VS_SAMPLE") != "1" and firstrun.active(aide.aide_home()[0]):
-        aide.connectors()  # asked now: the first run shows Data sources a minute or two later
+        aide.connectors()  # asked now, so the real list is ready when the walk ends
     server = Server(("127.0.0.1", args.port), Handler)
     if args.port == 8800 or os.environ.get("AIDE_RUNNING_FILE"):  # A test server does not overwrite the running server's record
         running.record()

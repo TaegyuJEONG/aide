@@ -172,7 +172,6 @@
     const j = r.job;
     if (REAL.busy?.id === p.id) return `<div class="fr-job" role="status"><p>${REAL.busy.late ? "Aide is not answering. Open Aide, then press again." : "Asking Aide\u2026"}</p></div>`;
     if (!j || j.program !== p.id || j.phase === "done" || j.phase === "undone") return "";
-    if (j.phase === "failed" && document.body.classList.contains("first-bar")) return ""; // Aide's bar says it, with the ways on
     const stop = `<button type="button" class="fr-b text" data-do="stop">Stop</button>`, say = `<p><b>Aide:</b> ${esc(j.say)}</p>`;
     let body = "";
     if (j.phase === "failed") body = "";
@@ -401,8 +400,8 @@
     nav.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === view && !own));
   }
   const view = () => { const b = FR.last?.box; return b?.isConnected && ["fundraising/programs", "fundraising/material"].includes(b.dataset.view) ? b.querySelector("#fr-real, #fr-mat") : null; };
-  /** How much of the page's foot a fixed bar covers */
-  const covered = () => { const b = document.getElementById("first-bar"), x = b?.getClientRects().length ? b.getBoundingClientRect() : null; return x && x.height && x.left < innerWidth / 2 ? Math.max(0, innerHeight - x.top) : 0; };
+  /** How much of the page's foot the first run's step bar covers */
+  const covered = () => { const b = document.getElementById("first-nav"), x = b?.getClientRects().length ? b.getBoundingClientRect() : null; return x && x.height && x.left < innerWidth / 2 ? Math.max(0, innerHeight - x.top) : 0; };
   /** The row Aide is working on, or asks about, is never off the screen or under that bar */
   function inSight(el) {
     const low = covered(); el.style.setProperty("--fr-foot", `${low}px`);
@@ -476,7 +475,7 @@
         redraw(); REAL.seen = now;
       }
     } catch (_) { /* the server is starting again: the next look tries once more */ }
-    REAL.timer = setTimeout(look, document.body.classList.contains("first-bar") ? 300 : REAL.busy || jobOn(FR.last.r) ? 500 : 3000);
+    REAL.timer = setTimeout(look, document.body.classList.contains("first-job") ? 300 : REAL.busy || jobOn(FR.last.r) ? 500 : 3000);
   }
   async function press(id, body) {
     REAL.error = null; REAL.said = body.do === "things" && !inThings(FR.last.r.job); // Aide's answer to a change on the saved rows is shown there

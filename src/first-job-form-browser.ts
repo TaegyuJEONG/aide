@@ -201,6 +201,20 @@ export async function openTab(url: string, have?: string): Promise<{ tab: Tab; w
   const r = await call("Page.navigate", { url }, s.id, 30_000).catch((e) => ({ errorText: String(e.message) }));
   return { tab: { target }, why: r.errorText ?? "" };
 }
+/** A window of its own for a page of Aide's (the practice form, first-run-window.ts), made behind what is in front. One that is
+ *  open already is used again. Nothing is attached to it. */
+export async function openWindow(url: string, mine: (url: string) => boolean): Promise<Tab> {
+  await browser();
+  const have = (await call("Target.getTargets")).targetInfos.find((t: any) => t.type === "page" && mine(t.url));
+  return { target: have?.targetId ?? (await call("Target.createTarget", { url, newWindow: true, background: true })).targetId };
+}
+export async function placeWindow(tab: Tab, b: { x: number; y: number; w: number; h: number }) {
+  const w = await call("Browser.getWindowForTarget", { targetId: tab.target });
+  if (w.bounds?.windowState && w.bounds.windowState !== "normal") await call("Browser.setWindowBounds", { windowId: w.windowId, bounds: { windowState: "normal" } });
+  await call("Browser.setWindowBounds", { windowId: w.windowId, bounds: { left: b.x, top: b.y, width: b.w, height: b.h } });
+}
+export const closeWindow = (tab: Tab) => call("Target.closeTarget", { targetId: tab.target }).catch(() => {});
+
 /** Is the tab still there (the user may have closed the window, or quit the browser)? */
 export async function there(tab: Tab): Promise<boolean> {
   try { return (await call("Target.getTargets")).targetInfos.some((t: any) => t.targetId === tab.target); } catch { return false; }

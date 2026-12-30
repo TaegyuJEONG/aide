@@ -2,7 +2,7 @@
 // tts/server.py is started once, and for each answer a WAV is made and played with afplay.
 // If Supertonic cannot be used, the macOS voice (say) stands in.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
@@ -15,6 +15,8 @@ import { VoiceLine } from "./voice-line.js";
 
 const PY = resolve("tts/.venv/bin/python");
 const OUT_DIR = resolve(process.env.HOME ?? "", "Library/Caches/aide/tts");
+/** Lines made ahead (prepare below): kept on disk over restarts */
+const LINES_DIR = resolve(OUT_DIR, "..", "voice-lines");
 
 let server: ChildProcess | null = null;
 let ready = false;
@@ -27,7 +29,13 @@ const mostlyKorean = (text: string) => { const ko = text.match(/[가-힣]/g)?.le
  *  Hangul is mixed in, otherwise English. */
 export const langOf = (text: string, korean = false) => (isEn() ? (korean && mostlyKorean(text) ? "ko" : "en") : /[가-힣]/.test(text) ? "ko" : "en");
 /** What the voice is given: the English voice gets Latin letters only (src/latin.ts); the screen keeps the text as written */
-export const sounded = (text: string, lang: string) => (isEn() && lang === "en" ? latin(text) : pronounce(text));
+export const sounded = (text: string, lang: string) => {
+  const t = isEn() && lang === "en" ? latin(text) : pronounce(text);
+  return lang === "en" ? english(t) : t;
+};
+/** Names the English voice reads wrong, respelled for the ear only: "Aide" came out as "A-I-de" (2026-12-28). It is the
+ *  English word "aid". */
+const english = (t: string) => t.replace(/\b([Aa])ide\b/g, "$1id").replace(/\bAIDE\b/g, "Aid");
 
 export function startVoice(onLog: (s: string) => void = () => {}) {
   if (process.env.VS_MUTE || !existsSync(PY)) {
@@ -36,8 +44,11 @@ export function startVoice(onLog: (s: string) => void = () => {}) {
   }
   rmSync(OUT_DIR, { recursive: true, force: true }); // Clean up voice files piled up from before
   mkdirSync(OUT_DIR, { recursive: true });
+  readLines();
   startPlayer(onLog);
-  server = spawn(PY, [resolve("tts/server.py")], { stdio: ["pipe", "pipe", "ignore"] });
+  // Two threads for the model, not one per core: its threads spin, and on a busy Mac eight of them took 3 to 5 times as long
+  // as two (2026-12-28: median 2.9 to 5 s against 1.2 to 1.7 s a sentence; on a quiet Mac they are about the same)
+  server = spawn(PY, [resolve("tts/server.py")], { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, SUPERTONIC_INTRA_OP_THREADS: process.env.SUPERTONIC_INTRA_OP_THREADS ?? "2" } });
   createInterface({ input: server.stdout! }).on("line", (line) => {
     let msg: any;
     try {
@@ -54,6 +65,8 @@ export function startVoice(onLog: (s: string) => void = () => {}) {
   server.on("exit", () => {
     ready = false;
     server = null;
+    for (const j of [...(flying ? [flying] : []), ...jobs]) for (const w of j.waits.splice(0)) w(null); // and so does what waited to be made
+    jobs = []; flying = null; waiting.length = 0;
     for (const w of readyWaiters.splice(0)) w(); // Speech that was waiting goes to say
   });
   process.on("exit", () => server?.kill());
@@ -99,17 +112,97 @@ function whenReady(): Promise<boolean> {
 // When the computer was busy with other work, the same sentence took more than 2 times as long: when splitting an answer into pieces, cut this much shorter so there are no gaps between pieces.
 let load = 1.5;
 export const synthLoad = () => Math.min(2.5, Math.max(1.2, load));
-export function synth(text: string, lang: string): Promise<Wav | null> {
-  if (server && !ready) return whenReady().then((ok) => (ok ? synth(text, lang) : null));
-  if (!server || !ready) return Promise.resolve(null);
+// The model makes one sentence at a time, so the waiting ones are kept here, not in its input: what is to be said now goes
+// before what is only made ahead, and Pause, Back or Stop can take back what has not been made (2026-12-28: every sentence
+// of a cut line was still made, and the next line waited behind them).
+type Job = { key: string; text: string; lang: string; speed: number; /** someone waits to say it */ urgent: boolean; /** made ahead: kept on disk */ keep: boolean; waits: ((w: Wav | null) => void)[] };
+let jobs: Job[] = [], flying: Job | null = null, stops = 0;
+const made = new Map<string, Wav>();
+let engine = "";
+/** What a sound file depends on: the server's own code, the voices, the speed and the words given to the model */
+function keyOf(text: string, lang: string) {
+  engine ||= existsSync(resolve("tts/server.py")) ? readFileSync(resolve("tts/server.py"), "utf8") : " ";
+  return createHash("sha1").update([engine, process.env.VS_VOICE_EN, process.env.VS_VOICE_KO, speed, lang, sounded(text, lang)].join("|")).digest("hex");
+}
+function readLines() {
+  mkdirSync(LINES_DIR, { recursive: true });
+  made.clear();
+  for (const f of readdirSync(LINES_DIR)) {
+    const out = resolve(LINES_DIR, f), m = f.match(/^([0-9a-f]{40})-(\d+)\.wav$/);
+    try {
+      if (!m || Date.now() - statSync(out).mtimeMs > 14 * 86_400_000) rmSync(out, { force: true }); // not used for two weeks
+      else made.set(m[1], { out, speechMs: Number(m[2]) });
+    } catch {}
+  }
+}
+function ready_(key: string): Wav | null {
+  const w = made.get(key);
+  if (!w) return null;
+  try { utimesSync(w.out, new Date(), new Date()); return w; } catch { made.delete(key); return null; }
+}
+function pump() {
+  if (flying || !server || !ready) return;
+  const i = Math.max(0, jobs.findIndex((j) => j.urgent));
+  const job = jobs.splice(i, 1)[0];
+  if (!job) return;
+  flying = job;
   const out = resolve(OUT_DIR, `say-${Date.now()}-${seq++}.wav`);
-  return new Promise((res) => {
-    waiting.push((m) => {
-      if (m.ok && Number(m.ms) > 0) load = load * 0.7 + (Number(m.ms) / baseSynthMs(text)) * 0.3;
-      res(m.ok ? { out: m.out, speechMs: Number(m.speech_ms) || 0 } : null);
-    });
-    server!.stdin!.write(JSON.stringify({ text: sounded(text, lang), lang, out, speed }) + "\n"); // Changes only the text used for sound (src/pronounce.ts, src/latin.ts)
+  waiting.push((m) => {
+    flying = null;
+    if (m.ok && Number(m.ms) > 0) load = load * 0.7 + (Number(m.ms) / baseSynthMs(job.text)) * 0.3;
+    let got: Wav | null = m.ok ? { out: m.out, speechMs: Number(m.speech_ms) || 0 } : null;
+    if (got && job.keep) {
+      const kept = resolve(LINES_DIR, `${job.key}-${got.speechMs}.wav`);
+      try { renameSync(got.out, kept); got = { ...got, out: kept }; made.set(job.key, got); } catch {}
+    }
+    if (got && !job.keep && !job.waits.length) { try { unlinkSync(got.out); } catch {} } // taken back while it was made
+    for (const w of job.waits) w(got);
+    pump();
   });
+  server.stdin!.write(JSON.stringify({ text: sounded(job.text, job.lang), lang: job.lang, out, speed: job.speed }) + "\n"); // Changes only the text used for sound (src/pronounce.ts, src/latin.ts)
+}
+export function synth(text: string, lang: string): Promise<Wav | null> {
+  if (server && !ready) { const at = stops; return whenReady().then((ok) => (ok && at === stops ? synth(text, lang) : null)); }
+  if (!server || !ready) return Promise.resolve(null);
+  const key = keyOf(text, lang), have = ready_(key);
+  if (have) return Promise.resolve(have);
+  return new Promise((res) => {
+    // only a file that is kept can serve two askers: any other one is deleted once it has played
+    let job = [flying, ...jobs].find((j) => j?.key === key && j.keep);
+    if (!job) jobs.push((job = { key, text, lang, speed, urgent: true, keep: false, waits: [] }));
+    job.urgent = true;
+    job.waits.push(res);
+    pump();
+  });
+}
+
+/** Makes the sound of sentences that will be said, ahead of time, in this order, behind whatever is being said. The list
+ *  takes the place of the one before it. Nothing is played: synth() finds the file when the sentence is said. */
+export function prepare(texts: string[]) {
+  if (!server) return;
+  if (!ready) { void whenReady().then((ok) => ok && prepare(texts)); return; }
+  jobs = jobs.filter((j) => j.urgent);
+  for (const t of texts) {
+    const text = t.replace(/[*_`#]/g, "").trim();
+    if (!text) continue;
+    const lang = langOf(text), key = keyOf(text, lang);
+    if (ready_(key)) continue;
+    const job = flying?.key === key ? flying : jobs.find((j) => j.key === key);
+    if (job) job.keep = true;
+    else jobs.push({ key, text, lang, speed, urgent: false, keep: true, waits: [] });
+  }
+  pump();
+}
+
+/** Stop: what waited to be said and is not made yet is not made for that any more */
+function takeBack() {
+  stops++;
+  for (const j of [...jobs, ...(flying ? [flying] : [])]) {
+    if (!j.urgent) continue;
+    j.urgent = false;
+    for (const w of j.waits.splice(0)) w(null);
+  }
+  jobs = jobs.filter((j) => j.keep);
 }
 
 // A queue per sentence: as soon as a sentence arrives, start making its audio (ahead of time), and play them in order, in a single line.
@@ -119,6 +212,8 @@ export function synth(text: string, lang: string): Promise<Wav | null> {
 // The voice goes out in a single line only (2026-12-09, two sentences sounded at once): queue them in the one and only player (tts/player.swift),
 // and only when it is not available, launch afplay one at a time. Rules and reasons: src/voice-line.ts
 const LEAD = 450;
+/** The first run's lines: the screen already stands and the card changes as they start, so the text needs less of a head start */
+export const WALK_LEAD = 150;
 let onStart: ((text: string, speechMs: number, startAt: number) => void) | null = null;
 /** Called when the sound of one sentence starts (for the first sentence, LEAD earlier than that). speechMs: how long the speech of that sentence lasts (0 if unknown), startAt: the time the sound starts (epoch ms) */
 export function onSentenceStart(cb: (text: string, speechMs: number, startAt: number) => void) {
@@ -199,14 +294,14 @@ const line = new VoiceLine({
   },
   onStart: (text, ms, at) => { timing(text, ms, at); onStart?.(text, ms, at); },
   // Voice files are temporary files for playback, so they are deleted once played (the conversation remains as text)
-  drop: (path) => { try { unlinkSync(path); } catch {} },
+  drop: (path) => { if (!path.startsWith(LINES_DIR)) try { unlinkSync(path); } catch {} },
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
 }, LEAD);
 
 /** Puts one sentence in the queue. Does not cut off the previous speech; speaks after it. */
 const koreanSaid = new Set<string>();
-export function enqueue(text: string, o: { korean?: boolean } = {}) {
+export function enqueue(text: string, o: { korean?: boolean; lead?: number } = {}) {
   const clean = text.replace(/[*_`#]/g, "").trim();
   if (!clean) return;
   if (o.korean) koreanSaid.add(clean); else koreanSaid.delete(clean);
@@ -216,7 +311,7 @@ export function enqueue(text: string, o: { korean?: boolean } = {}) {
   const t0 = Date.now();
   const wav = synth(clean, lang);
   void wav.then(() => { madeMs.set(clean, Date.now() - t0); if (madeMs.size > 50) madeMs.delete(madeMs.keys().next().value!); });
-  line.push({ id: ++seqId, text: clean, wav, first });
+  line.push({ id: ++seqId, text: clean, wav, first, lead: o.lead });
 }
 
 /** Called once when the whole queue has been spoken */
@@ -234,6 +329,7 @@ export function speak(text: string, onDone: () => void) {
 export function stop() {
   if (line.speaking()) console.log(`  (voice stop requested: ${String(new Error().stack ?? "").split("\n").slice(2, 5).map((x) => x.trim().replace(/^at /, "")).join(" ← ")})`);
   line.stop();
+  takeBack();
 }
 
 export const isSpeaking = () => line.speaking();

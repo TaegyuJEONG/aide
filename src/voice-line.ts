@@ -8,7 +8,7 @@
 //   - The two never mix: nothing is launched separately while the single player still has sentences left, and nothing goes into the player while a separately launched one is running.
 // Test: scripts/test-voice-one.mts (with a fake player, counts that there are no "two sounding at once")
 export type Got = { out: string; speechMs: number } | null;
-export type LineItem = { id: number; text: string; wav: Promise<Got>; first: boolean };
+export type LineItem = { id: number; text: string; wav: Promise<Got>; first: boolean; /** ms the box is ahead of a first sentence's sound, when not the usual */ lead?: number };
 export interface Player { play(id: number, path: string): void; stop(): void }
 export interface Solo { done: Promise<void>; kill(): void }
 export interface LineOut {
@@ -100,8 +100,9 @@ export class VoiceLine {
         // The first sentence of an utterance: shown in the box first, then the sound is made after waiting LEAD (src/voice.ts LEAD)
         const lead = item.first && !this.inPlayer.size;
         if (lead) {
-          this.o.onStart(item.text, got?.speechMs ?? 0, this.o.now() + this.lead);
-          await this.o.sleep(this.lead);
+          const head = item.lead ?? this.lead;
+          this.o.onStart(item.text, got?.speechMs ?? 0, this.o.now() + head);
+          await this.o.sleep(head);
           if (my !== this.gen) { if (got) this.o.drop(got.out); return; }
         }
         if (p && got) {

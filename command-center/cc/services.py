@@ -107,9 +107,11 @@ def _all():
 
 
 def manifests():
-    """Every service, without server-only keys, in display order."""
+    """Every service, without server-only keys, in display order. Program Apply is listed only where its project is there."""
     out = []
     for m in _all():
+        if m["id"] == "fundraising" and not (_home() / "projects" / "fundraising" / "project.json").is_file():
+            continue
         views = [{k: v for k, v in view.items() if k not in ("provider", "sync", "actions", "reads")} for view in m["views"]]
         out.append({**{k: v for k, v in m.items() if not k.startswith("_")}, "views": views})
     return out

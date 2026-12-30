@@ -8,7 +8,7 @@
 //   POST /api/memory {pack,index,text}  fix one memo line (empty text deletes it)
 //   POST /api/hear  {text}  one remark as typed text instead of speech (automatic rehearsal check, later the Command Center input field)
 //   POST /api/reset  return conversation state and stage to the beginning; if the rehearsal ledger is on, also revert what was left behind (records, to-dos, sent replies)
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { openCommandCenter } from "./open-cc.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
@@ -33,13 +33,15 @@ export function startDashboard(h: Handlers) {
   // The commit at startup (src/running.ts). One launched on another port for testing doesn't overwrite the running Aide's record
   if (DASHBOARD_PORT === 8820 || process.env.AIDE_RUNNING_FILE) recordRunning();
   const html = resolve("dashboard/index.html");
-  const server = createServer((req, res) => {
+  const answer = (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
 
     if (url.pathname === "/mcp") return void handleMcp(req, res);
     if (url.pathname.startsWith("/mcp/")) return void handleMcp(req, res, decodeURIComponent(url.pathname.slice(5)));
 
     if (url.pathname === "/") {
+      // an installed copy comes without this page (its screen is Command Center)
+      if (!existsSync(html)) return res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Aide is running. There is no page here.");
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       return res.end(readFileSync(html)); // Read it every time, so that edits take effect with just a refresh
     }
@@ -301,6 +303,14 @@ export function startDashboard(h: Handlers) {
     }
 
     res.writeHead(404).end();
+  };
+  // A request that cannot be answered fails alone: thrown out of here it would take the whole of Aide down (2026-12-29)
+  const server = createServer((req, res) => {
+    try { answer(req, res); } catch (e) {
+      console.error(`  (local server: ${req.method} request failed: ${(e as Error)?.message ?? e})`);
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    }
   });
   server.listen(DASHBOARD_PORT, "127.0.0.1");
   return `http://127.0.0.1:${DASHBOARD_PORT}`;

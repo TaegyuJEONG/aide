@@ -1,0 +1,25 @@
+{
+ "about": "Plain names for the tools on Command Center's Agents page (command-center cc/agents.py). Labels only: nothing is switched on or off here. tools: exact names, or a start ending in *.",
+ "groups": [
+  {"id": "run", "en": "Run commands", "ko": "명령 실행", "does_en": "Starts apps, runs tests and saves finished work", "does_ko": "앱을 켜고, 시험을 돌리고, 끝난 일을 저장해요", "without_en": "It can't test or save its work without this.", "without_ko": "이것이 없으면 시험과 저장을 못 해요.", "tools": ["Bash", "BashOutput", "KillShell", "Monitor"], "via": ["mac"]},
+  {"id": "read", "en": "Read files", "ko": "파일 읽기", "does_en": "Opens files and pictures", "does_ko": "파일과 사진을 열어 봐요", "tools": ["Read"], "via": ["run"]},
+  {"id": "edit", "en": "Make and edit files", "ko": "파일 만들기·고치기", "does_en": "Writes new files and changes old ones", "does_ko": "새 파일을 쓰고 있는 파일을 고쳐요", "tools": ["Write", "Edit", "MultiEdit", "NotebookEdit"], "via": ["run"]},
+  {"id": "find", "en": "Search files", "ko": "파일에서 찾기", "does_en": "Finds words and files in your folders", "does_ko": "폴더에서 글과 파일을 찾아요", "tools": ["Glob", "Grep"], "via": ["run"]},
+  {"id": "web", "en": "Search the web", "ko": "웹 검색", "does_en": "Looks things up online", "does_ko": "인터넷에서 찾아봐요", "tools": ["WebSearch"], "via": ["browser"]},
+  {"id": "page", "en": "Read web pages", "ko": "웹 페이지 읽기", "does_en": "Opens a link and reads it", "does_ko": "링크를 열어 읽어요", "tools": ["WebFetch"], "via": ["run", "browser"]},
+  {"id": "browser", "en": "Use a browser", "ko": "브라우저 쓰기", "does_en": "Clicks and types in Aide's own Chrome. Never sends or pays", "does_ko": "에이드 전용 크롬에서 누르고 써요. 보내기와 결제는 안 해요", "tools": ["mcp__aide__browse"]},
+  {"id": "see", "en": "See your screen", "ko": "화면 보기", "does_en": "Looks at what you are looking at", "does_ko": "지금 보는 화면을 같이 봐요", "tools": ["mcp__aide__look"]},
+  {"id": "mac", "en": "Control Mac apps", "ko": "맥 앱 다루기", "does_en": "Clicks and reads in apps, opens apps, plays music", "does_ko": "앱에서 누르고 읽고, 앱을 열고, 음악을 틀어요", "tools": ["mcp__aide__mac_script", "mcp__aide__skill"], "via": ["run"]},
+  {"id": "past", "en": "Read past chats", "ko": "지난 대화 읽기", "does_en": "Looks up what was said and done before", "does_ko": "전에 나눈 말과 한 일을 찾아봐요", "tools": ["mcp__aide__read_session", "mcp__aide__recall", "mcp__aide__read_entry"], "via": ["run", "read"]},
+  {"id": "remember", "en": "Save to memory", "ko": "기억에 남기기", "does_en": "Keeps what you asked it to remember", "does_ko": "기억해 달라고 한 것을 남겨요", "tools": ["mcp__aide__remember"]},
+  {"id": "team", "en": "Get help from other agents", "ko": "다른 에이전트에게 맡기기", "does_en": "Hands parts of the work on. Each agent keeps its own switches", "does_ko": "일을 나눠 맡겨요. 에이전트마다 자기 스위치를 따라요", "tools": ["Agent", "Task", "SendMessage", "ListAgents", "Workflow"]},
+  {"id": "services", "en": "Connected services", "ko": "연결한 서비스", "does_en": "Gmail, Calendar and others you connected. Reads and drafts only", "does_ko": "Gmail, 캘린더처럼 연결한 서비스. 읽기와 초안만 해요", "tools": ["mcp__*", "ListMcpResourcesTool", "ReadMcpResourceTool", "ReadMcpResourceDirTool"]},
+  {"id": "timers", "en": "Timers and extra skills", "ko": "타이머와 추가 기능", "does_en": "Wakes itself up later, and uses Claude Code's own skills", "does_ko": "나중에 스스로 깨어나고, Claude Code의 스킬을 써요", "tools": ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger", "PushNotification", "Skill", "SavePlugin", "SendToProject", "SendToProjectContext"]},
+  {"id": "posting", "en": "Read a job post", "ko": "채용 공고 읽기", "does_en": "Reads the job in your open tab", "does_ko": "지금 탭의 공고를 읽어요", "tools": ["mcp__aide__read_posting"], "via": ["browser", "see"]},
+  {"id": "company", "en": "Look up a company", "ko": "회사 찾아보기", "does_en": "Finds what a company does and where it hires", "does_ko": "뭐 하는 회사인지, 어디서 뽑는지 찾아요", "tools": ["mcp__aide__company"], "via": ["web", "browser"]},
+  {"id": "forms", "en": "Know application forms", "ko": "지원서 구조 알기", "does_en": "Uses what Aide learned about each job site's form", "does_ko": "지원 사이트마다 배운 방법을 써요", "tools": ["mcp__aide__ats_map"]},
+  {"id": "essay", "en": "Check written answers", "ko": "쓴 답 확인", "does_en": "Checks each written answer against your real facts", "does_ko": "쓴 답이 내 실제 사실과 맞는지 확인해요", "tools": ["mcp__aide__essay_basis"]},
+  {"id": "salary", "en": "Research a salary", "ko": "연봉 조사", "does_en": "Finds a fair number before it fills one in", "does_ko": "숫자를 넣기 전에 알맞은 값을 찾아요", "tools": ["mcp__aide__salary"]},
+  {"id": "program", "en": "Save program answers", "ko": "프로그램 답 저장", "does_en": "Keeps the answers you confirmed, and the program list", "does_ko": "확정한 답과 프로그램 목록을 남겨요", "tools": ["mcp__aide__program_answer", "mcp__aide__program_row"]}
+ ]
+}

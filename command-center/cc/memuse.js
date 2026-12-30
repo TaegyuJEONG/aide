@@ -208,17 +208,10 @@ function muDecorateMap() {
 function muDecoratePanel() {
   const body = $("#vm-body"), at = VM.stack[VM.stack.length - 1];
   if (!MU.data || !body || !at) return;
-  const key = at.kind === "project" ? (at.b ? `project/${at.a}/${at.b.split(":")[0]}` : at.a ? "project/rules" : "project") : at.kind;
-  if (at.kind !== "me" && !body.querySelector(":scope > .mu-top")) { // The 'Me' panel has only memory lines: where they are used is on the map's cards
-    const html = muWhereHtml(key);
-    if (html) body.insertAdjacentHTML("afterbegin", `<div class="mu-top">${html}</div>`);
-  }
-  if (at.kind === "project" && at.a && !at.b) {
-    body.querySelectorAll(".vm-item").forEach(item => {
-      const row = item.querySelector("[data-vm-go]"), meta = item.querySelector(".vm-meta");
-      if (row && meta && !meta.querySelector(".mu-where")) meta.insertAdjacentHTML("afterbegin", muWhereHtml(`project/${row.dataset.a}/${row.dataset.b}`));
-    });
-  }
+  // no "Used" line on these panels: the user asked for none (2026-12-28, 2026-12-29)
+  if (["me", "rules", "project"].includes(at.kind) || body.querySelector(":scope > .mu-top")) return;
+  const html = muWhereHtml(at.kind);
+  if (html) body.insertAdjacentHTML("afterbegin", `<div class="mu-top">${html}</div>`);
 }
 
 // ----- Dictation corrections (Memory › Added by Aide, side panel): one 'wrong words → right words' pair per line; add · edit · delete (cc/memuse.py replacement) -----

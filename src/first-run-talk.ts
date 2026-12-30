@@ -27,15 +27,17 @@ import * as UP from "./user-projects.js";
 import * as PW from "./project-work.js";
 import * as C from "./first-run-card.js";
 import * as FJ from "./first-job.js";
+import * as PK from "./first-pick.js";
 import { retain } from "./aide-memory.js";
 import { foreign, latinName } from "./latin.js";
 import { isEn } from "./lang.mjs";
 import * as P from "./aide-paths.js";
+import * as LP from "./local-page.js";
 
 export const talkFile = () => join(P.meDir(), "first-run-talk.json");
 export type Task = { at: string; path: Path; asked: string; project: string; cwd: string; session?: string; did: string; ok?: boolean; preview?: string; asks?: boolean };
 /** The one step that leaves the Mac, waiting for the user's plain yes (Aide runs it, not Claude Code) */
-export type Pending = { cwd: string; args: string[]; where: string; at: string; asked: string; project: string; /** the worker, for a send of a later request (src/project-work.ts) */ role?: string };
+export type Pending = { cwd: string; args: string[]; where: string; at: string; asked: string; project: string; /** the worker, for a send of a later request (src/project-work.ts) */ role?: string; /** not a send: the project's server, started on this Mac (src/local-page.ts); args is empty */ start?: LP.Start };
 /** The line of the place the run is at, for the page's lights: "wait" (asked for, no sound yet), "now" (since when, how long, and
  *  when each thing it names is named), "over" */
 export type Voice = { at: string; state: "wait" | "now" | "over"; visit?: number; since?: string; ms?: number; cues?: { id: string; ms: number }[] };
@@ -86,6 +88,9 @@ export const LINES = {
   color: "Color, so it stands out. I told the Designer.",
   passedOn: "Got it. I told the Designer.",
   inWords: "The Coder made a count of the AI signals in an answer, and the Designer marks each one. You can fix them one by one, or all at once.",
+  // the two example cards' reports, on the Fix all step: "Hear" on the Coder's, "Tell me" on the Designer's
+  coderReport: "Coder's report: your new tool finds three AI signals in this answer. Fix all removes them.",
+  designerReport: "Designer's report: each AI signal is underlined, and the Fix all button sits next to the count.",
   noPicture: "I can't see your screen yet. You can turn on Screen Recording later in System Settings.",
   noLook: "I couldn't check my picture of your screen just now. Let's go on.",
   /** a wrong answer at the fish: what was missing, before the question again */
@@ -125,13 +130,17 @@ const AFTER: Record<string, { to: string; ms: number }> = {
   "project/sources": { to: "project/mem", ms: 700 },
   "project/mem": { to: "project/own", ms: 500 },
   "project/own": { to: "project/kit", ms: 500 },
-  "project/kit": { to: "project/programs", ms: 700 },
+  // then one application: the form is open in the browser, the user asks, a subagent fills it. No project page is shown
+  "project/kit": { to: "apply/", ms: 500 },
   // the agents, only when they are asked for on the last page
   "project/tree": { to: "start/pick", ms: 1200 },
-  "apply/filled": { to: "change/", ms: 900 },
-  "change/two": { to: "yours/t4", ms: 2400 },
+  // what was behind it, in Settings: the facts in Memory, then the steps in Skills
+  "apply/filled": { to: "apply/facts", ms: 900 },
+  "apply/facts": { to: "apply/skill", ms: 900 },
+  "apply/skill": { to: "change/", ms: 1200 },
+  "change/two": { to: "yours/ready", ms: 2000 }, // the two agents are seen at work first; then Tour is the user's to press
   "build/both": { to: "yours/ready", ms: 1500 },
-  "apply/": { to: "apply/fill", ms: 1000 },
+  "apply/": { to: "apply/go", ms: 300 },
   "apply/asks": { to: "apply/go", ms: 300 },
   "build/": { to: "build/ask", ms: 600 },
   "build/chose": { to: "build/half", ms: 500 },
@@ -139,6 +148,10 @@ const AFTER: Record<string, { to: string; ms: number }> = {
   "yours/gone": { to: "start/pick", ms: 2200 },
   "yours/center": { to: "start/pick", ms: 1200 },
 };
+/** After a spoken line, Aide goes on this soon at most: the line's own end pause is breath enough. The places in HOLD keep
+ *  their time, for something on the page that is watched after the words. A place with no line keeps its time too. */
+const BREATH = 150;
+const HOLD = new Set(["project/tree", "change/two", "yours/gone", "yours/center"]);
 const pace = () => Number(process.env.VS_FIRST_RUN_PACE ?? 1); // tests: 0.01 is a hundred times faster
 /** How long a line waits for its screen: a page that was closed, or that does not say, must not leave the user with a silent Aide */
 const SCREEN_MS = 3000;
@@ -147,11 +160,13 @@ const SOUND_MS = 4000;
 
 /** What watch() needs from the voice and the card (src/coworker.ts). */
 export type Stage = {
+
   /** Aide's voice is sounding, or lines wait for it */ speaking?: () => boolean;
   /** when the sound of the line said last began, and how long it lasts (epoch ms, ms). null: not yet. Without this the line
    *  counts as begun when it is given to the voice */ sound?: () => { at: number; ms?: number } | null;
   /** the user is talking, or their words are being worked on */ busy?: () => boolean;
   /** the line on the card with no voice (it was said before a restart) */ show?: (line: string) => void;
+  /** the walk's lines from here on, so that their sound can be made before their turn */ ahead?: (lines: string[]) => void;
   /** cut what is being said and drop what waits: Pause, Finish later, Back or Next */ hush?: () => void;
   /** the card's look for a place; "": the first run is over, take its things away */ dress?: (key: string) => void;
   /** the welcome page's opening has the screen to itself, as designed: no card until the name is asked */ away?: (on: boolean) => void;
@@ -172,11 +187,18 @@ const voiceNow = (voice: Voice) => { const visit = C.step()?.visit; save({ ...ta
 /** The short tour can be asked for again: its lines are said again */
 export const untell = (...keys: string[]) => keys.forEach((k) => told(k, false));
 
+/** The table's lines as they would be said now, the current place's first: what comes next is made first */
+export function linesAhead(s: NonNullable<ReturnType<typeof C.step>>): string[] {
+  const places = C.stepWords().flatMap((w) => ["", ...Object.keys(w.views ?? {})].map((view) => ({ step: w.id, view })));
+  const from = Math.max(0, places.findIndex((p) => C.keyOf(p) === C.keyOf(s)));
+  return [...places.slice(from), ...places.slice(0, from)].map((p) => C.typing(C.line({ ...s, ...p } as typeof s) ?? "")).filter(Boolean);
+}
+
 /** Leads the first run: says the line of every place it reaches, once (kept in the talk file, so a restart does not say it
  *  again), and moves on after it where AFTER says so. Stops when the run is over, or at once on a home that never had one. */
 export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {}): () => void {
   let at = "", ended = 0, away = false, live = "", asked = { key: "", since: 0 }, line = "", spoke = 0, state: Voice["state"] | "" = "";
-  let still = false, visit = C.step()?.visit ?? 0;
+  let still = false, visit = C.step()?.visit ?? 0, readied = "";
   // cut off by the restart, or never heard: the fish question is asked again when Aide is back
   if (C.step() && C.keyOf(C.step()!) === "see/fish") told("see/fish", false);
   const liveLook = (key: string) => (C.LIVE.has(key) ? JSON.stringify([C.lookOf(key), key === "apply/fill" ? C.page().fill : ""]) : "");
@@ -203,6 +225,9 @@ export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {
     if (hide !== away) { away = hide; o.away?.(hide); }
     if (!s) { clearInterval(timer); if (at) o.dress?.(""); return; }
     const key = C.keyOf(s), now = Date.now();
+    // the coming lines' sound, again when the place or what a line is made of changes (the name, the form's count, a switch)
+    const ready = o.ahead ? [key, s.name, C.page().asks?.total, C.switchOff(), C.mustType()].join("|") : "";
+    if (ready !== readied) { readied = ready; o.ahead!(linesAhead(s)); }
     // Paused, or left for later (the guide bar): no voice, no timers, no step goes on by itself
     if (C.halted(s)) {
       if (!still) { still = true; o.hush?.(); if (state && state !== "over") { state = "over"; voiceNow({ at, state }); } o.dress?.(s.left_at ? "" : "paused"); }
@@ -222,6 +247,11 @@ export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {
     // the filling's row only once Aide is there
     const look = key === "apply/fill" && key !== at ? "" : liveLook(key);
     if (look !== live) { live = look; if (C.LIVE.has(key) || s.step === "start") o.dress?.(key); }
+    // the closing step: Aide was brought back and no words came. It does not wait for them for ever
+    if (reopened && (key === "see/esc" || key === "see/back")) {
+      if (o.busy?.() || answering) reopened = now;
+      else if (now - reopened >= REOPEN_MS * pace() && C.move(key, "see/ready")) { reopened = 0; return; }
+    } else reopened = 0;
     if (key !== at) {
       if (!(talk().told ?? []).includes(key)) {
         if (key === "voice/" && !C.opened()) return; // the black screen waits for the key
@@ -251,7 +281,7 @@ export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {
     ended ||= now;
     over(key);
     const a = AFTER[key];
-    if (a && now - ended >= a.ms * pace()) C.move(key, a.to, {}, "auto");
+    if (a && now - ended >= (line && !HOLD.has(key) ? Math.min(a.ms, BREATH) : a.ms) * pace()) C.move(key, a.to, {}, "auto");
   };
   const timer = setInterval(tick, everyMs);
   tick();
@@ -260,9 +290,9 @@ export function watch(speak: (line: string) => void, everyMs = 300, o: Stage = {
 
 // ---------------------------------------------------------------- what the words mean at a step (code, no model)
 
-type StepAct = { kind: "job" } | { kind: "asks" } | { kind: "name"; name: string } | { kind: "rename"; name: string } | { kind: "fish" } | { kind: "to"; to: string; how?: C.How } | { kind: "mark"; mark: C.Mark }
+type StepAct = { kind: "job" } | { kind: "pick"; what: PK.Pick | "form" } | { kind: "asks" } | { kind: "name"; name: string } | { kind: "rename"; name: string } | { kind: "fish" } | { kind: "to"; to: string; how?: C.How } | { kind: "mark"; mark: C.Mark }
   | { kind: "stay" } | { kind: "tell" } | { kind: "question" } | { kind: "miss" } | { kind: "ok" };
-export type Route = { kind: "recall" } | { kind: "job"; at?: string } | { kind: "yes" } | { kind: "no" } | (StepAct & { at: string });
+export type Route = { kind: "recall" } | { kind: "job" } | { kind: "pick"; what: PK.Pick | "form" } | { kind: "yes" } | { kind: "no" } | (StepAct & { at: string });
 
 const LEAD = /^(?:(?:hi|hello|hey|okay|ok|well|um+|uh+|so|sure|yes|yeah|wait|sorry|and|but|aide|please|no|nope|actually)\b[,.!\s]*)+/i;
 const WHAT_TO_DO = /\bwhat (?:should|do|can|am) i\b|\bwhat now\b|\bhow (?:do|should|can) i\b|\b(?:say|ask|repeat) (?:that|it|this) again\b|^\s*(?:repeat|again|help|help me|huh|sorry|pardon|what)\b[\s?!.]*$|\bdid(?:n'?t| not) (?:hear|catch|get|understand)\b|\bdon'?t (?:know|understand|get it)\b|\bconfused\b/i;
@@ -324,7 +354,7 @@ export function nameIn(text: string): string | null {
 }
 
 const SKIP = /^(?:(?:please|let'?s|can we|i want to|i'?d like to)\s+)*(?:skip|next|move on|go on|continue)(?:\s+(?:this|that|it|step|one|for now|to the next(?: one| step)?|please))*[.!?\s]*$/i;
-const SKIP_TO: Record<string, string> = { "see/ax": "see/scr", "see/esc": "see/ready", "see/back": "see/ready", "project/": "project/programs", "project/mem": "project/programs", "name/": "see/", "see/fish": "see/esc", "project/programs": "apply/", "project/sources": "project/programs", "project/own": "project/programs", "project/kit": "project/programs", "project/tree": "start/pick", "apply/": "change/", "apply/go": "change/", "apply/own": "change/", "change/": "start/pick", "build/ask": "start/pick",
+const SKIP_TO: Record<string, string> = { "see/ax": "see/scr", "see/esc": "see/ready", "see/back": "see/ready", "project/": "apply/", "project/mem": "apply/", "name/": "see/", "see/fish": "see/esc", "project/sources": "apply/", "project/own": "apply/", "project/kit": "apply/", "project/tree": "start/pick", "apply/": "change/", "apply/go": "change/", "apply/own": "change/", "change/": "start/pick", "build/ask": "start/pick",
   "yours/ready": "start/pick", "yours/center": "start/pick", ...Object.fromEntries(["t1", "t2", "t3", "t4"].map((v) => [`yours/${v}`, "yours/gone"])) };
 const CHAT = /^(?:ok(?:ay)?|yes|yeah|yep|no|sure|cool|nice|great|good|wow|thanks|thank you|got it|i see|right|all right|alright|perfect|awesome|hello|hi|hey|um+|uh+|hm+)\b[\s\w,]{0,14}[.!]*$/i;
 
@@ -332,7 +362,7 @@ const NOT_YET = /^(?:no|nope|nah|not|wait|hold on|later|one (?:moment|second)|ju
 function stepRoute(text: string, at: string): Route {
   const q = isQuestion(text);
   const other = { at, kind: q ? "question" : "miss" } as Route;
-  if (SKIP.test(text.trim())) { const to = at === "see/scr" ? (C.noScreen() ? "see/esc" : "see/fish") : SKIP_TO[at] ?? AFTER[at]?.to; return to ? { at, kind: "to", to, how: "skip" } : { at, kind: "stay" }; }
+  if (SKIP.test(text.trim())) { const to = at === "see/scr" || at === "see/reopen" ? (C.noScreen() ? "see/esc" : "see/fish") : SKIP_TO[at] ?? AFTER[at]?.to; return to ? { at, kind: "to", to, how: "skip" } : { at, kind: "stay" }; }
   switch (at) {
     case "name/": { const name = nameIn(text); return name ? { at, kind: "name", name } : other; }
     case "name/hi": case "see/": {
@@ -341,10 +371,9 @@ function stepRoute(text: string, at: string): Route {
       if (name) return { at, kind: "rename", name };
       break;
     }
-    case "see/back": return { at, kind: "to", to: "see/ready" };
+    case "see/esc": case "see/back": return { at, kind: "to", to: "see/ready" }; // the closing step: any words count
     case "yours/t4": return /\b(?:fix|all|press|do)\b/i.test(text) && !q ? { at, kind: "to", to: "yours/gone" } : other;
     case "see/fish": return q && !/\bfish\b/i.test(text) ? other : { at, kind: "fish" };
-    case "project/programs": return saysApply(text) ? { at, kind: "to", to: "apply/" } : other;
     // "What do I have to fill in?" is a question, and the one that is asked for. Asking to apply straight away skips ahead.
     case "apply/": if (saysAsks(text)) return { at, kind: "to", to: "apply/asks" }; // falls through
     case "apply/asks": case "apply/go": return saysAsks(text) ? { at, kind: "asks" } : saysApply(text) ? { at, kind: "to", to: "apply/fill" } : at === "apply/asks" && !q ? { at, kind: "ok" } : other;
@@ -354,8 +383,8 @@ function stepRoute(text: string, at: string): Route {
   if (at === "yours/ready" && TELL.test(asked(text))) return { at, kind: "tell" };
   if (at === "yours/ready") return !q && (/\b(?:tour|show|see|start|begin|look|ready)\b/i.test(text) || goAhead(text)) || /\b(?:tour|show me)\b/i.test(text) && !ASKS.test(asked(text))
     ? { at, kind: "to", to: "yours/t1" } : other;
-  // a yes ("something of my own") goes on to the three starts; words that name one of them already start it
-  if (at === "yours/center") return FJ.kindIn(text) ? { at, kind: "job" } : NOT_YET.test(text.trim()) ? { at, kind: "stay" }
+  // a yes ("something of my own") goes on to the project picker
+  if (at === "yours/center") return NOT_YET.test(text.trim()) ? { at, kind: "stay" }
     : !q || /\bmy own\b/i.test(text) ? { at, kind: "to", to: "start/pick" } : other;
   return q ? other : CHAT.test(text.trim()) ? { at, kind: "ok" } : { at, kind: "question" };
 }
@@ -364,30 +393,31 @@ function stepRoute(text: string, at: string): Route {
 /** The part of a place's line that asks: said again after a question or after words that did not fit, in the same words. */
 export function askAgain(at: string): string {
   const l = C.line() ?? "";
-  const from = { "see/fish": "What do you see?", "project/programs": "Say:", "change/": "Say:", "yours/ready": "Click Tour.", "yours/center": "Ready for" }[at];
+  const from = { "see/fish": "What do you see?", "apply/go": "Hold the right", "change/": "Just hold", "yours/ready": "Click Tour.", "yours/center": "Ready for" }[at];
   return from && l.includes(from) ? l.slice(l.indexOf(from)) : l;
 }
-const ASKING = new Set(["name/", "see/fish", "project/programs", "yours/t4", "apply/go", "change/", "build/ask", "yours/ready", "yours/center"]);
+const ASKING = new Set(["name/", "see/fish", "yours/t4", "apply/go", "change/", "build/ask", "yours/ready", "yours/center"]);
 /** "What should I say?" needs no model */
 export function sayWhat(at: string): string {
   switch (at) {
     case "name/": return "Just your first name is fine.";
     case "see/fish": return "Say what you see on the page, in your own words.";
-    case "see/esc": return "Press the esc key, or click ESC on my card.";
-    case "see/back": return "Hold the right Command key, or click the pen.";
-    case "project/programs": case "apply/": case "apply/go": case "change/": return "Keep the key down while you say the words, then let go.";
+    case "see/esc": return "Click my card and press Escape.";
+    case "see/back": return "Hold the right Command key and say: I did it.";
+    case "apply/": case "apply/go": case "change/": return "Keep the key down while you say the words, then let go.";
     case "build/ask": return "Say the one you like, color or underline.";
     case "yours/ready": return "Press the Tour button, or just say: Tour.";
     case "yours/center": return "Say: Yes, something of my own.";
     case "see/": return "I'm opening the page in System Settings. Then turn on the switch next to Aide.";
     case "see/ax": case "see/scr": return "In the System Settings window, turn on the switch next to Aide.";
+    case "see/reopen": return "Click Quit and Reopen in the box from your Mac.";
   }
   return "Nothing yet. I'll tell you when it's your turn.";
 }
 const HELP_SYSTEM = [
   "You are Aide, a voice partner for Claude Code on the user's Mac. You are showing a new user around, one step at a time, and they asked something in the middle of a step.",
   "Answer only what they asked, in one short spoken sentence of plain English, at most 25 words. Do not repeat the step's ask: it is said again right after your answer.",
-  "What is true: the Program Apply project, its company, the Y Combinator application, and the Coder and Designer in this tour are examples, and nothing is sent. Aide looks at the screen only at the moment the right Command key is pressed. The name is saved in Aide's memory on this Mac and can be changed in Command Center. A role is a helper that does one kind of work. At the end the user picks a first real job: apply to a program, continue a project, or start something new.",
+  "What is true: the startup Kilnbook, the Y Combinator application, and the Coder and Designer in this tour are examples, and nothing is sent. Aide looks at the screen only at the moment the right Command key is pressed. The name is saved in Aide's memory on this Mac and can be changed in Command Center. A role is a helper that does one kind of work. At the end the user picks a first real job: apply to a program, continue a project, or start something new.",
   "If you do not know, say so. If they ask for work or for anything outside this tour, say it comes right after the tour: they only have to ask you then. Do not promise anything else, and say nothing that takes back your own words. Never say you did something, never ask a question back.",
 ].join("\n");
 const small = (system: string, more: string[] = []) => ["-p", "--model", process.env.VS_FIRST_RUN_RECALL_MODEL ?? "haiku", "--system-prompt", system,
@@ -462,7 +492,7 @@ async function stepWork(r: StepAct & { at: string }, text: string, d: Deps): Pro
     case "ok": return;
     case "miss": miss(); return;
     case "stay": return d.say(LINES.tryAgain);
-    case "to": C.move(at, r.to, {}, r.how); return;
+    case "to": C.move(at, r.to, {}, r.how); if (r.to === "yours/t1") d.raise?.(); return;
     case "name": case "rename": {
       const name = nameToKeep(r.name, d);
       if (!name) return miss(); // no Latin letters for it: asked again, and typing keeps it as written
@@ -542,7 +572,7 @@ export function route(text: string, typed = false): Route | null {
   if (s && !existsSync(C.stateFile())) return null;
   if (s && C.halted(s)) return null; // paused or left: the normal Aide, but for the words that take the walk up again (heard)
   // the last step: the job takes the words that are for it, the normal Aide the rest
-  if (s?.step === "start") return FJ.wants(text) ? { kind: "job" } : null;
+  if (s?.step === "start") { const what = PK.said(text); return what ? { kind: "pick", what } : null; }
   const t = talk();
   if (t.proved || running()) return null;
   if (isRecall(text) && t.tasks.length) return { kind: "recall" };
@@ -555,13 +585,14 @@ export function route(text: string, typed = false): Route | null {
   }
   return stepRoute(text, at);
 }
+const START_YES = /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|please)[,.\s]+)*(?:start|run|open) (?:it|the server|the page)(?: please)?[.!]*$/i;
 /** The waiting send question and these words: a yes, a no, or neither (then the question is over). It holds in the first run
  *  and after it: the later requests' sends wait here too (src/project-work.ts). */
 function sendAnswer(text: string): { kind: "yes" } | { kind: "no" } | null {
   const t = talk();
   if (t.pending) {
     const live = Date.now() - Date.parse(t.pending.at) < ASK_MS();
-    if (live && isYes(text)) return { kind: "yes" };
+    if (live && (isYes(text) || (t.pending.start && START_YES.test(text.trim())))) return { kind: "yes" };
     if (live && isNo(text)) return { kind: "no" };
     // the question is over: it timed out, or the user moved on to something else (those words go where they would anyway)
     save({ ...t, pending: null });
@@ -726,7 +757,7 @@ export function parseOutward(line: string | null, cwd: string): Outward | null {
 // Every word stays: inline code loses only its backticks, a path is said by its last name. A fenced code block is not read
 // out (it is said as "some code"), nor a sentence that asks the user to change a setting to unblock a command.
 const unwrap = (t: string) => { for (let was = ""; was !== t;) { was = t; t = t.replace(/<([a-z][a-z0-9-]*)(?:\s[^<>]*)?>([^<>]*)<\/\1>/g, "$2"); } return t; };
-export const spoken = (text: string) => text.replace(/^\s*(PREVIEW|OUTWARD):.*$/gim, "").replace(/```[\s\S]*?```/g, " (some code) ")
+export const spoken = (text: string) => text.replace(/^\s*(PREVIEW|OUTWARD):.*$/gim, "").replace(/^\s*`?(START|STOP):.*$/gm, "").replace(/```[\s\S]*?```/g, " (some code) ")
   .replace(/`([^`]*)`/g, "$1")
   // a tag is said by its name ("the <h1> title" is "the h1 title"), and the words between a pair of them stay
   .replace(/^[\s\S]*$/, unwrap).replace(/(?<!\w)<([a-z][a-z0-9-]*)(?:\s[^<>]*)?\/?>/g, "$1").replace(/<\/([a-z][a-z0-9-]*)>/g, "$1").replace(/\*\*|__/g, "")
@@ -771,6 +802,7 @@ export function writeJournal(x: Task, error?: string) {
 export type Deps = { say: (line: string) => void; /** these words were typed, not said; alt: what the Mac's own recogniser heard of the same recording */ typed?: boolean; alt?: string; card?: (line: string) => void; openPreview?: (url: string) => Promise<unknown>;
   /** what is in front of the user, asked only when the words name no project (src/user-projects.ts choose) */
   front?: () => Promise<UP.Front>;
+  /** the walk's page comes to the front: the user asked for the Tour */ raise?: () => void;
   /** the screen as it was when the talk key went down (now, for typed words), as a base64 PNG; null: no picture */
   see?: () => Promise<string | null>;
   /** the name was saved: the card shows the memory line */
@@ -825,7 +857,8 @@ export async function doTask(text: string, d: Deps, picked?: string): Promise<Ta
     d.say(r.stopped ? LINES.stopped : /ENOENT|not found|log ?in|auth/i.test(r.error ?? "") ? LINES.noClaude : LINES.failed(p.name));
     return x;
   }
-  const said: string[] = [plainWords(spoken(r.text)) || "It's done."];
+  const own = plainWords(spoken(r.text)), page = who && !who.web ? await LP.after(r.text, p.cwd, p.name) : { line: "" };
+  const said: string[] = [own || (page.line ? "" : "It's done.")].filter(Boolean);
   if (path === "scratch") {
     const url = previewOf(r.text, p.cwd);
     let shown = false;
@@ -834,13 +867,17 @@ export async function doTask(text: string, d: Deps, picked?: string): Promise<Ta
   }
   const { out, line } = changes ? sendQuestion(r.text, p.cwd, path === "scratch" ? null : before, text) : { out: null, line: "" };
   left();
-  x.asks = !!out;
+  // one question at a time: a send that waits comes first
+  const toStart = out ? undefined : page.start;
+  x.asks = !!out || !!toStart;
+  if (page.line && !(out && page.start)) said.push(page.line);
   if (line) said.push(line);
   if (who && r.session) UP.keepSession(p.cwd, who.name, r.session); // later requests go on in this chat
   writeJournal(x);
   const now = talk();
   save({ ...now, tasks: [...now.tasks, x], sessions: { ...(now.sessions ?? {}), ...(r.session ? { [p.cwd]: r.session } : {}) },
-    pending: out ? { cwd: p.cwd, args: out.args, where: out.where, at: new Date().toISOString(), asked: x.asked, project: p.name } : null });
+    pending: out ? { cwd: p.cwd, args: out.args, where: out.where, at: new Date().toISOString(), asked: x.asked, project: p.name }
+      : toStart ? { cwd: p.cwd, args: [], where: "", start: toStart, at: new Date().toISOString(), asked: x.asked, project: p.name } : null });
   if (!t.tasks.some((y) => y.ok)) said.push(LINES.next);
   d.say(said.join(" "));
   return x;
@@ -916,6 +953,15 @@ export async function runYes(d: Deps): Promise<boolean> {
   const t = talk();
   const q = t.pending;
   save({ ...t, pending: null });
+  if (q?.start) {
+    if (isOff(q.cwd)) { d.say(UP.offLine(q.project)); return false; }
+    d.say(LP.LINES.starting);
+    const s = await LP.runStart(q.start, q.cwd);
+    writeJournal({ at: new Date().toISOString(), path: "continue", asked: `Yes to: ${q.asked}`, project: q.project, cwd: q.cwd, ok: s.ok,
+      did: s.ok ? "After the user's yes, Aide started the project's server and opened its page." : `Not finished: ${s.line}` });
+    d.say(s.line);
+    return s.ok;
+  }
   if (!q || !Array.isArray(q.args) || q.args[0] !== "push" || q.args.length !== 3) return false;
   if (isOff(q.cwd)) { d.say(UP.offLine(q.project)); return false; } // switched off since the question
   d.say(LINES.yesStart);
@@ -936,8 +982,9 @@ export async function runYes(d: Deps): Promise<boolean> {
   return ok;
 }
 export function sayNo(d: Deps) {
+  const start = talk().pending?.start;
   save({ ...talk(), pending: null });
-  d.say(LINES.noDone);
+  d.say(start ? LP.LINES.no : LINES.noDone);
 }
 const describe = (text: string) => {
   const w = text.trim().replace(/[.?!]+$/, "").replace(/^(can you |could you |please |i want you to |i'd like you to )/i, "")
@@ -994,22 +1041,20 @@ const RESUME = /^(?:resume|continue|go on|carry on|keep going|unpause|finish (?:
 
 /** Called by the coworker for every sentence the user says: null when the normal Aide takes it, else the first run's work
  *  (the coworker does not wait for it, so the user can talk, or say stop, while a task runs). */
-/** Until when the words of the press that just ended the closing step are dropped: they were not a question */
-let eatUntil = 0;
+/** When Aide was brought back at the closing step (the talk key or the pen), 0 when not: any words then end the step, and
+ *  without words it ends a little later */
+let reopened = 0;
+const REOPEN_MS = 20_000;
 /** The user closed Aide's card (Escape or its button): the next thing is to bring it back */
 export function cardClosed() { C.move("see/esc", "see/back"); }
-/** The talk key went down, or the pen was clicked: at the closing step that is what was asked for, in whichever order.
- *  true: this press ended the step, so its words are not answered */
-export function cameBack(byKey: boolean): boolean {
-  const s = C.step(), key = s ? C.keyOf(s) : "", done = (key === "see/esc" || key === "see/back") && C.move(key, "see/ready");
-  if (byKey) eatUntil = done ? Date.now() + 30_000 : 0;
-  return done;
+/** The talk key went down, or the pen was clicked. true: at the closing step, so its own line is not said again */
+export function cameBack(): boolean {
+  const s = C.step(), key = s ? C.keyOf(s) : "", here = key === "see/esc" || key === "see/back";
+  if (here) reopened = Date.now();
+  return here;
 }
-/** The press gave no words (too short, cancelled): nothing is waiting to be dropped */
-export const noWords = () => { eatUntil = 0; };
 
 export function heard(text: string, d: Deps): Promise<unknown> | null {
-  if (Date.now() < eatUntil) { eatUntil = 0; return Promise.resolve(); }
   d = typed(d);
   // the answer to "Which project?" (src/project-work.ts): the request given before it goes there
   const a = PW.answered(text);
@@ -1023,7 +1068,7 @@ export function heard(text: string, d: Deps): Promise<unknown> | null {
   if (r.kind === "yes") return runYes(d);
   if (r.kind === "no") return Promise.resolve(sayNo(d));
   // (the coworker clears the card for new words right after this: watch() puts the job's row back)
-  if (r.kind === "job" && r.at) C.move(r.at, "start/pick"); // named at the end of the example: the picks are passed over
+  if (r.kind === "pick") return r.what === "form" ? Promise.resolve(d.say(PK.NEW_HINT)) : PK.pick(r.what, d);
   if (r.kind === "job") { undressed = true; return FJ.hear(text, jobDeps(d)); }
   return stepWork(r, text, d);
 }

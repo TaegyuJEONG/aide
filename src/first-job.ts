@@ -7,7 +7,6 @@ import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync } f
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as P from "./aide-paths.js";
-import * as FRC from "./first-run-card.js";
 import * as UP from "./user-projects.js";
 import { found, isOff } from "./claude-projects.js";
 import * as C from "./first-job-core.js";
@@ -19,6 +18,7 @@ import * as F from "./first-job-fix.js";
 import * as K from "./first-job-agents.js";
 import * as B from "./first-job-build.js";
 import * as O from "./first-job-own.js";
+import * as PK from "./first-pick.js";
 import { keepForLater } from "./later.js";
 import { isRequest, lastAsked } from "./first-job-last.js";
 import { fullyNamed } from "./first-job-programs.js";
@@ -26,9 +26,6 @@ import { addCard, cardMatch } from "./first-job-skill.js";
 
 export type { Job, JobDeps, Kind } from "./first-job-core.js";
 export const jobNow = C.jobNow;
-
-/** These words are for the last page: the first run is at its "start" step. */
-export const wants = (text: string): boolean => !!text.trim() && FRC.step()?.step === "start" && !FRC.halted();
 
 const PICK_LINE = "You can apply to a startup program, continue a project, or start something new. Which one?";
 /** Words that name none of the three. Something to do goes on the board's Later list (its Now gives it to Aide); the rest is only answered */
@@ -429,6 +426,8 @@ function step(t: string, j: C.Job, d: C.JobDeps): void | Promise<void> {
 export async function doAct(a: any, d: C.JobDeps): Promise<void> {
   deps = d;
   d.quiet?.();
+  // the first run's project picker (first-pick.ts): no job, so nothing of the job file is touched
+  if (a?.do === "pick") return PK.pick(a, d);
   if (C.held()) await C.settle();
   const before = C.mark(), going = pressed(a, d);
   // also a press that came too late, or one that changes nothing here: the page must not wait for it
@@ -512,7 +511,7 @@ export function watchActs(d: C.JobDeps, everyMs = 300): () => void {
   let at = -1, first = true;
   try { at = Number(JSON.parse(readFileSync(seenFile(), "utf8")).at); } catch {}
   if (!Number.isFinite(at)) at = -1;
-  try { recover(d); } catch (e: any) { console.log(`  (first job: ${e?.message ?? e})`); }
+  try { PK.recover(); recover(d); } catch (e: any) { console.log(`  (first job: ${e?.message ?? e})`); }
   const tick = () => {
     let fd: number;
     try { fd = openSync(C.actFile(), "r"); } catch { return; }

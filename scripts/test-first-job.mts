@@ -114,7 +114,6 @@ const mode = (m: string) => { if (m) process.env.VS_STAND_IN = m; else delete pr
 
 // ---------------------------------------------------------------- words and projects
 part = "words";
-ok("the last page takes words only at the start step", J.wants("Let's apply to a program.") && !J.wants("  "));
 ok("what each sentence starts", J.kindIn("Let's apply to a program.") === "apply" && J.kindIn("Search can't find it.") === "fix" && J.kindIn("Make me a tab for my ideas.") === "build" && J.kindIn("what is the weather") === null);
 for (const [t, k] of [["Let's continue a project.", "fix"], ["Make the title bigger", "fix"], ["Change the tab title", "fix"], ["Add a new button to the page", "fix"], ["one small next step", "fix"], ["Make a small change", "fix"],
   ["Start something new", "build"], ["Let's start something new.", "build"], ["Make me a tab for my ideas.", "build"], ["a new project", "build"], ["Let's apply to a program.", "apply"], ["hello there", null]] as const)

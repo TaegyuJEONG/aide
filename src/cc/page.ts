@@ -1,7 +1,8 @@
 // The page the user is looking at, read the moment the talk key goes down (2026-12-04, the user asked for this; agreed 2026-12-01, built 2026-12-04).
 // Read through the Mac's accessibility tree (Aide.app's permission, look.ts lookApp): the whole page, below the fold too.
-// No JavaScript from Apple Events and no debugging connection (2026-12-10: the user keeps both off). One Apple Events call
-// asks only for the front app and the front tab's address and title. Read only: no focus change, no click, no input values
+// No JavaScript from Apple Events and no debugging connection (2026-12-10: the user keeps both off). Chrome gets no Apple
+// Event at all (2026-12-29): macOS would ask "Aide wants to control Google Chrome", and the tree has the address and title
+// too. Only a pinned tab (tests) is asked for by one. Read only: no focus change, no click, no input values
 // (a password or what the user typed is not sent anywhere).
 import { createHash } from "node:crypto";
 import { runJxaViaHelper } from "../stage.js";
@@ -24,12 +25,12 @@ function run(argv) {
   const fa = $.NSWorkspace.sharedWorkspace.frontmostApplication;
   const front = fa.isNil() ? '' : ObjC.unwrap(fa.localizedName);
   const frontPid = fa.isNil() ? 0 : fa.processIdentifier;
+  if (!q.win) return JSON.stringify({ front, frontPid });
   const c = Application('Google Chrome');
   if (!c.running()) return JSON.stringify({ front, frontPid, error: 'chrome not running' });
   let w, t;
   try {
-    if (q.win) { w = c.windows.byId(q.win); t = q.tab ? w.tabs.byId(q.tab) : w.activeTab(); }
-    else { if (!c.windows().length) return JSON.stringify({ front, frontPid, error: 'no chrome window' }); w = c.windows[0]; t = w.activeTab(); }
+    w = c.windows.byId(q.win); t = q.tab ? w.tabs.byId(q.tab) : w.activeTab();
     return JSON.stringify({ front, frontPid, url: t.url(), title: t.title() });
   } catch (e) { return JSON.stringify({ front, frontPid, error: 'tab not found' }); }
 }`;

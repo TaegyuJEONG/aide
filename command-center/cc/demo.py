@@ -193,6 +193,21 @@ def clear(home):
     _forget(home)
     shutil.rmtree(work, ignore_errors=True)
     shutil.rmtree(proj, ignore_errors=True)
+    # what the example alone made, if nothing else is in it now
+    tasks = Path(home) / "tasks.jsonl"
+    if tasks.is_file() and not tasks.read_bytes().strip():
+        tasks.unlink()
+    for folder in (work.parent, proj.parent):
+        try:
+            folder.rmdir()
+        except OSError:
+            pass
+
+
+def left(home):
+    """Is anything of the example still on the board?"""
+    work, _, proj = _paths(home)
+    return work.exists() or proj.exists()
 
 
 def _repo(home):
@@ -261,3 +276,31 @@ def board(home, body):
             _make(home, phase)
         _show()
     return {"ok": True, "phase": phase, **({} if phase == "clear" else {"tab": PROJECT_ID, "cards": list(TASKS)})}
+
+
+# ---- the example form in Aide's own browser (src/first-run-window.ts opens it): that window and the welcome page are in two
+# browsers, so what they told each other as frame and page goes through here. Kept in memory only.
+_wire = {"n": 0, "down": [], "up": [], "state": None, "seen": 0.0}
+_wire_lock = threading.Lock()
+
+
+def wire(body, still=False):
+    """One look from either side: {"side": "form"|"page", "after": n, "send": [...], "state": {...}}. The answer holds what the
+    other side sent since n. A side with no n yet only learns where the line stands. still: the walk is paused."""
+    side, sent = body.get("side"), body.get("send")
+    if side not in ("form", "page"):
+        raise ValueError("no such side")
+    mine, theirs = ("up", "down") if side == "form" else ("down", "up")
+    with _wire_lock:
+        for m in (sent if isinstance(sent, list) else [])[:50]:
+            if isinstance(m, dict):
+                _wire["n"] = max(_wire["n"] + 1, int(time.time() * 1000))  # goes on upwards after a restart too
+                _wire[mine] = (_wire[mine] + [(_wire["n"], m)])[-200:]
+        if side == "form":
+            _wire["state"], _wire["seen"] = body.get("state"), time.time()
+        after = body.get("after")
+        got = [m for n, m in _wire[theirs] if n > after] if isinstance(after, (int, float)) else []
+        out = {"n": _wire["n"], "got": got, "still": bool(still)}
+        if side == "page":
+            out.update(alive=time.time() - _wire["seen"] < 1.5, state=_wire["state"])
+        return out

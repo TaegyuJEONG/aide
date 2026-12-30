@@ -4,6 +4,7 @@
 // "#aide-turn=<turn time>" is Command Center's own link for that (cc/app.html aGotoTurn): Agent tree, at that request. Only the
 // part after "#" changes in an open tab, so the page is not loaded again.
 import { spawn } from "node:child_process";
+import { held } from "./chrome-consent.js";
 import { runJxaViaHelper } from "./stage.js";
 
 export const CC_URL = process.env.VS_CC_URL ?? "http://127.0.0.1:8800/";
@@ -32,6 +33,8 @@ export const FOCUS_TAB = `function run(argv) {
 export async function openCommandCenter(turn: number, d: { jxa?: typeof runJxaViaHelper; open?: (url: string) => void; view?: "work"; kept?: boolean } = {}): Promise<"moved" | "opened"> {
   const link = d.view === "work" ? boardLink(d.kept) : ccLink(turn);
   try {
+    // never allowed to steer Chrome: a new tab, and no box from macOS
+    if (!d.jxa && (await held())) throw new Error("not allowed");
     if (String(await (d.jxa ?? runJxaViaHelper)(FOCUS_TAB, JSON.stringify({ link }))).trim() === "ok") return "moved";
   } catch {} // no permission to drive Chrome: a new tab, as before
   (d.open ?? ((u) => void spawn("open", [u], { stdio: "ignore" })))(link);

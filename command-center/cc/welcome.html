@@ -9,12 +9,12 @@
      application becomes ready to send.
      The words Aide says are in cc/firstrun-steps.json; where the first run is, is in <Aide home>/me/first-run.json, which this
      page and Aide (src/first-run-card.ts, src/first-run-talk.ts) both move, only forwards.
-       voice             black screen and the big ring; it turns white and the Mac asks for the two permissions
+       voice             the big ring and "Click anywhere to hear me"; after the click the Mac asks for the two permissions
        name, see         a dark desktop: Aide's own card (the Mac app draws it) and System Settings are what counts there
        see/fish, sodo    the ink fish: can Aide see what the user sees?
        project .. yours  the real pages (Command Center, the example form), each in a frame that fills the page at its real size.
                          The form is loaded once and moved on by messages (demo/apply.html); the board by /api/demo/board
-       start             the user's own first job: three starts, drawn only from "job" (src/first-job.ts writes it)
+       start             pick a project (GET /api/firstrun/picker), or make one; src/first-pick.ts takes the press and the run is over
      In step with the voice: the page notes "shown" when a place's screen stands still, Aide then starts its line ("told") and
      notes its end ("over"). The light goes on with the first and off with the second; CUES light one part at its own word.
      Black, white, gray and glass only. English only: the first downloadable version is English. -->
@@ -50,9 +50,9 @@
   /* what Aide is, and where things go: at the top, before any permission is asked */
   #about{position:fixed;left:50%;top:18px;transform:translateX(-50%);width:min(560px,calc(100vw - 32px));margin:0;padding:8px 16px;border-radius:14px;background:rgba(255,255,255,.93);text-align:center;color:#171717;opacity:0;transition:opacity .6s .7s;pointer-events:none}
   body.lit #about{opacity:1}
+  body.wait #cap{font-size:16px;font-weight:500;color:#555}  /* before the first click: the ring and this line only */
   #about b{display:block;font-size:16px;font-weight:600;line-height:1.35;text-wrap:balance}#about span{display:block;margin-top:3px;font-size:13px;line-height:1.4;color:#555;text-wrap:balance}
   #open{position:fixed;inset:0;cursor:pointer;z-index:5}
-  #open p{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);margin:0;text-align:center;color:#fff;font:600 clamp(19px,2.4vw,26px)/1.3 -apple-system,system-ui,sans-serif;letter-spacing:.01em;animation:softly 2.4s ease-in-out infinite}
   @keyframes softly{50%{opacity:.6}}
 
   /* the keyboard on the name step, and the see-through key with the words to say */
@@ -65,23 +65,36 @@
   .key.lit{border:2px solid #fff;color:#000;background:#fff;font-weight:600;box-shadow:0 0 0 8px rgba(255,255,255,.16);animation:kp 1.8s ease-in-out infinite}
   .key.lit.hold{background:#171717;color:#fff;transform:translateY(2px);animation:none}
   @keyframes kp{50%{box-shadow:0 0 0 13px rgba(255,255,255,.05)}}
-  /* the two switches Aide asks for, while System Settings is not open yet: what each is for, and which ones are on */
-  #two{position:fixed;left:calc((100vw - var(--room)) / 2);top:50%;transform:translate(-50%,-50%);width:min(570px,calc(100vw - var(--room) - 16px));padding:8px 25px;max-height:100vh;overflow:auto;color:#fff;text-align:center}
-  #two .n{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:rgba(255,255,255,.7)}
-  #two h1{margin:0 0 clamp(12px,3.5vh,28px);font-size:clamp(28px,4.2vw,42px);line-height:1.15;text-wrap:balance}
-  #two .pane{background:#fff;color:var(--ink);border-radius:16px;text-align:left;box-shadow:0 14px 40px rgba(0,0,0,.35);overflow:hidden}
-  #two .pane .where{margin:0;padding:8px 16px;font-size:12.5px;color:var(--mute);border-bottom:1px solid var(--line)}
-  #two .row{display:flex;align-items:center;gap:12px;padding:clamp(8px,2vh,16px) 16px;font-size:18px;font-weight:600}
-  #two .row img{width:36px;height:36px}
-  #two .tg{margin-left:auto;width:48px;height:28px;border-radius:99px;background:#d4d4d4;position:relative;flex:none;animation:tgb 3.2s ease-in-out infinite}
-  #two .tg::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);animation:tgk 3.2s ease-in-out infinite}
-  #two .on .tg{animation:none;background:#171717}#two .on .tg::after{animation:none;transform:translateX(20px)}
-  @keyframes tgb{0%,35%,95%,100%{background:#d4d4d4}50%,85%{background:#171717}}
-  @keyframes tgk{0%,35%,95%,100%{transform:none}50%,85%{transform:translateX(20px)}}
-  #two .go{margin-top:clamp(12px,3vh,24px);background:#fff;color:#111;border:0;border-radius:99px;padding:13px 28px;font-weight:600;font-size:17px;box-shadow:0 0 0 7px rgba(255,255,255,.16)}
-  #two .next{margin:clamp(12px,2.5vh,20px) auto 0;max-width:440px;font-size:14px;line-height:1.5;color:rgba(255,255,255,.75);text-wrap:balance}
-  @media (max-height:520px){#two .n{margin:0}#two h1{font-size:26px;margin-bottom:8px}#two .go{margin-top:10px;padding:9px 22px}#two .next{margin-top:10px}}
-  @media (prefers-reduced-motion:reduce){#two .tg,#two .tg::after{animation:none}}
+  /* the two switches Aide asks for: the night side of the logo page. Black, the same brush ring very large and mostly unlit, and
+     in its empty middle Aide's words and the two switches on thin lines. The ring lights up half by half as each one goes on.
+     Nothing to press here: the Mac's own box and System Settings are where it is pressed */
+  @property --lit{syntax:"<angle>";inherits:false;initial-value:0deg}
+  #night{position:fixed;inset:0;overflow:hidden;background:#000;pointer-events:none;animation:fade 1.1s ease-out both}
+  #night[hidden]{display:none}
+  #night div{--lit:34deg;position:absolute;left:calc((100vw - var(--room)) / 2);top:50%;width:max(1720px,200vmin);aspect-ratio:1;transform:translate(-50%,-50%);transition:--lit 1.6s cubic-bezier(.45,.05,.3,1);
+    -webkit-mask-image:conic-gradient(rgba(0,0,0,.13) calc(330deg - var(--lit)),rgba(0,0,0,.55) calc(366deg - var(--lit)));mask-image:conic-gradient(rgba(0,0,0,.13) calc(330deg - var(--lit)),rgba(0,0,0,.55) calc(366deg - var(--lit)))}
+  #night[data-on="1"] div{--lit:180deg}#night[data-on="2"] div{--lit:366deg}
+  #night canvas{display:block;width:100%;height:100%;filter:invert(1);animation:breathe 6s ease-in-out infinite}
+  #two{position:fixed;left:calc((100vw - var(--room)) / 2);top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - var(--room) - 48px));max-height:100vh;overflow:auto;color:#fff;text-align:center}
+  #two[hidden]{display:none}
+  #two .say{margin:0 0 clamp(16px,4vh,30px);font:400 clamp(22px,2.6vw,28px)/1.24 "Newsreader",ui-serif,"New York",Georgia,serif;letter-spacing:-.005em;text-wrap:balance}
+  #two ul{width:min(380px,100%);margin:0 auto;padding:0;list-style:none;text-align:left}
+  #two li{position:relative;display:grid;grid-template-columns:14px 1fr auto;align-items:center;gap:1px 16px;padding:13px 2px;color:rgba(255,255,255,.62)}
+  #two li::after{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:rgba(255,255,255,.16)}
+  #two li.now::after{background:linear-gradient(90deg,#fff,rgba(255,255,255,.16))}
+  /* off: the ring, open. The one asked for now breathes. On: a full moon */
+  #two li::before{content:"";grid-row:1/3;width:14px;height:14px;border-radius:50%;border:1.5px solid currentColor;border-right-color:transparent;transform:rotate(-30deg)}
+  #two li.now{color:#fff}#two li.now::before{animation:softly 2.4s ease-in-out infinite}
+  #two li.on{color:#fff}#two li.on::before{background:#fff;border-color:#fff;box-shadow:0 0 14px rgba(255,255,255,.55)}
+  #two b{grid-column:2;font-size:15px;line-height:1.4;font-weight:600} #two small{grid-column:2;font-size:13px;line-height:1.4;color:rgba(255,255,255,.62)} #two em{grid-column:3;grid-row:1/3;font-size:13px;line-height:1;font-style:normal} #two li.on em{font-weight:600}
+  #two .next{margin:14px 0 0;font-size:14px;color:rgba(255,255,255,.8)}
+  #two .go{margin-top:14px;background:#fff;color:#111;border:0;border-radius:99px;padding:10px 24px;font-weight:600;font-size:14px}
+  /* "Ask again" and "Skip for now" on the black page: the same buttons, no white box around them */
+  #two:not([hidden])~#dock #help:not(.low){background:rgba(0,0,0,.78);color:#fff;box-shadow:none;animation-name:fade}
+  #two:not([hidden])~#dock #help .btn{background:#fff;color:#111;font-weight:600}
+  #two:not([hidden])~#dock #help .link{color:rgba(255,255,255,.78);text-underline-offset:3px;padding:6px 4px}
+  #two:not([hidden])~#dock #help .link:hover{color:#fff}
+  @media (prefers-reduced-motion:reduce){#night,#night canvas,#two li.now::before{animation:none}#night div{transition:none}}
   #kbdbox .tk{position:fixed;left:calc((100vw - var(--room)) / 2);top:9vh;transform:translateX(-50%);margin:0;padding:0;list-style:none;display:grid;gap:14px;width:max-content;max-width:calc(100vw - var(--room) - 40px);color:rgba(255,255,255,.5);font-size:17px}
   .tk li{display:flex;align-items:center;gap:12px;transition:color .3s}.tk li.now{color:#fff;font-size:clamp(19px,2.5vw,27px);font-weight:600}
   .tk i{flex:none;width:30px;height:30px;border-radius:50%;border:1.5px solid currentColor;display:grid;place-items:center;font-style:normal;font-weight:600;font-size:15px;line-height:1}.tk li.now i{background:#fff;color:#000;border-color:#fff}
@@ -93,19 +106,28 @@
   .tkf{position:fixed;left:calc((100vw - var(--room)) / 2);bottom:32vh;transform:translateX(-50%);border:0;border-radius:99px;background:#fff;color:#000;font-family:inherit;font-weight:600;font-size:19px;line-height:1;padding:17px 30px;cursor:pointer;box-shadow:0 0 0 8px rgba(255,255,255,.18)}
   .typeit{position:fixed;left:calc((100vw - var(--room)) / 2);top:50%;transform:translate(-50%,-50%);width:max-content;max-width:calc(100vw - var(--room) - 40px);color:#fff;font-weight:600;font-size:18px;text-align:center}
   .keytip{position:absolute;left:478px;top:calc(100% + 6px);transform:translateX(-50%);font-weight:600;font-size:calc(14px / var(--kk,1));color:#fff;white-space:nowrap}
+  /* the preview's demo right Command key: pressed with the mouse, so the real one (the user's own Aide) is never needed */
+  #kbdbox.demo #rcmd.lit,#kbdbox.demo .keytip.demo{pointer-events:auto;cursor:pointer;user-select:none;-webkit-user-select:none}
+  .keytip.demo{background:#fff;color:#111;border-radius:99px;padding:5px 14px;box-shadow:0 0 0 5px rgba(255,255,255,.22)}
+  #kbdbox.demo #rcmd.hold{background:#fff;color:#111}
   /* the key with the words to say, and the small way on: a strip of their own under the page, which ends above it (--dock) */
   #dock{display:contents}
   body.docked #dock{position:fixed;left:0;right:var(--room);bottom:var(--nav,0px);z-index:32;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 16px;padding:7px 14px 9px;background:#151515;color:#fff}
-  #ask{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;gap:14px;color:#fff;max-width:calc(100% - 104px)}
-  @keyframes popc{from{opacity:0;transform:translate(-50%,6px)}}   /* centered while it comes in: the key must not slide sideways */
-  #ask .cap{flex:none;width:70px;height:54px;border-radius:15px;background:#2c2c2c;border:1.5px solid rgba(255,255,255,.75);box-shadow:0 4px 0 #000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0;color:#fff;user-select:none;-webkit-user-select:none;animation:bob 1.9s ease-in-out infinite;cursor:default}
+  /* what to press, half see-through over the page: the right Command key, and the words to say when there are some */
+  #ask{position:fixed;left:calc((100vw - var(--room)) / 2);top:50%;transform:translate(-50%,-50%);z-index:33;display:flex;align-items:center;gap:20px;width:max-content;max-width:calc(100vw - var(--room) - 24px);padding:16px 26px 18px 18px;border-radius:24px;background:rgba(18,18,18,.66);border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);box-shadow:0 18px 50px rgba(0,0,0,.25);color:#fff;pointer-events:none;animation:fade .35s both}
+  #ask .cap{flex:none;width:100px;height:84px;border-radius:18px;background:rgba(255,255,255,.14);border:1.5px solid rgba(255,255,255,.8);box-shadow:0 4px 0 rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:0;color:#fff;user-select:none;-webkit-user-select:none;animation:bob 1.9s ease-in-out infinite;cursor:default}
   #ask.can .cap{pointer-events:auto;cursor:pointer}
-  #ask .cap span{font-size:26px;line-height:1}#ask .cap em{font-style:normal;font-size:12px}
+  #ask .cap span{font-size:34px;line-height:1}#ask .cap em{font-style:normal;font-size:11px;line-height:1.1;white-space:nowrap}
   @keyframes bob{0%,55%,100%{transform:none}72%{transform:translateY(3px)}}
-  #ask.down .cap{animation:none;transform:translateY(3px);box-shadow:0 0 0 4px rgba(255,255,255,.4);background:#000}
+  #ask.down{background:rgba(18,18,18,.82);border-color:#fff}
+  #ask.down .cap{animation:none;transform:translateY(3px);box-shadow:0 0 0 6px rgba(255,255,255,.3);background:#fff;color:#111}
   #ask .wd{min-width:0;text-align:left}
-  #ask small{font-size:13px;display:block;opacity:.92}
-  #ask b{display:block;margin-top:1px;font:600 18px/1.25 -apple-system,system-ui,sans-serif}
+  #ask small{font-size:14px;display:block;opacity:.95}
+  #ask b{display:block;margin-top:2px;font:600 24px/1.25 -apple-system,system-ui,sans-serif}
+  @media (max-height:620px){#ask{padding:9px 18px 11px 11px;gap:14px;border-radius:18px}#ask .cap{width:92px;height:62px;border-radius:13px;gap:3px}#ask .cap em{font-size:10px}#ask .cap span{font-size:24px}#ask b{font-size:19px}}
+  /* the fish stays whole: it is a little smaller where the key lies under it */
+  body.keyed .fishy #fishc{width:min(680px,100%,calc((100vh - 420px) * 1.77))}
+  @media (max-height:620px){body.keyed .fishy #fishc{width:min(680px,100%,calc((100vh - 340px) * 1.77))}}
 
   #chip{position:fixed;left:50%;bottom:calc(var(--nav,0px) + 18px);transform:translateX(-50%);z-index:20;font-size:13px;color:#444;background:rgba(245,245,245,.95);border-radius:99px;padding:4px 14px;white-space:nowrap}
   #chip .bar{display:inline-block;width:90px;height:5px;border-radius:3px;background:rgba(0,0,0,.12);overflow:hidden;margin:0 6px;vertical-align:2px}
@@ -170,164 +192,61 @@
   #help b{font-weight:600}
   #help .btn{flex:none;background:var(--ink);color:#fff;border:0;border-radius:99px;padding:6px 14px;font-weight:500}
   #help .link{flex:none;background:none;border:0;padding:0;color:var(--mute);text-decoration:underline}
-  @media (prefers-reduced-motion:reduce){#mark,.key.lit,#flash.go,#ask .cap{animation:none}body.lit #disc{transition:none}}
+  @media (prefers-reduced-motion:reduce){#mark,.key.lit,#flash.go,#ask,#ask .cap{animation:none}body.lit #disc{transition:none}}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet"><!-- the serif Command Center itself uses; without a network the Mac's own -->
 <style>
-  /* the last page: the user's own first job. Black glass. Only the three starts live here; what they start happens in Command Center.
-     Three rows: a head, a middle that scrolls by itself, a foot that is always there. Nothing under 13px. */
-  #last{--sf:"Newsreader",ui-serif,"New York",Georgia,serif;position:fixed;left:0;top:0;bottom:var(--nav,0px);right:var(--room);z-index:5;background:#000;color:#fff;overflow:hidden;container-type:size;font-size:14px}
-  #lring{position:absolute;left:50%;top:50%;width:840px;height:840px;transform:translate(-50%,-50%) scale(var(--rk,1));opacity:.26;filter:invert(1);pointer-events:none}
-  #lring canvas{width:840px!important;height:840px!important;display:block}
-  #lbody{position:absolute;inset:0;display:flex;flex-direction:column}
-  #last button{user-select:none;-webkit-user-select:none}
-  #last button:focus-visible,#last a:focus-visible,#last input:focus-visible{outline:2px solid #fff;outline-offset:2px}
-  #last h1{font:400 clamp(30px,5cqw,50px)/1.1 var(--sf);margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
-  .lh{flex:none;padding:clamp(14px,5.5cqh,54px) 44px clamp(8px,2.4cqh,22px);text-align:center;position:relative}
-  .lh p{margin:clamp(2px,1cqh,8px) auto 0;max-width:680px;color:rgba(255,255,255,.7);font-size:15px;overflow-wrap:anywhere}
-  .lm{flex:1;min-height:0;overflow:auto;padding:4px 44px;position:relative}
-  .lf{flex:none;padding:clamp(8px,2cqh,16px) 44px clamp(10px,2.6cqh,24px);display:flex;flex-direction:column;align-items:center;gap:clamp(7px,1.6cqh,12px);text-align:center}
-  .tight .art{display:none}
-  .lq{font:600 16px/1.4 -apple-system,system-ui,sans-serif;max-width:720px;max-height:22cqh;overflow:auto;overflow-wrap:anywhere;margin:0}
-  .lm .lq{max-height:none;font-size:17px}#last h1,.lq{text-wrap:balance}
-  .lnote{color:rgba(255,255,255,.7);font-size:14px;margin:0;overflow-wrap:anywhere}
-  .kc2{display:inline-block;border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:0 7px;color:#fff;margin:0 1px;white-space:nowrap}
-
-  /* buttons: full when they can be pressed, faint when not, and filled with a turning mark from the press until Aide moves on */
-  .row1{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;width:100%;max-width:760px}
-  .b{position:relative;flex:none;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.1);color:#fff;border-radius:99px;padding:8px 19px;font-weight:600;font-size:14px;line-height:20px;transition:background .12s,color .12s,transform .08s}
-  .b.main{background:#fff;color:#111;border-color:#fff}
-  .b:enabled:hover{background:rgba(255,255,255,.24)}.b.main:enabled:hover{background:#dcdcdc}
-  #last .b.link{border-color:transparent;background:none;text-decoration:underline;text-underline-offset:3px;padding:8px 10px;font-weight:500;color:inherit}
-  #last .b.link:enabled:hover{background:rgba(127,127,127,.2)}
-  #last .b:enabled:active{transform:scale(.95);background:#8a8a8a;color:#fff;border-color:#8a8a8a}
-  #last button:disabled{opacity:.36;cursor:default}
-  #last button.went:disabled{opacity:1;cursor:progress}
-  #last .b.went{background:#6b6b6b;border-color:#6b6b6b;color:#fff;text-decoration:none}
-  .b.went::before,.gl.went::after{content:"";position:absolute;width:11px;height:11px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:sp .8s linear infinite}
-  .b.went::before{left:4px;top:calc(50% - 7px)}.gl.went::after{right:16px;top:16px;width:16px;height:16px}
-  .type{position:relative;flex:1 1 180px;min-width:0;max-width:560px}
-  .type input{width:100%;height:38px;border-radius:99px;border:1px solid rgba(255,255,255,.34);background:rgba(20,20,20,.86);color:#fff;padding:0 46px 0 17px;font-size:14px}
-  .type input::placeholder{color:rgba(255,255,255,.62)}
-  .type .go{position:absolute;right:4px;top:4px;width:30px;height:30px;border-radius:50%;border:0;padding:0;background:#fff;color:#111;font-size:16px;font-weight:700;line-height:30px}
-  .type .go:enabled:active{transform:scale(.9);background:#8a8a8a}
-  #last .type.empty .go{opacity:.36}
-  #last .type .go.went{color:transparent}.type .go.went::before{content:"";position:absolute;inset:8px;border-radius:50%;border:2px solid #111;border-right-color:transparent;animation:sp .8s linear infinite}
-
-  /* the three starts: the whole card is the button; the rows line up across the three */
-  .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr) auto auto auto;column-gap:20px;max-width:1120px;height:100%;max-height:480px;margin:0 auto;padding:7px 0 4px}
-  .lm.c3{display:flex;flex-direction:column;justify-content:center}.lm.c3>.cards{width:100%;flex:0 1 480px;height:auto;min-height:min-content}
-  .gl{position:relative;text-align:left;border-radius:24px;border:1px solid rgba(255,255,255,.22);background:linear-gradient(160deg,rgba(255,255,255,.17),rgba(255,255,255,.05) 55%,rgba(255,255,255,.09));backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);color:#fff;padding:18px 20px;min-width:0;overflow-wrap:anywhere}
-  button.gl{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 24px 60px rgba(0,0,0,.5);transition:transform .25s cubic-bezier(.2,.8,.2,1),background .2s,color .15s,border-color .2s}
-  button.gl:enabled:hover,button.gl:enabled:focus-visible,#last button.gl.went{transform:translateY(-4px);background:#fff;color:#111;border-color:#fff}
-  button.gl:enabled:active{transform:scale(.985);background:#cfcfcf;transition-duration:.05s}
-  .st{display:grid;grid-row:1/-1;grid-template-rows:subgrid;row-gap:0;align-items:start;padding:20px 22px}
-  .st h2{font:400 clamp(20px,2.8cqw,28px)/1.12 var(--sf);margin:12px 0 6px;align-self:end}
-  .st p{margin:0;font-size:clamp(13px,1.5cqw,15px);line-height:1.42;opacity:.8}
-  .st q{display:block;align-self:stretch;margin-top:10px;padding-top:9px;border-top:1px solid rgba(127,127,127,.45);font-size:clamp(13px,1.5cqw,15px);line-height:1.35;font-weight:600;quotes:"\201C" "\201D"}
-  .art{height:clamp(58px,24cqh,128px);width:100%;border-radius:14px;border:1px solid rgba(127,127,127,.35);position:relative;overflow:hidden;background:rgba(127,127,127,.1);pointer-events:none}
-  .art i{position:absolute;height:6%;min-height:4px;border-radius:9px;background:currentColor;opacity:.24}.art i.f{opacity:.9;transform-origin:0 50%;animation:fil 5s ease-in-out infinite}
-  @keyframes fil{0%,8%{transform:scaleX(0)}38%,92%{transform:scaleX(1)}100%{transform:scaleX(0)}}
-  .art .c{position:absolute;border:2px solid currentColor;border-radius:9px;animation:brt 2.6s ease-in-out infinite}@keyframes brt{50%{transform:scale(1.07)}}
-  .art .t{position:absolute;top:14%;height:20%;width:25%;border-radius:8px;border:1px solid currentColor;opacity:.4}.art .t.n{opacity:1;background:currentColor;animation:tabin 5s cubic-bezier(.2,.8,.2,1) infinite}@keyframes tabin{0%,12%{transform:translateX(40px);opacity:0}30%,94%{transform:none;opacity:1}100%{opacity:0}}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  /* the three starts on white (design B, 2026-12-28): the key and the words first, a title, a list */
-  #last.white{background:#fff;color:#161616}.white #lring{display:none}
-  #last.white .cB:focus-visible{outline:2px solid #161616;outline-offset:8px;border-radius:4px}
-  .white .lnote{color:#666}.white .lq{color:#161616}
-  .cardsB{--rh:clamp(36px,6.9cqh,52px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:52px;width:100%;max-width:1120px;margin:auto}
-  .cB{position:relative;min-width:0;cursor:pointer;display:flex;flex-direction:column;padding:4px 0;transition:opacity .15s}
-  .cB+.cB::before{content:"";position:absolute;left:-26px;top:0;bottom:0;border-left:1px solid #e2e2e2}
-  .cB .sy{display:flex;align-items:center;gap:11px;min-height:44px;font-weight:600;font-size:15px;line-height:1.3}.cB .sy q{quotes:"\201C" "\201D"}
-  .cB h2{font:400 clamp(24px,3.1cqw,33px)/1.1 var(--sf);letter-spacing:-.01em;margin:clamp(12px,3.4cqh,26px) 0 clamp(6px,1.8cqh,14px)}
-  .cB:hover h2{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}.cB:active{opacity:.6}.cB.went h2::after{content:"";display:inline-block;width:14px;height:14px;margin-left:12px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:sp .8s linear infinite}
-  .cB ul{list-style:none;margin:0;padding:0}.cB li{display:flex;align-items:center;gap:11px;height:var(--rh);border-bottom:1px solid #e2e2e2;font-size:15px}
-  .cB li>span:not(.lg){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cB li small{flex:none;font-size:13px;color:#666}
-  .cB .lg{flex:none;width:28px;height:28px;border-radius:23%;overflow:hidden;display:grid;place-items:center;background:#fff}.cB .lg img{width:100%;height:100%;object-fit:cover;display:block}
-  .cB .lg.w{border:1px solid #e2e2e2}.cB .lg.wide img{width:76%;height:auto}.cB .lg.none{background:#f0f0f0;color:#161616;font-size:13px;font-weight:600}
-  .cB .plusB{flex:1;min-height:80px;margin-top:14px;border:1px dashed #a5a5a5;border-radius:12px;display:grid;place-items:center;font:200 52px/1 -apple-system,system-ui,sans-serif}
-  @container (max-width:760px){.cardsB{gap:28px}.cB+.cB::before{left:-14px}.cB .sy{font-size:14px;gap:8px}.cB .lg{width:22px;height:22px}.cB li{gap:9px;font-size:14px;line-height:1.2}.cB li:has(small){flex-wrap:wrap;align-content:center;row-gap:0}.cB li:has(.lg){display:grid;grid-template-columns:22px minmax(0,1fr)}.cB li .lg{grid-row:1/3}.cB li:has(.lg) small{grid-column:2}.white .lm.c3{padding-left:24px;padding-right:24px}}
-  /* three cards: a list and the words */
-  .cards3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;width:100%;max-width:1120px;height:min(470px,86cqh);margin:0 auto}.cards3.two{grid-template-columns:repeat(2,minmax(0,1fr));max-width:820px;height:min(380px,80cqh)}
-  .st3{display:flex;flex-direction:column;padding:0;overflow:hidden;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 24px 60px rgba(0,0,0,.5);transition:transform .25s cubic-bezier(.2,.8,.2,1),border-color .2s}
-  .st3:hover,.st3:focus-visible{border-color:#fff;outline:none;transform:translateY(-3px)}.st3:active{transform:scale(.985)}.st3.went{border-color:#fff}
-  .l3{list-style:none;margin:0;padding:10px 22px;flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.35) transparent;-webkit-mask:linear-gradient(#000 calc(100% - 26px),transparent);mask:linear-gradient(#000 calc(100% - 26px),transparent)}
-  .l3 li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.13)}.l3 li:last-child{border:0;padding-bottom:22px}
-  .l3 b{font:400 19px/1.25 var(--sf);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.l3 small{flex:none;font-size:13px;opacity:.7}.l3 .shut{opacity:.45}
-  .cta{position:relative;z-index:1;flex:none;display:flex;gap:11px;align-items:center;margin:0;padding:15px 20px;background:#fff;color:#111;min-height:74px}.cta q{font-weight:600;font-size:15.5px;line-height:1.3;quotes:"\201C" "\201D"}
-  .ck{flex:none;width:36px;height:36px;border-radius:9px;border:1px solid #b5b5b5;border-bottom-width:3px;display:grid;place-items:center;font-size:19px;background:#fafafa}
-  .n3{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:20px 22px}.tile{border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:14px 16px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}.tile b{font:400 19px/1.25 var(--sf)}.tile small{font-size:13px;opacity:.7}
-  .tile.plus{flex:1;border-style:dashed;border-color:rgba(255,255,255,.55);align-items:center;justify-content:center;font:300 54px/1 -apple-system,system-ui,sans-serif}
-  .w3{flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;padding:20px 22px}.w3 p{margin:0;font-size:15.5px;line-height:1.45;color:rgba(255,255,255,.88)}
-  .pic3{flex:1;min-height:60px;border-radius:14px;border:1px dashed rgba(255,255,255,.55);display:grid;place-items:center;font:300 46px/1 -apple-system,system-ui,sans-serif;position:relative}.pic3.onA{border-style:solid;border-color:rgba(255,255,255,.35);padding-top:26px}.pic3.onA::before{content:"Aide";position:absolute;left:0;right:0;top:0;height:28px;border-bottom:1px solid rgba(255,255,255,.35);font:400 15px/28px var(--sf);padding-left:12px;text-align:left}.pic3 i{display:none}
-  .lm.c3{padding-top:18px;padding-bottom:18px}
-  /* something new, on white like the three starts: the two ways, the list of ideas on top of Aide, and the agents outside it */
-  #last:has(.nw){background:#fff;color:#161616}#last:has(.nw) #lring{display:none}
-  #last:has(.nw) button:focus-visible,#last:has(.nw) [role=button]:focus-visible{outline:2px solid #161616;outline-offset:3px;border-radius:4px}
-  #last:has(.nw) .lnote{color:#666}
-  .lm.c3:has(.nw){justify-content:flex-start}
-  .nw{width:100%;max-width:1060px;margin:auto}.nw h1{font-size:clamp(25px,3.7cqw,38px)!important}
-  .nw .keyed{display:flex;align-items:center;gap:11px;font-weight:600;font-size:15px;line-height:1.3}.nw .keyed q{quotes:"\201C" "\201D"}.nw .ck{width:34px;height:34px;border-radius:8px;font-size:18px;background:#fff}
-  .nw .beta{margin:0;font-size:14px;color:#666}
-  .nw .low{display:flex;align-items:center;justify-content:space-between;gap:10px 28px;flex-wrap:wrap;margin-top:clamp(10px,2.4cqh,20px)}
-  .nw ul{list-style:none;margin:0;padding:0}
-  .il{margin-top:clamp(8px,2.2cqh,20px)}
-  .il .r{display:grid;grid-template-columns:minmax(0,25fr) minmax(0,47fr) minmax(0,28fr);gap:22px;align-items:center;width:100%;text-align:left}
-  .il .hd{font-size:13px;color:#666;padding:0 0 7px;border-bottom:1px solid #161616}
-  #last .il button{position:relative;border:0;border-bottom:1px solid #e2e2e2;background:none;color:inherit;cursor:pointer;padding:clamp(5px,1.25cqh,11px) 0;min-height:clamp(42px,7.4cqh,60px);font-size:14px;line-height:1.36;transition:background .12s}
-  #last .il button:enabled:hover{background:#f5f5f5;box-shadow:-12px 0 #f5f5f5,12px 0 #f5f5f5}#last .il button:enabled:active,#last .il button.went{background:#e6e6e6;box-shadow:-12px 0 #e6e6e6,12px 0 #e6e6e6}
-  .il b{font:400 clamp(17px,2cqw,20px)/1.15 var(--sf)}.il .done{display:block;font:600 13px/1.4 -apple-system,system-ui,sans-serif}
-  .il i{font-style:normal;color:#8a8a8a;margin:0 5px}.il .by{color:#555}
-  .fl{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr) 34px minmax(0,1.5fr);align-items:center;margin:clamp(14px,4cqh,36px) 0}
-  .fl>i{height:1px;background:#a5a5a5;margin:0 5px}.fl .bx{min-width:0;display:flex;flex-direction:column;gap:6px;border:1px solid #d5d5d5;border-radius:14px;padding:18px 20px}
-  .fl .bx.me{border-color:#161616}.fl .bx:last-child{border:0;padding:0 0 0 8px}.fl b{font:400 21px/1.2 var(--sf)}.fl .bx>span,.fl li span{font-size:14px;line-height:1.42;color:#555}
-  .fl li{display:flex;flex-direction:column;padding:clamp(6px,1.5cqh,12px) 0;border-bottom:1px solid #e2e2e2}
-  @container (max-width:760px){.il .r{grid-template-columns:minmax(0,9fr) minmax(0,11fr);gap:1px 16px}.il .hd span:last-child{display:none}.il .by{grid-column:1;grid-row:2;font-size:12.5px;line-height:1.25;align-self:start}.il button b{align-self:end}.il button>span:not(.by){grid-column:2;grid-row:1/3;font-size:13px;line-height:1.3}.il .done{display:inline;font-size:inherit}.il .done::after{content:" · ";font-weight:400}#last .il button{padding:4px 0;min-height:0}.nw .low{margin-top:8px}.nw .beta{font-size:13px}.fl{grid-template-columns:1fr 1fr;gap:12px}.fl>i{display:none}.fl .bx:last-child{grid-column:1/-1}.fl ul{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}}
-  @container (max-width:760px){.cards3{gap:10px}.l3,.n3,.w3{padding-left:14px;padding-right:14px}.cta{padding:12px;gap:8px}.cta q{font-size:14px}.l3 b,.tile b{font-size:16px}}
-  @container (max-width:760px){
-    .lh,.lm,.lf{padding-left:18px;padding-right:18px}
-    .cards{column-gap:12px}.st{padding:11px 14px 11px;border-radius:19px}.st h2{margin:9px 0 5px}.st q{margin-top:9px;padding-top:8px}
-  }
-  @container (max-height:520px){.art{height:58px}}
-  @container (max-height:425px){.art{display:none}.cards{grid-template-rows:auto auto auto auto;height:auto}.lm.c3>.cards{flex:none}.st h2{margin-top:2px}.lh p{font-size:14px}}
-  @container (max-width:500px){.cards{display:flex;flex-direction:column;gap:10px;max-height:none}.lm.c3{display:block}.st{display:block}.art{display:none}}
-  @media (prefers-reduced-motion:reduce){.art i.f,.art .c,.art .t.n{animation:none}button.gl,.b{transition:none}}
-  #pow{display:flex;justify-content:center;gap:10px 30px;flex-wrap:wrap;min-height:54px;align-items:center}#pow[hidden]{display:none}
-  #pow span{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:600;opacity:.28;transition:opacity .35s,transform .35s}#pow span.on{opacity:1}
-  #pow svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
-  @media (max-height:620px){#pow{gap:6px 12px;min-height:0}#pow span{gap:5px;font-size:13px}#pow svg{width:16px;height:16px}#pow .mine{padding:5px 10px}}
-  #pow .mine{background:#fff;color:#111;border-radius:99px;padding:8px 14px;animation:popin .5s cubic-bezier(.2,1.5,.4,1)}#pow em{font:600 12px/1 -apple-system,system-ui,sans-serif;background:#ffdf6b;border-radius:99px;padding:4px 8px}
-  @keyframes popin{from{transform:scale(.6);opacity:0}}
-  .own3{width:100%;max-width:1060px;margin:auto}#last .own3 h1{font:400 clamp(26px,4cqw,40px)/1.1 var(--sf);margin:0 0 clamp(18px,4cqh,34px)}
-  .t3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid #cfcfcf;border-radius:16px;overflow:hidden}
-  .t3 .cB{padding:0 0 22px;border-right:1px solid #cfcfcf}.t3 .cB:last-child{border-right:0}.t3 .cB+.cB::before{display:none}
-  .t3 .tb{height:46px;display:flex;align-items:center;padding:0 22px;font-weight:650;font-size:15px;background:#f4f4f4;border-bottom:1px solid #cfcfcf}.t3 .cB:hover .tb{background:#161616;color:#fff}
-  .t3 h2,.t3 .sy,.t3 ul,.t3 .plusB{margin-left:22px;margin-right:22px}.t3 h2{margin-top:22px;margin-bottom:12px;font-size:clamp(21px,2.7cqw,29px);min-height:2.2em}.t3 .plusB{flex:none;height:auto;min-height:calc(var(--rh)*3);padding:6px 0;margin-top:0;margin-bottom:0}
-  .t3{--rh:44px}.t3 .sy{margin-top:auto;padding-top:18px}
-  .t3 .seen{margin:0 22px 4px;font-size:12.5px;line-height:1.35;color:#666}.cB li.go{cursor:pointer}.cB li.go:hover span{text-decoration:underline}
-  .t3 .plusB{align-content:center;gap:10px}.t3 .plusB small{font:500 14px/1.4 -apple-system,system-ui,sans-serif;text-align:center;padding:0 16px;color:#444;text-wrap:balance}
-  .own3 .arr{margin-top:20px;border:1px solid #161616;background:#fff;border-radius:10px;padding:9px 16px;font-weight:600;font-size:14px;cursor:pointer}.own3 .arr:hover{background:#161616;color:#fff}
-  @container (max-height:470px){.t3{--rh:34px}#last .own3 h1{margin-bottom:12px}.t3 h2{min-height:0;margin-top:14px}.t3 .sy{margin-top:8px}.own3 .arr{margin-top:12px}.t3 .plusB span{display:none}.t3 .plusB small{font-size:13px;line-height:1.35;padding:0 8px}}
+  /* the last page: pick a project (the agreed mockup's picker), a dialog over Command Center, made of the same rows */
+  #veil{--serif:"Newsreader",ui-serif,"New York",Georgia,serif;--ink-3:#474b52;--ink-4:#5a5e66;--line:rgba(17,18,20,.12);--line-2:rgba(17,18,20,.07);position:absolute;inset:0;z-index:8;background:rgba(236,238,240,.62);backdrop-filter:blur(2.5px);-webkit-backdrop-filter:blur(2.5px);display:flex;align-items:center;justify-content:center;padding:16px}
+  #dlg{width:min(620px,100%);max-height:100%;display:flex;flex-direction:column;background:#fff;border-radius:18px;box-shadow:0 30px 80px -20px rgba(17,18,20,.32),0 0 0 1px var(--line-2);padding:20px 24px 16px;color:#1b1d21;letter-spacing:-.015em}
+  #dlg h2{font:400 24px/1.2 var(--serif);margin:0;color:#111214}
+  #dlg .why{margin:6px 0 10px;font-size:13px;line-height:1.45;color:var(--ink-3)}
+  #dlg .find{display:block;width:100%;height:38px;border:1px solid var(--line);border-radius:8px;padding:0 12px;font-size:14px;background:#fff;flex:none}
+  #dlg .list{margin-top:10px;min-height:52px;flex:0 1 auto;overflow:auto;background:#fff;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line-2)}
+  .pj-row{display:flex;align-items:center;gap:8px;width:100%;padding:11px 14px;border:0;border-top:1px solid var(--line-2);background:none;font-size:14px;font-weight:500;color:#111214;text-align:left}
+  .pj-row:first-child{border-top:0}.pj-row:enabled:hover{background:rgba(23,24,26,.04)}.pj-row.went{opacity:1;background:rgba(23,24,26,.07);cursor:progress}
+  .pj-row b{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pj-row b em{display:block;font-style:normal;font-weight:400;font-size:12px;color:var(--ink-4)}
+  .pj-row .tag{flex:none;font-weight:600;font-size:11px;border-radius:6px;padding:2px 8px;background:#eee;color:#3a3936}
+  .pj-row small{flex:none;width:86px;text-align:right;font-size:12.5px;font-weight:400;color:var(--ink-4)}
+  #dlg .none{margin:0;padding:12px 14px;font-size:14px;color:var(--ink-3)}
+  #dlg .err{margin:10px 0 0;font-size:13.5px;font-weight:600;color:#111214}
+  .newrow{margin-top:10px;flex:none;border:1px dashed #a5a5a5;border-radius:12px;background:none;width:100%;padding:11px 14px;font-weight:600;font-size:14px;text-align:left;color:#111214}.newrow:enabled:hover{background:#f5f5f5}
+  #np{margin-top:10px;flex:none;border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px 10px;align-items:center;font-size:13.5px}
+  #np input{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:14px;width:100%;min-width:0}
+  #np p{grid-column:2;margin:0;font-size:12.5px;color:#666}
+  #np .acts{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}
+  #np .acts button{font-weight:600;font-size:13px;padding:7px 13px;border-radius:9px;border:1px solid var(--line);background:#fff;color:#111214}#np .acts button[type=submit]{background:#111214;color:#fff;border-color:transparent}
+  #dlg .chats{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--ink-3);flex:none}
+  @media (max-height:620px){#veil{padding:8px}#dlg{padding:12px 18px 10px}#dlg .why{margin:4px 0 6px;font-size:12.5px}#dlg .find{height:32px}#dlg .list{margin-top:6px}.pj-row{padding:6px 12px}.newrow{margin-top:6px;padding:7px 14px}#dlg .chats{margin-top:6px}#np{margin-top:6px;gap:5px 10px;padding:8px 12px}#np input{height:30px}
+    #dlg.making :is(.list,.find,.why,.chats){display:none}}
 </style>
 </head>
 <body class="solo">
 <div id="big" aria-hidden="true"><i id="disc"></i><div id="ring" data-m="idle"><div id="mark"><canvas></canvas></div></div></div>
-<div id="open" role="button" tabindex="0" aria-label="Click to start"><p>Click to start</p></div>
-<script>if (sessionStorage.getItem("fr-opened")) { document.body.classList.remove("solo"); document.getElementById("open").hidden = true; }</script>
-<p id="cap" aria-live="polite" hidden></p>
+<div id="open" role="button" tabindex="0" aria-label="Click anywhere to hear me"></div>
+<script>if (sessionStorage.getItem("fr-opened")) { document.body.classList.remove("solo"); document.getElementById("open").hidden = true; }
+// the opening: the big ring and "Click anywhere to hear me", nothing else. In the sample walk (only it has parent.aidePause) the frame around it takes the click
+var WALK = false; try { WALK = window.parent !== window && !!window.parent.aidePause; } catch (_) {}
+if (WALK) document.getElementById("open").hidden = true;
+if (document.body.classList.contains("solo")) document.body.classList.add("lit", "still", "wait");</script>
+<p id="cap" aria-live="polite">Click anywhere to hear me</p><!-- written into the page: seen before the server has answered -->
+<script>if (!document.body.classList.contains("wait")) { const c = document.getElementById("cap"); c.hidden = true; c.textContent = ""; }</script>
 <p id="about" hidden><b>A voice coworker for your Mac. It uses your Claude Code.</b><span>What I remember is stored on this Mac. What Claude reads to do the work goes to Anthropic, under your own Claude account.</span></p>
 <div id="kbdbox" hidden></div>
+<div id="night" data-on="0" aria-hidden="true" hidden><div><canvas></canvas></div></div>
 <section id="two" hidden></section>
 <div id="sheet" hidden>
   <iframe id="f-cc" title="Command Center"></iframe>
   <iframe id="f-form" title="Example application"></iframe>
   <div id="own" hidden><header><div class="logo"></div><span class="nm serif">Aide</span><span class="cc">Command Center</span><span class="sp"></span></header><main id="main"></main></div>
   <div id="flash"></div><!-- inside the sheet, so that the fish can lie over it -->
+  <div id="veil" hidden></div>
 </div>
-<div id="last" hidden><div id="lring" data-m="idle"><canvas></canvas></div><div id="lbody"></div></div>
 <div id="spot" hidden><b></b></div>
 <div id="chip" hidden></div>
-<div id="dock"><div id="ask" hidden></div><div id="pow" hidden></div><div id="help" role="status" hidden></div></div>
+<div id="ask" hidden></div>
+<div id="dock"><div id="help" role="status" hidden></div></div>
 <script src="/welcome-ring.js"></script>
 <script src="/first-nav.js"></script><!-- the guide bar -->
 <script>(() => {
@@ -336,7 +255,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const now = () => Date.now();
 // v: what /api/firstrun said last. at: the place ("step/view"), since: when this page first saw it, told: when Aide began its line.
 // did: what this page has done at each place, once. seq: an answer asked for before the last move is out of date and dropped.
-const S = { v: null, at: "", since: 0, told: 0, did: {}, seq: 0, polling: false, opened: false, held: false, heldAt: 0, stop: 0, form: "", cc: "", shown: "", over: 0, nextAt: 0, err: "", board: "", lit: "", box: "", job: "", sent: null, lost: "", hold: 0, say0: "" };
+const S = { v: null, at: "", since: 0, told: 0, did: {}, seq: 0, polling: false, opened: false, held: false, heldAt: 0, stop: 0, form: "", cc: "", shown: "", over: 0, nextAt: 0, err: "", board: "", lit: "", box: "" };
 const framed = parent !== window; // a preview that draws Aide's card around this page
 
 const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).then(r => r.json().catch(() => ({}))).catch(() => null);
@@ -399,29 +318,32 @@ const firstAsk = what => { const k = "fr-asked-" + what; if (sessionStorage.getI
 // never stands still. Both only ever go forwards.
 const after = (ms, view, step) => () => { if (said(ms)) move(view, step); };
 const RUN = {
-  "voice/": v => { if (!S.opened) { if (!document.hidden && waited(1200) && parent.navigator.userActivation.hasBeenActive) begin(); /* the walk: the first click starts it, so the voice can sound */ return; } if (said(500)) afterMic(v, "mic"); },
+  "voice/": v => { if (!S.opened) { if (!document.hidden && waited(1200) && parent.navigator.userActivation.hasBeenActive) begin(); /* the walk: the first click starts it, so the voice can sound */ return; } if (said(100)) afterMic(v, "mic"); },
   "voice/mic": v => {
     if (!mic(v) || mic(v) === "notDetermined") { if (words2("allow", /Click Allow/)) once("ask", () => { S.askedAt = now(); askMac("microphone"); }); return; }
     afterMic(v, "");
   },
   "voice/speech": v => {
     if (speech(v) === "notDetermined") { if (words2("allow", /Click Allow/)) once("ask", () => { S.askedAt = now(); askMac("speech"); }); return; }
-    if (speech(v)) no(speech(v)) ? move("micno") : move("", "name");
+    if (speech(v)) afterMic(v, "");
   },
-  "voice/micno": after(1200, "", "name"),
+  "voice/micno": after(150, "", "name"),
   // System Settings opens by itself: first one switch, then the other
-  "see/": v => { if (said(300)) axOn(v) && scOn(v) ? move("fish") : move(axOn(v) ? "scr" : "ax"); },
-  "see/ax": v => { if (words2("open", /Click Open/)) once("open", () => { if (!axOn(v) && firstAsk("accessibility")) { S.askedAt = now(); settings("accessibility"); } }); if (axOn(v)) later("on", 1100, () => scOn(S.v) ? move("fish") : move("scr")); },
+  "see/": v => { if (said(100)) axOn(v) && scOn(v) ? move("fish") : move(axOn(v) ? "scr" : "ax"); },
+  "see/ax": v => { if (words2("open", /Click Open/)) once("open", () => { if (!axOn(v) && firstAsk("accessibility")) { S.askedAt = now(); settings("accessibility"); } }); if (axOn(v)) later("on", 500, () => scOn(S.v) ? move("fish") : move("scr")); },
+  // One ask at a time: Aide speaks of Quit & Reopen only once the Mac's box with that button is up (helper Perms.swift reopen_box)
+  "see/scr": v => { if (perms(v).reopen_box && !scOn(v)) return move("reopen"); if (words2("open", /Click Open/)) once("open", () => { if (!scOn(v) && firstAsk("screen")) { S.askedAt = now(); settings("screen"); } }); if (scOn(v)) later("on", 10000, () => move("fish")); },
   // Quit & Reopen brings Aide back, and Aide moves on to the fish. If it does not, this page does.
-  "see/scr": v => { if (words2("open", /Click Open/)) once("open", () => { if (!scOn(v) && firstAsk("screen")) { S.askedAt = now(); settings("screen"); } }); if (scOn(v)) later("on", 10000, () => move("fish")); },
+  "see/reopen": v => { if (scOn(v)) later("on", 10000, () => move("fish")); },
   "see/fish": v => { if (perms(v).seen && !scOn(v)) move("esc"); }, // with no screen permission Aide does not play at seeing
   "see/sodo": after(6000, "esc"),
-  "yours/gone": () => once("fixed", () => { try { if (formWin()?.__demo.signals("make").left) formWin().document.querySelector('[data-fixall="make"]')?.click(); } catch (_) {} }),   // said, not pressed: it is done all the same
+  "yours/gone": () => once("fixed", () => toForm({ type: "fix-all" })),   // said, not pressed: it is done all the same
   "apply/fill": () => { if (formWin()?.__demo.step === "fill" && (S.told || waited(6000))) once("go", () => toForm({ type: "fill-go", ms: Math.max(0, lineLong() - (S.told ? now() - S.told : 0)) })); },
-  // the tour on the form: Aide's line for a stop begins, and that stop is lit; the user's own Fix goes on (see "signals" below)
-  "yours/t1": () => { toStop(1); rest(); if (said(250)) move("t2"); },
-  "yours/t2": () => { toStop(2); rest(); if (said(250)) move("t3"); },
-  "yours/t3": () => toStop(3), "yours/t4": () => { if (S.told && !S.stop && now() > S.nextAt && S.shown === S.at) { S.nextAt = now() + 900; toForm({ type: "tour-at", n: 4 }); } },
+  // the tour on the form, in the live tour's order (aide src/tour/tour.mjs): the part is lit first, then Aide says its line; the
+  // light stays and slides to the next part. The user's own Fix goes on (see "signals" below)
+  "yours/t1": () => { toStop(1); if (said(250)) move("t2"); },
+  "yours/t2": () => { toStop(2); if (said(250)) move("t4"); },
+  "yours/t3": () => toStop(3), "yours/t4": () => toStop(4),
   "start/": after(800, "pick"),
 };
 const later = (what, ms, f) => once(what, () => { const at = S.at; setTimeout(() => { if (S.at === at) f(); }, ms); });
@@ -433,15 +355,16 @@ function afterMic(v, first) {
 }
 // "Skip for now": where each place goes when it waits too long
 const SKIP = { voice: ["", "name"], name: ["", "see"], see: ["", "project"], yours: ["", "start"] };
-const SKIP_AT = { "see/fish": ["esc"], "see/esc": ["ready"], "see/back": ["ready"], "see/ready": ["", "project"], "project/": ["programs"], "project/sources": ["programs"], "project/mem": ["programs"], "project/own": ["programs"], "project/kit": ["programs"], "project/tree": ["pick", "start"], "project/programs": ["", "apply"], "project/memory": ["skills"], "project/skills": ["", "apply"], "apply/": ["fill"], "apply/asks": ["go"], "apply/go": ["fill"], "apply/fill": ["filled"], "apply/filled": ["", "change"], "apply/own": ["", "change"],
-  "change/": ["two"], "change/two": ["t4", "yours"], "build/": ["ask"], "build/ask": ["both"], "build/chose": ["both"], "build/half": ["both"], "build/both": ["ready", "yours"], "yours/center": ["", "start"] };
+const SKIP_AT = { "see/fish": ["esc"], "see/esc": ["ready"], "see/back": ["ready"], "see/ready": ["", "project"], "project/": ["", "apply"], "project/sources": ["", "apply"], "project/mem": ["", "apply"], "project/own": ["", "apply"], "project/kit": ["", "apply"], "project/tree": ["pick", "start"], "apply/facts": ["skill"], "apply/skill": ["", "change"], "apply/": ["fill"], "apply/asks": ["go"], "apply/go": ["fill"], "apply/fill": ["filled"], "apply/filled": ["facts"], "apply/own": ["", "change"],
+  "change/": ["two"], "change/two": ["ready", "yours"], "build/": ["ask"], "build/ask": ["both"], "build/chose": ["both"], "build/half": ["both"], "build/both": ["ready", "yours"], "yours/center": ["", "start"] };
 // a skipped switch goes on to the next one, and with no screen permission the fish is passed over
-const skipOf = () => S.at === "see/ax" ? [scOn(S.v) ? "fish" : "scr"] : S.at === "see/scr" ? [scOn(S.v) ? "fish" : "esc"] : SKIP_AT[S.at] || SKIP[S.v.step];
-const WAITS = new Set(["name/", "see/fish", "project/programs", "apply/go", "change/", "build/ask", "yours/ready", "yours/t3"  , "yours/t4"]); // the user's turn
+const atScreen = at => at === "see/scr" || at === "see/reopen"; // the second switch, and the Mac's box that follows it
+const skipOf = () => S.at === "see/ax" ? [scOn(S.v) ? "fish" : "scr"] : atScreen(S.at) ? [scOn(S.v) ? "fish" : "esc"] : SKIP_AT[S.at] || SKIP[S.v.step];
+const WAITS = new Set(["name/", "see/fish", "apply/go", "change/", "build/ask", "yours/ready", "yours/t3"  , "yours/t4"]); // the user's turn
 
 // ---------- the example's cards on the work board (cc/demo.py) ----------
 // change/ and yours/gone: the form is in front, so the board behind it is made ready for the next place
-const PHASE = { "project/": "clear", "project/programs": "clear", "build/": "run", "build/ask": "ask", "build/chose": "mark", "build/half": "half", "build/both": "review", "yours/ready": "review" };
+const PHASE = { "project/": "clear", "change/": "run", "change/two": "run", "build/": "run", "build/ask": "ask", "build/chose": "mark", "build/half": "half", "build/both": "review", "yours/ready": "review" };
 // here only cards move on a board that is in front already: they move as Aide's card changes, not before it
 const WITH_LINE = new Set(["build/ask", "build/chose", "build/half", "build/both"]);
 const Q = "How should I mark an AI signal in your answer?", CODED = "Found long dashes, filler words and endings that repeat.";
@@ -451,10 +374,10 @@ const NOW = { ask: () => ({ "demo-designer": { ask: Q } }), mark: () => ({ "demo
 function board(phase) { if (S.board === phase) return; const was = S.board; S.board = phase; if (NOW[phase] && was) ccDoc()?.defaultView?.dispatchEvent(new CustomEvent("aide-board", { detail: NOW[phase]() })); return post("/api/demo/board", { phase }).then(r => { if (S.board === phase) ccDoc()?.defaultView?.dispatchEvent(new Event("aide-board")); return r; }); }   // a late answer of the phase before must not put its cards back
 
 // ---------- the pages in the frame ----------
-const CC = { "project/": "aide/settings", "project/sources": "aide/settings", "project/mem": "aide/memory", "project/own": "aide/memory", "project/kit": "aide/skills", "project/ask": "aide/memory", "project/built": "fundraising/programs", "project/programs": "fundraising/programs", "project/memory": "fundraising/material", "project/skills": "fundraising/skills", "project/tree": "aide/tree", "build/": "cc/work", "build/ask": "cc/work", "build/chose": "cc/work", "build/half": "cc/work", "build/both": "cc/work",
-  "yours/": "cc/work", "yours/ready": "cc/work", "yours/center": "cc/work" };
+const CC = { "start/pick": "aide/memory", "project/": "aide/settings", "project/sources": "aide/settings", "project/mem": "aide/memory", "project/own": "aide/memory", "project/kit": "aide/skills", "apply/facts": "aide/memory", "apply/skill": "aide/skills", "project/tree": "aide/tree", "build/": "cc/work", "build/ask": "cc/work", "build/chose": "cc/work", "build/half": "cc/work", "build/both": "cc/work",
+  "yours/center": "cc/work" };
 const FORM = { "apply/": "apply", "apply/asks": "apply", "apply/go": "apply", "apply/fill": "fill", "apply/filled": "filled", "apply/own": "own", "change/": "dash", "change/two": "dash",
-  "yours/t1": "tour", "yours/t2": "tour", "yours/t3": "tour", "yours/t4": "tour", "yours/gone": "tour" };
+  "yours/ready": "tour", "yours/t1": "tour", "yours/t2": "tour", "yours/t3": "tour", "yours/t4": "tour", "yours/gone": "tour" };
 const OWN = { "see/fish": 1, "see/sodo": 1, "see/ready": 1 };
 // closing Aide and bringing it back: two keys, one after the other, on the pictured keyboard
 const TWO = { "see/esc": 1, "see/back": 1 };
@@ -470,12 +393,19 @@ const SMALL = `body>.shell .content>.top{display:none}
   .wc .lts,.wc .sum em,.wc.mine.done .bd-state{display:none!important} .wc .sum{border:0!important;margin:4px 0 0!important;padding:0!important} .wc .sum p{margin:0;font-size:13px;line-height:1.4}
   .bd-stack .wc[data-wid="demo-coder"]{order:1}.bd-stack .wc[data-wid="demo-designer"]{order:2}.bd-stack .wc[data-wid="demo-applier"]{order:9} body[data-fr="yours/center"] .bd-stack .wc[data-wid="demo-applier"]{order:-1}
   body[data-fr="yours/center"] .bd-cols{grid-template-columns:1fr!important} body[data-fr="yours/center"] .bd-col.run{display:none}
-  body[data-sample][data-fr="project/sources"] #cstack::before{content:"A sample: these services are made up. Yours show here after the walk.";display:block;padding:10px 14px;margin:0 0 6px;font-weight:600;font-size:13.5px;border:1.5px dashed #777;border-radius:10px}
-  body[data-fr^="project/"]:not([data-fr="project/tree"]) #viewtabs [data-view="tree"]{display:none!important}
+  body:not([data-fr="project/tree"]) #viewtabs [data-view="tree"]{display:none!important}
   body[data-fr="project/tree"] .apane[data-a="tree"]::before{content:"What you asked, and which helper did it.";display:block;margin:0 0 10px;font-weight:600}
   body[data-fr="project/tree"] .apane[data-a="tree"] .at-note{display:none}
-  body[data-fr="project/programs"] .fr-line:not([data-real="yc"]){pointer-events:none;opacity:.4}
-  body[data-fr="project/programs"] .fr-line[data-real="yc"] b::after{content:"This example";margin-left:8px;padding:2px 8px;border-radius:99px;background:#171717;color:#fff;font:600 11px/1.4 -apple-system,system-ui,sans-serif;white-space:nowrap}
+  /* what an answer came from: the made-up startup, open in the Memory list, with the question each fact went into */
+  .kb{padding:4px 16px 12px;border-top:1px solid var(--line-2);font:13.5px/1.35 var(--sans)}
+  .kb-h{display:flex;align-items:baseline;gap:10px;padding:9px 0 5px}.kb-h b{font:500 18px/1.3 var(--serif);color:var(--ink-black)}.kb-h span{color:var(--ink-3);font-size:13px}.kb-h em{margin-left:auto;font-style:normal;color:var(--ink-3);font-size:13px}
+  .kb-r{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:0 14px;align-items:center;padding:6px 0;border-top:1px solid var(--line-2)}
+  .kb-r>span{color:var(--ink-3);font-size:13px}.kb-r>b{font-weight:400;color:var(--ink-black)}
+  .kb-r>i{font-style:normal;font-size:13px;color:var(--ink-2);background:#f0f0f0;border-radius:99px;padding:2px 10px;white-space:nowrap;animation:kbin .35s both;animation-delay:calc(var(--i)*170ms + .5s)}.kb-r>i.no{background:none;color:var(--ink-3)}
+  @keyframes kbin{from{opacity:0;transform:translateX(-8px)}}@media (prefers-reduced-motion:reduce){.kb-r>i{animation:none}}
+  @media (max-width:760px){.kb-r{grid-template-columns:80px minmax(0,1fr)}.kb-r>i{grid-column:2;justify-self:start}}
+  body[data-fr="apply/facts"] :is(.mw-sub,#vm-c-me){display:none!important}
+  body[data-fr="apply/skill"] #a-fast>.sk-list>.sk:not(#sk-pa-write){display:none}
   .side,#wb-tabs,.fr-tabs{pointer-events:none} #viewtabs{pointer-events:none} .st-restart,#a-conn2{display:none!important}
   body[data-fr="yours/center"] [data-wbact="demo-tour"],body[data-fr="build/both"] [data-bd^="to-"]{display:none}
   .bd-flow,.wc .wc-act:not(:has([data-wbact])),body[data-fr="yours/center"] .wc .wc-act{display:none!important}
@@ -485,9 +415,12 @@ const SMALL = `body>.shell .content>.top{display:none}
     .wc{padding:9px 12px!important} .wc .wc-w{margin-top:3px!important} .bd-col h3{margin-bottom:4px!important} .wc .wc-act{margin-top:8px!important} .bd-stack{gap:8px!important}
     .bd-cols:not(:has(.bd-col.run .wc)){grid-template-columns:1fr!important} .bd-cols:not(:has(.bd-col.run .wc)) .bd-col.run{display:none}
     body[data-fr="yours/center"] .bd-h{display:none}
-    body[data-fr="project/memory"] :is(.fr-t,.fr-tabs){display:none!important}
-    .fr{display:block!important}#fr-side{display:none!important}#fr-pane .fr-t{margin-bottom:4px}.fr-tabs{margin-bottom:8px}
-    .fr-row{padding:3px 14px;font-size:13.5px}}`;
+    #fr-pane .fr-t{margin-bottom:4px}.fr-tabs{margin-bottom:8px}
+    .fr{grid-template-columns:168px minmax(0,1fr)!important;column-gap:16px!important}
+    .fr-row{padding:3px 14px;font-size:13.5px}}
+  @media (max-width:800px){.fr{display:block!important}
+    #fr-side{flex-direction:row!important;flex-wrap:wrap;position:static!important;gap:4px!important;margin:0 0 8px}#fr-side .fr-h{display:none!important}
+    #fr-side button{width:auto!important;padding:4px 10px!important;font-size:13px!important}}`;
 function dressCc() {
   const d = ccDoc(); if (!d || !d.body || !d.head) return;
   if (!d.getElementById("fr-small")) { const e = d.createElement("style"); e.id = "fr-small"; e.textContent = SMALL; d.head.append(e); }
@@ -496,11 +429,25 @@ function dressCc() {
   try { const w = $("f-cc").contentWindow, row = d.querySelector('.apane.on [data-vm="me"]');
     if (false && row && S.me !== S.since && S.told) { S.me = S.since; row.click(); } else if (S.at !== "project/mem" && S.me) { S.me = 0; w.vmClose(); } } catch (_) {}
   if (S.at === "project/tree") { d.querySelector('[data-at-quick][aria-expanded="false"]')?.click(); for (const e of d.querySelectorAll('.apane[data-a="tree"] *')) if (!e.children.length && e.textContent.trim() === "Aide is off") e.textContent = ""; }
+  if (S.at === "apply/facts") kiln(d); else d.querySelector(".kb")?.remove();
+  if (S.at === "apply/skill" && d.querySelector('[data-sk="pa-write"][aria-expanded="false"]')) once("sk", () => $("f-cc").contentWindow.skOpen("pa-write"));
   if (d.__press) return; d.__press = true;
   // the board redraws itself every few seconds; a press that falls on a redraw would be lost, so the new button gets it
   const key = b => b.dataset.wbact + "|" + b.dataset.wid; let down = null;
   d.addEventListener("pointerdown", e => { down = e.target.closest?.("[data-wbact]"); }, true);
   d.addEventListener("pointerup", e => { const was = down, b = d.elementFromPoint(e.clientX, e.clientY)?.closest("[data-wbact]"); down = null; if (was && !was.isConnected && b && key(b) === key(was)) b.click(); }, true);
+}
+// Memory, open at the made-up startup: the same facts the form was filled from (cc/fundraising.py), and where each one went (cc/demo/apply.html)
+const WENT = { company: "Company name", url: "Company URL", country: "Country", problem: "Why this idea", research: "Why this idea", product: "What you're making", traction: "Revenue, customers", competitors: "Competitors", deck: "Pitch deck", video: "Left blank" };
+let KILN = null;
+function kiln(d) {
+  if (!KILN) { KILN = []; fetch("/api/fundraising/state?sample=1").then(r => r.json()).then(r => { KILN = r.profile || []; }).catch(() => { KILN = null; }); return; }
+  const row = d.querySelector("#a-memory #vm-c-project"); if (!row || !KILN.length || d.querySelector(".kb")) return;
+  const e = d.createElement("div"); e.className = "kb"; e.id = "kb";
+  const rows = KILN.filter(x => WENT[x.id]);
+  e.innerHTML = `<div class="kb-h"><b>Kilnbook</b><span>A made-up startup</span><em>Used for</em></div>` + rows.map((x, i) => `<div class="kb-r" style="--i:${i}"><span>${esc(x.label)}</span><b>${esc(x.value)}</b><i class="${x.empty ? "no" : ""}">${x.empty ? "" : "\u2192 "}${esc(WENT[x.id])}</i></div>`).join("");
+  const n = row.querySelector(".mw-k"); if (n) n.textContent = "1";
+  row.after(e); const b = row.querySelector(".mw-open"); if (b) b.style.visibility = "hidden";
 }
 function cc(where) {
   if (S.cc === where) return;
@@ -509,52 +456,84 @@ function cc(where) {
   f.src = "/?all&embed=1#svc=" + where;
 }
 // the form is loaded once; after that it is moved on, so it never blinks
-const formWin = () => { try { const w = $("f-form").contentWindow; return w && w.__demo && w.__demo.asks ? w : null; } catch (_) { return null; } };
-const toForm = m => { try { $("f-form").contentWindow.postMessage(m, location.origin); } catch (_) {} };
+// The installed walk: the form is in a window of Aide's own browser (src/first-run-window.ts opens it) and Command Center stays
+// here, in its own tab. The two speak over /api/demo/wire. When no such window comes (no Chrome, or the user closed it), the
+// form is shown in this page, as in the preview. seen: when it last answered; no: not at this place
+const WIN = { w: Math.random().toString(36).slice(2), alive: false, seen: 0, state: null, after: null, out: [], busy: false, no: false, at: "", ask: "", place: "" };
+function inWindow() {
+  if (framed) return false;
+  if (WIN.at !== S.at) { WIN.at = S.at; WIN.no = false; }
+  if (FORM[S.at] && !WIN.no && !WIN.alive && waited(5000) && now() - WIN.seen > 3000) WIN.no = true;
+  return !WIN.no;
+}
+async function wire() {
+  if (framed || WIN.busy || S.gone || !S.v || !/^(project|apply|change|build|yours)$/.test(S.v.step)) return;
+  WIN.busy = true;
+  const send = WIN.out.splice(0), r = await post("/api/demo/wire", { side: "page", after: WIN.after, send });
+  WIN.busy = false;
+  if (!r || r.n === undefined) return void WIN.out.unshift(...send);
+  WIN.after = r.n; WIN.alive = r.alive; WIN.state = r.state; if (r.alive) WIN.seen = now();
+  for (const d of r.got) if (d.w === WIN.w) fromForm(d);
+}
+setInterval(wire, 100);
+/** Where that window goes: over Command Center, whose tab and edges stay in sight, beside Aide's card, above the guide bar */
+function windowPlace() {
+  if (framed || !/^(project|apply|change|build|yours)$/.test(S.v.step)) return;
+  const room = parseInt(document.documentElement.style.getPropertyValue("--room")) || 0, x = screenX + 28, y = screenY + 44;
+  const at = { x, y, w: Math.max(520, innerWidth - room - 28 - (room ? 10 : 28)), h: Math.max(360, screenY + outerHeight - navH() - (S.dock || 0) - 6 - y) }, k = JSON.stringify(at);
+  if (WIN.place !== k) { WIN.place = k; post("/api/firstrun", { place: at }); }
+}
+const formWin = () => { if (inWindow()) { const s = WIN.state; return WIN.alive && s && s.w === WIN.w && s.asks ? { __demo: s, scroll: s.scroll } : null; } try { const w = $("f-form").contentWindow; return w && w.__demo && w.__demo.asks ? w : null; } catch (_) { return null; } };
+const toForm = m => { if (inWindow()) { if (WIN.alive) WIN.out.push(m); return; } try { $("f-form").contentWindow.postMessage(m, location.origin); } catch (_) {} };
 function form(part) {
-  if (S.form === part) return;
+  const own = inWindow();
+  if (S.formOwn !== own) { S.formOwn = own; S.form = ""; delete S.did[S.at + ":go"]; }
+  if (S.form === part || (own && !WIN.alive)) return;
   const mark = S.v && S.v.mark === "color" ? "color" : "";
   if (S.form && !formWin()) return;                                           // still loading: again at the next look
-  if (!S.form) $("f-form").src = `/demo/apply?step=${part}&auto=0&pill=0&one=1&hold=1${mark ? "&mark=color" : ""}&name=${encodeURIComponent((S.v && S.v.name) || "")}`;
+  const url = `/demo/apply?step=${part}&auto=0&pill=0&one=1&hold=1${mark ? "&mark=color" : ""}&name=${encodeURIComponent((S.v && S.v.name) || "")}`;
+  if (!S.form && own) { WIN.ask = ""; WIN.out.push({ type: "load", url: `${url}&win=1&w=${WIN.w}` }); }
+  else if (!S.form) $("f-form").src = url;
   else toForm({ type: "step", step: part, mark });
   S.form = part; S.stop = 0;
 }
-// a stop with nothing to press: its light goes out with the line
-function rest() { if (S.over) once("rest", () => toForm({ type: "tour-rest" })); }
-// one stop of the tour at a time, never ahead of Aide's line
+// one stop of the tour at a time, lit as soon as its place is drawn: Aide's line waits for that ("shown")
 function toStop(n) {
-  if (!S.told || S.stop >= n || now() < S.nextAt || S.shown !== S.at) return;
-  S.nextAt = now() + 150; toForm({ type: S.stop ? "tour-next" : "tour-start" });
+  if (S.stop === n || now() < S.nextAt) return;
+  S.nextAt = now() + (inWindow() ? 700 : 150); /* the other browser answers a little later: never two steps for one */ toForm({ type: "tour-at", n });
 }
 addEventListener("message", e => {
-  const d = e.data;
-  if (e.origin !== location.origin || !d || d.source !== "aide-demo" || !S.v) return;
+  if (e.origin === location.origin && e.data && e.data.source === "aide-demo") fromForm(e.data);
+});
+function fromForm(d) {
+  if (!S.v) return;
   if (d.type === "tour" && (S.at === "build/both" || S.at === "yours/" || S.at === "yours/ready")) return move("t1", "yours", "user"); // the Tour button on the board
   if (d.type === "fill-progress") return void post("/api/firstrun", { fill: { n: d.n, total: d.total, label: d.label } });
   if (d.type === "fill-done" && S.at === "apply/fill") return move("filled", undefined, "user");
   if (S.v.step !== "yours" || S.form !== "tour") return;
   if (d.type === "tour-stop") S.stop = Number(d.n) || 0;
   if (d.type === "signals" && d.answer === "make") { if (!d.left) move("gone", undefined, "user"); else if (/^t[1-3]$/.test(S.v.view)) move("t4", undefined, "user"); }   // one is dealt with: on to Fix all
-});
+}
 
 // ---------- the light: one part of Command Center, the rest dim ----------
 const ccDoc = () => { try { return $("f-cc").contentDocument; } catch (_) { return null; } };
-const tourButton = () => ccDoc()?.querySelector('[data-wbact="demo-tour"][data-wid="demo-designer"]');
 // while Aide speaks (always: until the user has pressed it)
 // one page of Settings, once it is the one in front
 // the Memory page has two lists: what Aide added (0), what came from Claude Code (1)
 const half = (d, i) => { const g = d.querySelectorAll(".apane.on .mw-g")[i], r = d.querySelectorAll(".apane.on .mw-rows")[i]; return g && r ? [g, r] : null; };
 const pane = id => ["", d => d.querySelector(`#viewtabs [aria-selected="true"][data-view="${id}"]`) && !/Checking|\uBD88\uB7EC\uC624\uB294/.test(d.querySelector(".apane.on")?.innerText || "") ? d.querySelector("main") : null];
+/** a tab of the project and what it holds: both lit (a narrow window has no tab list) */
+const tabAnd = (d, view, sel) => { const t = d.querySelector(`#fr-side [data-view="${view}"]`), e = d.querySelector(sel); return t && t.getClientRects().length && e ? [t, e] : e; };
+/** the steps of a skill light up one after another, as Aide names them */
+const skillStep = d => { const all = [...d.querySelectorAll("#sk-b-pa-write .sk-st")]; let at = null; if (!all.length) return null;
+  for (const [i, re] of [[0, /I find the/], [1, /check that you/], [3, /Then I call/], [4, /It matches/], [5, /fills in the/], [6, /You check it/]]) { const ms = wordAt("s" + i, re); if (S.told && ms >= 0 && now() - S.told + 120 >= ms) at = all[i]; }
+  return at || d.querySelector("#sk-pa-write"); };
 const LIGHT = {
+  "apply/facts": ["", d => d.querySelector("#kb") && [d.querySelector("#vm-c-project"), d.querySelector("#kb")]], "apply/skill": ["", skillStep],
   "project/tree": pane("tree"), "project/sources": pane("settings"), "project/kit": pane("skills"), "project/mem": ["", d => half(d, 1)], "project/own": ["", d => half(d, 0)],
-  "project/built": ["", d => [...d.querySelectorAll(".side button, .side a")].find(b => b.textContent.trim() === "Program Apply" && b.getClientRects().length), "", "bar"],
-  "project/programs": ["", d => d.querySelector("#fr-collected")],
-  "project/memory": ["", d => d.querySelector("#fr-profile")],
-  "project/skills": ["", d => d.querySelector("#fr-skills")],
   "build/": ["", d => [d.querySelector(".side"), d.querySelector("#bd-cols")], "", "bar"], // with its name, which Aide says
   "build/ask": ["", d => d.querySelector('.wc[data-wid="demo-designer"]')],
   "build/both": ["", d => ["coder", "designer"].map(id => d.querySelector(`.bd-col.mine .wc[data-wid="demo-${id}"]`))], // the two it speaks of
-  "yours/ready": ["Click Tour", () => tourButton(), "always"],
   "yours/center": ["", d => d.querySelector(".bd-col.mine .bd-stack")],
 };
 const speaking = () => !!S.told && !said(0);
@@ -587,7 +566,7 @@ const CUES = {
   "apply/asks": [[/text box/i, "text"], [/dropdown/i, "drop"], [/yes or no/i, "radio"], [/file upload/i, "file"], [/I already/i, "keep"]],
   "apply/filled": [[/Your name/i, "name"], [/The video/i, "video"], [/Only you/i, "submit"]],
   "apply/own": [[/I work in my own/i, "mine"], [/not in yours/i, "yours"], [/Your saved/i, "cards"], [/I'm signed/i, "signed"]],
-  "change/": [[/this answer/i, "answer"], [/sounds like/i, "dash"]],
+  "change/": [[/sounds like/i, "dash"], [/this answer/i, "answer"]],
 };
 const CUE_ID = { drop: "dropdown", radio: "yesno" }; // the same part by its name in Aide's notes
 function cues() {
@@ -601,9 +580,9 @@ const DRAWN = { "build/": { run: ["coder", "designer"] }, "build/ask": { run: ["
 function stands() {
   if (S.shown === S.at || !S.v) return;
   let box = "ok";
-  if (FORM[S.at]) { const w = formWin(); if (!w || w.__demo.step !== FORM[S.at] || S.form !== FORM[S.at]) return; box = w.document.getElementById("stage").scrollTop + "/" + (FORM[S.at] === "fill" ? "" : w.__demo.done); }
+  if (FORM[S.at]) { const w = formWin(); if (!w || w.__demo.step !== FORM[S.at] || S.form !== FORM[S.at]) return; box = (w.scroll ?? w.document.getElementById("stage").scrollTop) + "/" + (FORM[S.at] === "fill" ? "" : w.__demo.done); }
   else if (CC[S.at]) {
-    const d = ccDoc(), want = LIGHT[S.at], el = d && (want && !WITH_LINE.has(S.at) ? [want[1](d)].flat().at(-1) : [...d.querySelectorAll("#bd-cols, #fr-collected, main")].reverse().find(e => e.getClientRects().length)); if (!el || !el.getClientRects().length) return;
+    const d = ccDoc(), want = LIGHT[S.at], el = d && (want && !WITH_LINE.has(S.at) ? [want[1](d)].flat().at(-1) : [...d.querySelectorAll("#bd-cols, main")].reverse().find(e => e.getClientRects().length)); if (!el || !el.getClientRects().length) return;
     // the cards of this place are drawn in their columns, not still those of the place before
     if (DRAWN[S.at] && !WITH_LINE.has(S.at) && !Object.entries(DRAWN[S.at]).every(([col, ids]) => ids.every(id => d.querySelector(`.bd-col.${col} .wc[data-wid="demo-${id}"]`)))) return;
     const b = el.getBoundingClientRect(); box = [b.x, b.y, b.width, b.height].map(Math.round).join();
@@ -620,59 +599,73 @@ const KEYS = (() => {
     <div class="kr top">${k("shift", 92)}${r(10)}${k("shift", 104)}</div>
     <div class="kr">${k("fn")}${k("control")}${k("option")}${k("\u2318", 56, "cmd")}${k("", 232)}<div class="key lit" id="rcmd" style="width:56px">\u2318</div>${k("option")}${k("", 134)}<span class="keytip">right Command</span></div></div></div>`;
 })();
+const DEMO_TIP = '<span class="keytip demo">\u25B2 Demo key: hold it with your mouse</span>';
+const nameKeys = () => !framed ? KEYS : KEYS.replace('class="key lit" id="rcmd"', `class="key lit${holding() ? " hold" : ""}" id="rcmd"`).replace('<span class="keytip">right Command</span>', DEMO_TIP);
 /** "1 Press esc, 2 Hold right Command": the step to do now is large and its key is lit; the one done has a tick */
 function twoKeys(at) {
   const back = at === "see/back", far = away(), down = holding(), typed = mustType(S.v); // typed: no talk key here, or the user said no to the microphone
   const kb = KEYS.replace('<div class="kb">', `<div class="kb"><div class="kr top"><div class="key${back ? "" : " lit"}" id="kesc" style="width:64px">esc</div>${Array.from({ length: 12 }, () => '<div class="key fk"></div>').join("")}</div>`)
     .replace('class="key lit" id="rcmd"', `class="key${back ? " lit" : ""}${back && down ? " hold" : ""}" id="rcmd"`)
-    .replace('<span class="keytip">right Command</span>', "");   // the line above already names the key
-  if (typed) return `<ol class="tk"><li class="${back ? "was" : far ? "" : "now"}"><i>${back ? "\u2713" : "1"}</i>${back ? "Closed" : "Press <kbd>esc</kbd> to close Aide"}</li><li class="${back && !far ? "now" : ""}"><i>2</i>Click the pen to bring Aide back</li></ol>
+    .replace('<span class="keytip">right Command</span>', back ? (framed ? DEMO_TIP : '<span class="keytip">Say: I did it</span>') : "");   // beside the key: what to say once it is closed
+  if (typed) return `<ol class="tk"><li class="${back ? "was" : far ? "" : "now"}"><i>${back ? "\u2713" : "1"}</i>${back ? "Closed" : "Click my card, then press <kbd>esc</kbd>"}</li><li class="${back && !far ? "now" : ""}"><i>2</i>Click the pen and type: I did it</li></ol>
     ${back ? '<p class="tkn"><button type="button" class="link" id="bring">Bring Aide back</button></p>' : `<div class="${far ? "off" : ""}">${kb.replace('class="key" id="rcmd"', 'class="key"').replace('class="key lit" id="rcmd"', 'class="key"').replace('<span class="keytip">right Command</span>', "")}</div>`}${far ? '<button type="button" class="tkf">Click here first</button>' : ""}`;
-  return `<ol class="tk"><li class="${back ? "was" : far ? "" : "now"}"><i>${back ? "\u2713" : "1"}</i>${back ? "Closed" : "Press <kbd>esc</kbd>, or click ESC on my card"}</li><li class="${back && !far ? "now" : ""}"><i>2</i>${back && down ? "Now let go" : `Hold <kbd>\u2318 right Command</kbd> or click the pen`}</li></ol>
-    <div class="${far ? "off" : ""}">${kb}</div>${back && framed && !far ? '<p class="tkn">In this preview, hold Space instead.</p>' : ""}${far ? '<button type="button" class="tkf">Click here first</button>' : ""}`;
+  return `<ol class="tk"><li class="${back ? "was" : far ? "" : "now"}"><i>${back ? "\u2713" : "1"}</i>${back ? "Closed" : "Click my card, then press <kbd>esc</kbd>"}</li><li class="${back && !far ? "now" : ""}"><i>2</i>${back && down ? "Say: I did it. Then let go" : framed ? `Hold the <kbd>\u2318 demo key</kbd> with your mouse and say: I did it` : `Hold <kbd>\u2318 right Command</kbd> and say: I did it, or click the pen and type it`}</li></ol>
+    <div class="${far ? "off" : ""}">${kb}</div>${back && framed && !far ? '<p class="tkn">Your real Command key would reach your real Aide.</p>' : ""}${far ? '<button type="button" class="tkf">Click here first</button>' : ""}`;
 }
-const LOGO = "data:image/png;base64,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"; // Aide's ring, as its row in System Settings shows it
-/** One switch: one big line, the row to look for, one button, and what happens next. No switch is ever claimed on before the Mac says so */
+/** Switched on and no box from the Mac for a moment ("Later", or one Aide cannot read): only then the page's own button. With the box up there is one thing to press */
+const noBox = v => { if (perms(v).reopen_box) { S.noBoxAt = 0; return false; } S.noBoxAt ||= now(); return now() - S.noBoxAt >= 5000; };
+/** The two switches as agreed: the words Aide is saying, and the two rows. No switch is ever claimed on before the Mac says so */
 function permPane(v, at) {
-  const scr = at === "see/scr", on = scr ? scOn(v) : axOn(v), waits = scr && !on && !!perms(v).screen_waits;
-  const off = scr && !on && !waits && (v.still_off || perms(v).reopened);
-  const head = on ? "Got it." : waits ? "It's on. One more press." : scr ? "Let me see your screen." : "Let me read and click.";
-  // gone back to with the bar: nothing goes on by itself there
-  const next = on ? (v.guide?.again ? "" : "Going on.") : waits ? "Your Mac may show the same button, Quit &amp; Reopen. Either one does it. I come back and go on by myself."
-    : `${off ? "<b>It is still off.</b> " : ""}If your Mac shows a message, press Open System Settings there. Turn on <b>Aide</b>, the one with this ring. ${scr ? "Your Mac then offers Quit &amp; Reopen: press it. I come back and go on by myself." : "I notice by myself."}`;
-  const button = on ? "" : waits ? `<button type="button" class="go" data-reopen="1">Quit and reopen Aide</button>` : `<button type="button" class="go" data-perm="${scr ? "screen" : "accessibility"}">Open System Settings</button>`;
-  return `<p class="n">Switch ${scr ? 2 : 1} of 2</p><h1 class="serif">${head}</h1>
-    <div class="pane ${on || waits ? "on" : ""}"><p class="where">Privacy &amp; Security &rsaquo; ${scr ? "Screen &amp; System Audio Recording" : "Accessibility"}</p><div class="row"><img src="${LOGO}" alt="Aide's ring"><span>Aide</span><i class="tg"></i></div></div>
-    ${button}<p class="next">${next}</p>`;
+  const scr = atScreen(at), waits = scr && !scOn(v) && !!perms(v).screen_waits, off = scr && !scOn(v) && !waits && (v.still_off || perms(v).reopened);
+  const row = ([k, name, what, on]) => `<li class="${on ? "on" : (at === k || scr && k === "see/scr") ? "now" : ""}"><b>${name}</b><small>${what}</small><em>${on ? "\u2713 On" : "Off"}</em></li>`;
+  return `<ul>${[["see/ax", "Accessibility", "to read the words and click", axOn(v)], ["see/scr", "Screen Recording", "to see pictures and buttons", scOn(v) || waits]].map(row).join("")}</ul>`
+    + (off ? `<p class="next">It is still off.</p>` : "") + (waits && noBox(v) ? `<p class="next">It's on. One more press.</p><button type="button" class="go" data-reopen="1">Restart Aide</button>` : "");
 }
 // what the user is asked to say at each place ("" = their own words; Aide does not put them in their mouth)
-const ASK = { "see/fish": "", "project/programs": "Let's apply this.", "change/": "Find AI-sounding words.", "build/ask": "Underline them." };
+const ASK = { "see/fish": "", "apply/go": "Apply to this for me.", "change/": "Remove the AI-sounding words.", "build/ask": "Underline them." };
+/** the same words in the form's own window, which lies over this page */
+function askThere(ask) { const k = ask ? JSON.stringify(ask) : ""; if (framed || WIN.ask === k || !WIN.alive || (ask && !formWin())) return; WIN.ask = k; WIN.out.push({ type: "ask", ask }); }
 function askKey() {
-  // it comes when Aide has finished: nothing asks the user to talk while Aide still speaks
-  const a = $("ask"), at = S.at, has = at in ASK && !(at === "build/ask" && ccDoc()?.querySelector("#wb-side:not([hidden])")) && (said(0) || holding() || (at === "build/ask" ? false : waited(20000)));
-  a.hidden = !has; if (!has) return;
-  const down = holding(), say = ASK[at], hand = mustType(S.v);
-  const head = hand ? (say ? "Write this to Aide, in the box on its card" : "Write to Aide what you see, in the box on its card") : down ? "Let go when you're done" : !say ? "Hold the right Command key and talk" : at === "build/ask" ? "Hold the right Command key and say which" : "Hold the right Command key and say";
-  put(a, `${hand ? "" : `<button type="button" class="cap"${framed ? "" : ' tabindex="-1" aria-hidden="true"'}><span>\u2318</span><em>command</em></button>`}<div class="wd"><small></small>${say ? `<b>${esc(at === "build/ask" ? "Underline them. / Color them." : say)}</b>` : ""}</div>`);
-  // the label keeps its width while the key is down: a shorter one would slide the key away from under the pointer
+  // it comes when Aide has finished asking, lights while the key is held, and goes when the user has spoken. After words that
+  // did not fit ("missed"), or a press that gave nothing, it comes back
+  const a = $("ask"), at = S.at, down = holding(), say = ASK[at], hand = mustType(S.v);
+  const spoke = S.spoke && !down && S.spoke.at === at && S.spoke.missed === (S.v.missed || 0) && now() - S.spoke.t < 9000;
+  const has = at in ASK && !(hand && !say) && !spoke && !(at === "build/ask" && ccDoc()?.querySelector("#wb-side:not([hidden])")) && (said(0) || down || (at === "build/ask" ? false : waited(20000)));
+  const own = !!FORM[at] && inWindow();
+  if (!has || !own) askThere(null);
+  a.hidden = !has || own; if (!has) return;
+  // typing: only the words. A shorter head while the key is down must not make the panel jump
+  // the preview has a demo key: the real one would reach the user's own Aide
+  const key = framed ? "Hold this demo key with your mouse" : "Hold the right Command key";
+  const head = hand ? "" : down ? "Let go when you're done" : !say ? key + " and talk" : at === "build/ask" ? key + " and say which" : key + " and say";
+  if (own) return askThere({ head, say, down, key: !hand });
+  put(a, `${hand ? "" : `<button type="button" class="cap"${framed ? "" : ' tabindex="-1" aria-hidden="true"'}><span>\u2318</span><em>${framed ? "demo key" : "right command"}</em></button>`}<div class="wd"><small></small>${say ? `<b>${esc(at === "build/ask" ? "Underline them. / Color them." : say)}</b>` : ""}</div>`);
   const wd = a.querySelector(".wd"); if (down && !wd.style.minWidth) wd.style.minWidth = wd.offsetWidth + "px"; else if (!down) wd.style.minWidth = "";
   a.querySelector("small").textContent = head;
   a.className = (framed ? "can " : "") + (down ? "down" : "");
+  // the middle of the page; under (or over) what it must not cover: the fish, the lit answer
+  const sheet = $("sheet").getBoundingClientRect(), h = a.offsetHeight;
+  let y = sheet.height ? (sheet.top + sheet.bottom) / 2 : innerHeight / 2;
+  const keep = keepClear();
+  if (keep && y + h / 2 > keep.top - 8 && y - h / 2 < keep.bottom + 8) {
+    const low = keep.bottom + 12 + h / 2, high = keep.top - 12 - h / 2, floor = (sheet.height ? sheet.bottom : innerHeight) - 8;
+    y = low + h / 2 <= floor ? low : high - h / 2 >= 8 ? high : floor - h / 2;
+  }
+  a.style.top = Math.round(y) + "px";
+}
+/** what the key must leave in sight, in this window's pixels */
+function keepClear() {
+  if (S.at === "see/fish") return $("fishc")?.getBoundingClientRect() || null;
+  if (S.at !== "change/") return null;
+  const f = $("f-form"), e = formWin()?.document.querySelector("#q4");
+  if (!e) return null;
+  const fr = f.getBoundingClientRect(), k = fr.width / f.offsetWidth, r = e.getBoundingClientRect();
+  return { top: fr.top + r.top * k, bottom: fr.top + r.bottom * k };
 }
 // in a preview the pictured key is the talk key (the real one belongs to the Mac app)
-// what Aide uses while it works in the browser the user watches: each one lights at its own word, and stays. Then the one the user added
-const POW = [["Voice", null, '<path d="M8 1.500a2.200 2.200 0 0 0-2.200 2.200v3.600a2.200 2.200 0 0 0 4.400 0V3.700A2.200 2.200 0 0 0 8 1.500zM3.500 7.500a4.500 4.500 0 0 0 9 0M8 12v2.500"/>'],
-  ["Screen", ["screen", /see the form/], '<rect x="1.500" y="2.500" width="13" height="8.500" rx="1.500"/><path d="M5.500 13.500h5"/>'],
-  ["Memory", ["memory", /remember the/], '<path d="M3 2.500h8a2 2 0 0 1 2 2v9H5a2 2 0 0 1-2-2zM5.800 5.800h4.400M5.800 8.500h4.400"/>'],
-  ["Browser", ["browser", /fill it in/], '<path d="M3 2l9.500 5-4.200 1.300L6.500 12.500z"/>']];
-function powers() {
-  const at = S.at, on = /^(apply\/(fill|filled)|yours\/gone)$/.test(at), e = $("pow"); e.hidden = !on; if (!on) return;
-  if (put(e, POW.map(([n, , d]) => `<span><svg viewBox="0 0 16 16">${d}</svg>${n}</span>`).join("") + (at === "yours/gone" ? `<span class="mine on"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>AI-word finder<em>yours</em></span>` : ""))) S.powAt = "";
-  POW.forEach(([, w], i) => { const ms = at === "apply/fill" && w ? wordAt(w[0], w[1]) : 0; if (at !== "apply/fill" || !w || (S.told && ms >= 0 && now() - S.told + 120 >= ms) || said(0)) e.children[i].classList.add("on"); });
-}
 /** The strip under the page: as high as what is in it, and the page is that much shorter */
 function dock() {
-  const on = !$("sheet").hidden && !($("ask").hidden && $("help").hidden && $("pow").hidden);
+  const on = !$("sheet").hidden && !$("help").hidden;
   document.body.classList.toggle("docked", on);
   const px = on ? $("dock").offsetHeight : 0;
   if (px !== S.dock) { S.dock = px; S.box = ""; document.documentElement.style.setProperty("--dock", px + "px"); place(); }
@@ -681,7 +674,7 @@ const tell = down => { if (framed) parent.postMessage({ source: "aide-welcome", 
 
 // ---------- drawing ----------
 const KEYCAP = '<span class="kc">\u2318 command</span>';
-const fishPage = () => `<div class="fishy"><p class="sayline serif">What do you see?</p><p class="under">${mustType(S.v) ? "Write to Aide what this is." : `Hold the right ${KEYCAP} key and tell Aide what this is.`}</p>
+const fishPage = () => `<div class="fishy"><p class="sayline serif">What do you see?</p><p class="under">${mustType(S.v) ? "Write to Aide what this is." : framed ? "Hold the demo key below with your mouse and tell Aide what this is." : `Hold the right ${KEYCAP} key and tell Aide what this is.`}</p>
   <canvas id="fishc" width="920" height="520"></canvas></div>`;
 // closing and opening Aide, tried once: the key to press, then the two ways back
 // all set: the three things Aide can do, each lit at its own word. The fish and the name are the user's own, from the steps before
@@ -709,12 +702,12 @@ function help(v) {
   const MINUS = "In that list, pick Aide and press the minus button. Then press Ask again and turn the switch on.";
   if (S.err) return `<span>${esc(S.err)}</span>${skip}`;
   if (S.at === "voice/" && !S.opened) return "";
-  if (S.at === "see/ax" || S.at === "see/scr") {
+  if (S.at === "see/ax" || atScreen(S.at)) {
     const what = S.at === "see/ax" ? "accessibility" : "screen", on = what === "screen" ? scOn(v) : axOn(v);
     if (stale(v, what)) return `<span><b>Your Mac still says no: that switch belongs to an older copy of Aide.</b> ${MINUS}</span>${again(what)}${skip}`;
     if (!on && !perms(v).seen && waited(25000)) return `<span>Aide hasn't checked your Mac yet. Is the Aide app open?</span>${again(what)}${skip}`;
     // the screen itself says what to do; here only the way on
-    if (!on && perms(v).seen && said(0)) return skip;
+    if (!on && perms(v).seen && said(0)) return (waited(25000) && !perms(v).reopen_box ? again(what) : "") + skip;
   }
   if (v.step === "voice" && !perms(v).seen && waited(12000)) return `<span>Waiting for Aide to check your Mac.</span>${skip}`;
   const slow = (WAITS.has(S.at) ? 25000 : 40000) + lineMs(lineAt(v.step, v.view));
@@ -735,30 +728,34 @@ function place() {
   // Command Center and the form at their real size: every word can be read
   for (const f of [$("f-cc"), $("f-form")]) Object.assign(f.style, { width: innerWidth - room + "px", height: innerHeight - (S.dock || 0) - navH() + "px" });
 }
+// the guide bar comes after the first click (cc/first-nav.js): the pages end above it from that moment on, not only after a reload
+{ let nav = navH(); new MutationObserver(() => { const n = navH(); if (n !== nav) { nav = n; place(); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] }); }
 function draw() {
   const v = S.v; if (!v) return;
-  if (!v.active) { S.gone = true; location.replace("/?all#svc=cc/work"); return; }
-  const at = S.at, solo = v.step === "voice", black = solo && !S.opened, cls = document.body.classList;
-  cls.toggle("solo", solo); cls.toggle("lit", solo && !black); cls.toggle("still", solo && !S.began);
+  if (!v.active) { S.gone = true; location.replace(v.picked ? `/?all&meet=${encodeURIComponent(v.picked)}#svc=aide/memory` : "/?all#svc=cc/work"); return; } // a picked project is shown in Settings (cc/meet.js)
+  const at = S.at, solo = v.step === "voice", wait = solo && !S.opened, cls = document.body.classList; // a page can sound only after a click
+  cls.toggle("solo", solo); cls.toggle("lit", solo); cls.toggle("still", solo && !S.began);
   cls.toggle("asking", (at === "voice/mic" || at === "voice/speech") && !!S.did[at + ":ask"]);
-  $("open").hidden = !black;
-  $("about").hidden = !solo || black; $("cap").hidden = !solo; if (solo && !black && $("cap").textContent !== lineAt(v.step, v.view)) $("cap").textContent = lineAt(v.step, v.view);
-  const chip = solo || v.step === "name" ? voiceChip(v) : ""; $("chip").hidden = !chip || black; put($("chip"), chip);
-  const name = v.step === "name"; const two = !!TWO[at]; $("kbdbox").hidden = !name && !two; $("kbdbox").classList.toggle("two", two); cls.toggle("keyed", name || at in ASK); if (name) put($("kbdbox"), mustType(v) ? `<p class="typeit">Type your name in the box that says: Write to Aide</p>` : KEYS + (at === "name/hi" ? '<p class="tkn">Not right? Type it.</p>' : "")); else if (two) put($("kbdbox"), twoKeys(at));
+  $("open").hidden = !wait || WALK; cls.toggle("wait", wait);
+  $("about").hidden = !solo || wait; $("cap").hidden = !solo; /* no card on these screens: the ring holds the words */ const words_ = wait ? "Click anywhere to hear me" : lineAt(v.step, v.view); if (solo && $("cap").textContent !== words_) $("cap").textContent = words_;
+  const chip = solo || v.step === "name" ? voiceChip(v) : ""; $("chip").hidden = !chip || wait; put($("chip"), chip);
+  const name = v.step === "name"; const two = !!TWO[at]; $("kbdbox").hidden = !name && !two; $("kbdbox").classList.toggle("two", two); $("kbdbox").classList.toggle("demo", framed && (name || at === "see/back")); cls.toggle("keyed", name || at in ASK); if (name) put($("kbdbox"), mustType(v) ? `<p class="typeit">Type your name in the box that says: Write to Aide</p>` : nameKeys() + (at === "name/hi" ? '<p class="tkn">Not right? Type it.</p>' : "")); else if (two) put($("kbdbox"), twoKeys(at));
 
-  const asks = at === "see/" || at === "see/ax" || at === "see/scr"; $("two").hidden = !asks;
+  const asks = at === "see/" || at === "see/ax" || atScreen(at); $("two").hidden = $("night").hidden = !asks; $("night").dataset.on = axOn(v) + (scOn(v) || !!perms(v).screen_waits);
   if (asks) put($("two"), permPane(v, at));
 
-  const onCc = !!CC[at], onForm = !!FORM[at], own = !!OWN[at], start = v.step === "start";
-  if (CC[at]) cc(CC[at]);
+  const start = v.step === "start", onCc = !!CC[at] || start, onForm = !!FORM[at], own = !!OWN[at];
+  if (onCc) cc(CC[at] || "aide/memory");
   else if (own || TWO[at]) cc("aide/settings"); // loaded and hidden, so it is ready when it is lit
-  else if (onForm && v.step !== "project") cc("cc/work");
-  if (onForm) form(FORM[at]); else if (own || TWO[at]) form("apply");
+  else if (onForm) cc(v.step === "apply" ? "aide/memory" : "cc/work");
+  const win = onForm && inWindow();   // the form is in Aide's browser: Command Center stays in this tab
+  if (onForm) form(FORM[at]); else if (framed ? own || TWO[at] : at === "project/kit") form("apply");
+  windowPlace();
   dressCc();
   $("sheet").hidden = !(onCc || onForm || own);
   // another page comes in softly, never as a jump
-  { const pg = onCc ? CC[at] : onForm ? "form" : ""; if (pg && pg !== S.pg) (onCc ? $("f-cc") : $("f-form")).animate([{ opacity: 0 }, { opacity: 1 }], { duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 420, easing: "ease-out" }); S.pg = pg; }
-  $("f-cc").classList.toggle("on", onCc); $("f-form").classList.toggle("on", onForm); $("own").hidden = !own;
+  { const pg = onCc ? CC[at] || "aide/memory" : win ? S.cc : onForm ? "form" : ""; if (pg && pg !== S.pg) (onCc || win ? $("f-cc") : $("f-form")).animate([{ opacity: 0 }, { opacity: 1 }], { duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 420, easing: "ease-out" }); S.pg = pg; }
+  $("f-cc").classList.toggle("on", onCc || win); $("f-form").classList.toggle("on", onForm && !win); $("own").hidden = !own;
   if (own) {
     $("own").querySelector(".cc").style.display = "none"; // Command Center is not introduced yet
     put($("main"), at === "project/" ? ccPage() : at === "see/ready" ? readyPage(v) : fishPage());
@@ -771,14 +768,13 @@ function draw() {
     if (at === "project/" || at === "see/ready") for (const [id, re] of at === "project/" ? PARTS_CC : READY) { const ms = wordAt(id, re); if (said(0) || (S.told && ms >= 0 && now() - S.told + 120 >= ms)) $("rd-" + id).classList.add("on"); }
     if ($("fishc") && !$("fishc").dataset.on) { $("fishc").dataset.on = "1"; drawFish($("fishc")); }
   }
-  document.title = onForm ? "YC application (example)" : onCc ? "Command Center" : "Welcome to Aide";
+  document.title = onForm && !win ? "YC application (example)" : start ? "Which project?" : onCc || win ? "Command Center" : "Welcome to Aide";
   if (PHASE[at] && (!WITH_LINE.has(at) || S.told || waited(5000))) once("board", () => { board(PHASE[at]); if (WITH_LINE.has(at)) requestAnimationFrame(() => { light(); requestAnimationFrame(light); }); });   // the light goes on with the card, not a look later
   if (start) once("board", () => { board("clear"); });
   if (!start && v.step !== "done") try { sessionStorage.removeItem("cc-projects"); } catch (_) {} // a new first run has no project tab yet
-  $("last").hidden = !start; if (start) drawLast(v.job || null);
-  $("big").style.display = start || v.step !== "voice" ? "block" : ""; $("big").style.visibility = start || v.step === "voice" ? "" : "hidden"; // unseen but drawn: Aide's card copies this ring
-  // the ring only moves while it is on screen: the last page copies it from under itself
-  askKey(); powers();
+  $("veil").hidden = !start; if (start) { listProjects(); drawPicker(); }
+  $("big").style.display = v.step !== "voice" ? "block" : ""; $("big").style.visibility = v.step === "voice" ? "" : "hidden"; // unseen but drawn: Aide's card copies this ring
+  askKey();
   $("help").className = name ? "low" : ""; const h = help(v); $("help").hidden = !h; put($("help"), h);
   dock();
   paint();
@@ -788,156 +784,86 @@ function paint() {
   const on = holding();
   $("ring").dataset.m = on ? "listening" : "idle"; $("rcmd")?.classList.toggle("hold", on);
   $("ask").classList.toggle("down", on);
+  if (!on && S.wasOn && S.v) S.spoke = { at: S.at, missed: S.v.missed || 0, t: now() };   // the key was let go: the user has spoken
   // the moment Aide looks: the screen blinks, but never the fish itself (Aide's picture is taken right then)
   if (on && !S.wasOn && S.at === "see/fish") { const f = $("flash").classList; f.remove("go"); void $("flash").offsetWidth; f.add("go"); }
   S.wasOn = on;
 }
 
-// ---------- the last page: the user's own first job. Drawn only from "job"; text from projects goes in as text ----------
-function h(tag, props, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, x] of Object.entries(props || {})) {
-    if (x == null || x === false) continue;
-    if (k === "class") el.className = x; else if (k.startsWith("on")) el[k] = x; else if (k === "text") el.textContent = x; else el.setAttribute(k, x === true ? "" : x);
+// ---------- the last page: pick a project of your own, or make one. Names only, until one is picked (src/first-pick.ts) ----------
+const PK = { rows: null, github: false, asking: false, at: 0, q: "", making: false, name: "", chats: true, sent: null, lost: "" };
+// Claude Code's at once, then with GitHub's merged in (that one asks gh, which takes a moment)
+async function listProjects() {
+  if (PK.asking || (PK.at && now() - PK.at < (PK.rows ? 60000 : 3000))) return;
+  PK.asking = true;
+  for (const url of PK.rows ? ["/api/firstrun/picker?github=1"] : ["/api/firstrun/picker", "/api/firstrun/picker?github=1"]) {
+    const v = await fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (v && v.projects) { PK.rows = v.projects; PK.github = v.github; }
   }
-  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
-  return el;
+  PK.asking = false; PK.at = now();
 }
-// S.sent: what was pressed and not answered yet. Its button (key) stays filled with a turning mark, the others go faint
-const waitingForAide = () => !!S.sent && now() - S.sent.at < 8000;
-async function act(o, key) {
-  if (waitingForAide() && o.do !== "stop") return;
-  S.sent = { at: now(), job: S.job, key: key || "" }; S.lost = ""; redraw();
-  const v = await post("/api/firstrun", { job: o });
-  if (!v || !v.steps) { S.sent = null; S.lost = "Aide didn't answer. Check that Aide is running, then press again."; redraw(); } else look();
+const rowKey = r => r.cwd || r.repo;
+const pickBusy = () => S.v.pick?.state === "busy" ? S.v.pick.key : PK.sent ? PK.sent.key : "";
+async function pickProject(what, key) {
+  if (pickBusy()) return;
+  PK.sent = { at: now(), key }; PK.lost = ""; drawPicker();
+  const v = await post("/api/firstrun", { job: { do: "pick", chats: PK.chats, ...what } });
+  if (!v || !v.steps) { PK.sent = null; PK.lost = "That didn't work. Please pick again."; }
+  look();
 }
-async function finish() {
-  await act({ do: "finish" }, "cc");
-  await board("clear");
-  const v = await send({ step: "done" });
-  if (!v || !v.steps) { S.lost = "That didn't work. Please press again."; redraw(); }
+function drawPicker() {
+  const veil = $("veil"), v = S.v;
+  if (PK.sent && (v.pick || v.picked)) PK.sent = null;
+  if (PK.sent && now() - PK.sent.at > 10000) { PK.sent = null; PK.lost = "Aide didn't answer. Check that Aide is running, then pick again."; }
+  const shape = PK.making ? "new" : "list";
+  if (veil.dataset.s !== shape) {
+    veil.dataset.s = shape;
+    veil.innerHTML = `<div id="dlg" role="dialog" aria-labelledby="p-h" class="${PK.making ? "making" : ""}"><h2 id="p-h">${PK.making ? "New project" : "Which project?"}</h2><p class="why" id="p-why"></p>
+      <input class="find" id="p-find" placeholder="Search projects" aria-label="Search projects" autocomplete="off"><div class="list" id="p-list"></div><p class="err" id="p-err" role="alert" hidden></p>
+      ${PK.making ? `<form id="np"><label for="np-name">Name</label><input id="np-name" autocomplete="off" placeholder="my-new-project" maxlength="60"><p>I'll make its folder for you, in Aide Projects.</p><div class="acts"><button type="button" id="np-cancel">Cancel</button><button type="submit" id="np-create">Create project</button></div></form>`
+        : '<button type="button" class="newrow" id="p-new">+ &nbsp;New project</button>'}
+      <label class="chats"><input type="checkbox" id="p-nochats"> Don't read my past chats</label></div>`;
+    $("p-find").value = PK.q; $("p-nochats").checked = !PK.chats;
+    if (PK.making) { $("np-name").value = PK.name; $("np-name").focus(); }
+  }
+  const rows = PK.rows || [], busy = pickBusy(), q = PK.q.trim().toLowerCase(), hit = rows.filter(r => r.name.toLowerCase().includes(q));
+  put($("p-why"), `I only looked at names, from Claude Code${PK.github ? " and GitHub" : ""}. Picking a project is your yes to read its files and past chats.`);
+  $("p-find").hidden = !rows.length; $("p-nochats").parentElement.hidden = !rows.some(r => r.claude);
+  put($("p-list"), !PK.rows ? '<p class="none">Looking for your projects\u2026</p>' : !rows.length ? '<p class="none">Your projects show up here.</p>' : !hit.length ? '<p class="none">No project with that name.</p>'
+    : hit.map(r => { const k = rowKey(r), sub = busy === k ? (r.cwd ? "Opening it\u2026" : "Copying it from GitHub into Aide Projects\u2026") : r.cwd ? "" : "Picking it copies it into Aide Projects";
+      return `<button type="button" class="pj-row${busy === k ? " went" : ""}" data-k="${esc(k)}"${busy ? " disabled" : ""}><b>${esc(r.name)}${sub ? `<em>${sub}</em>` : ""}</b>${r.claude ? '<span class="tag">Claude Code</span>' : ""}${r.tag ? `<span class="tag">GitHub \u00B7 ${esc(r.tag)}</span>` : ""}<small>${esc(r.when)}</small></button>`; }).join(""));
+  const err = PK.lost || (!busy && v.pick?.state === "failed" ? v.pick.line : "");
+  $("p-err").hidden = !err; $("p-err").textContent = err;
+  const nw = $("p-new"); if (nw) nw.disabled = !!busy;
+  const make = $("np-create"); if (make) make.disabled = !!busy || !PK.name.trim();
 }
-/** What every button of the last page shares: its key, faint while another one is answered, and its own mark when it was pressed */
-const press = (key, f, cls, more) => ({ type: "button", "data-k": key, class: cls + (waitingForAide() && S.sent.key === key ? " went" : ""), disabled: waitingForAide() && (key !== "stop" || S.sent.key === "stop"), onclick: f, ...more });
-const btn = (label, f, kind, key = label) => h("button", press(key, () => f(key), "b " + (kind || ""), { text: label }));
-const go = (label, o, kind, key) => btn(label, k => act(o, k), kind, key);
-const toCC = kind => btn("Go to Command Center", finish, kind, "cc");
-function typed(placeholder, toAct) {
-  const input = h("input", { type: "text", id: "typed", placeholder, autocomplete: "off", "aria-label": placeholder, maxlength: 2000 });
-  const form = h("form", { class: "type" }, input, h("button", { ...press("send", null, "go"), type: "submit", "aria-label": "Send", title: "Send", text: "\u2191" }));
-  const seen = () => form.classList.toggle("empty", !input.value.trim());
-  input.value = S.draft || ""; input.oninput = () => { S.draft = input.value; seen(); }; seen();
-  form.onsubmit = e => { e.preventDefault(); const text = input.value.trim(); if (!text) return input.focus(); if (waitingForAide()) return; S.draft = ""; act(toAct ? toAct(text) : { do: "say", text }, "send"); };
-  return form;
-}
-const row = (...kids) => h("div", { class: "row1" }, ...kids);
-const talk = (more = "and say it, or type it.") => mustType(S.v) ? h("p", { class: "lnote", text: "Click a card, or type." }) : h("p", { class: "lnote" }, "Hold the right ", h("span", { class: "kc2", text: "\u2318 Command" }), " key " + more);
-const head = (title, sub) => h("div", { class: "lh" }, h("h1", { text: title }), sub ? h("p", { text: sub }) : null);
-const main = (...kids) => h("div", { class: "lm" }, ...kids);
-// words Aide could start nothing with stay in sight beside its answer
-const heardWords = () => { try { return (JSON.parse(S.job) || {}).heard || ""; } catch { return ""; } };
-const foot = (...kids) => { const own = heardWords(); return h("div", { class: "lf" }, S.lost ? h("p", { class: "lnote", role: "status", text: S.lost }) : null, own ? h("p", { class: "lnote", "data-heard": "1", text: `You said: \u201c${own}\u201d` }) : null, ...kids); };
-// a line Aide says later in the same place (a hint after words it did not understand): the first one is what the place itself says
-const hint = j => j && j.say && (j.heard || j.say !== S.say0) ? h("p", { class: "lq", role: "status", text: j.say }) : null;
+$("veil").addEventListener("click", e => {
+  const row = e.target.closest(".pj-row");
+  if (row) { const r = (PK.rows || []).find(x => rowKey(x) === row.dataset.k); if (r) pickProject(r.cwd ? { cwd: r.cwd } : { repo: r.repo }, rowKey(r)); return; }
+  if (e.target.closest("#p-new")) { PK.making = true; PK.name = ""; drawPicker(); }
+  else if (e.target.closest("#np-cancel")) { PK.making = false; drawPicker(); }
+});
+$("veil").addEventListener("input", e => {
+  if (e.target.id === "p-find") PK.q = e.target.value; else if (e.target.id === "np-name") PK.name = e.target.value; else if (e.target.id === "p-nochats") PK.chats = !e.target.checked;
+  drawPicker();
+});
+$("veil").addEventListener("submit", e => { e.preventDefault(); const name = PK.name.trim(); if (name) pickProject({ name }, name); });
 
-// three cards and nothing else: what is there to choose from, and the words that start it (Aide says the rest)
-const cmdKey = () => h("span", { class: "ck", "aria-label": "Command key", text: "\u2318" });
-const say3 = words => h("span", { class: "cta" }, mustType(S.v) ? null : cmdKey(), h("q", { text: words }));
-const item = (name, more, cls) => h("li", { class: cls }, h("b", { text: name }), more ? h("small", { text: more }) : null);
-// the programs' own logos, from their own sites (2026-12-27); one without a logo gets its first letter
-const LOGOS = { yc: ["data:image/png;base64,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"], "500-global": ["data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODYiIGhlaWdodD0iMzAiIHZpZXdCb3g9IjAgMCA4NiAzMCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgY2xpcC1wYXRoPSJ1cmwoI2NsaXAwXzEyODZfNTE3KSI+CjxwYXRoIGQ9Ik00NC40ODIxIDEuNDA0ODlDNDAuOTY5NiAwLjUxMjkxNyAzNy41OTY5IDYuMTIyNTkgMzUuNzU5MSAxMy42MzAzQzMzLjkxOTggMjEuMTM5NSAzNC4zMTE0IDI3LjcwMzEgMzcuODIzOSAyOC41OTUxQzQxLjMzNjQgMjkuNDg3MSA0NC43MDkxIDIzLjg3NzQgNDYuNTQ2OSAxNi4zNjgyQzQ4LjM4NjIgOC44NTkwOSA0Ny45OTQ2IDIuMjk1NDQgNDQuNDgyMSAxLjQwMzQ4TTU1LjUyMDUgMTQuOTk4NkM1NS4xMDk0IDIzLjI4MjggNDguNzY0IDI5Ljk5ODYgNDAuNDEwNSAyOS45OTg2QzMyLjA1NyAyOS45OTg2IDI2LjM3NzMgMjMuMjgyOCAyNi43ODY5IDE0Ljk5ODZDMjcuMTk2NiA2LjcxNTgzIDMzLjU0MiAwIDQxLjg5NjkgMEM1MC4yNTE4IDAgNTUuOTMxNSA2LjcxNTgzIDU1LjUyMDUgMTVNNzQuOTQxNCAxLjQwNDg5QzcxLjQyOSAwLjUxMjkxNyA2OC4wNTYzIDYuMTIyNTkgNjYuMjE4NCAxMy42MzAzQzY0LjM4MDUgMjEuMTM5NSA2NC43NzA4IDI3LjcwMzEgNjguMjgzMyAyOC41OTUxQzcxLjc5NzEgMjkuNDg3MSA3NS4xNjg0IDIzLjg3NzQgNzcuMDA2MyAxNi4zNjgyQzc4Ljg0NDIgOC44NTkwOSA3OC40NTM5IDIuMjk1NDQgNzQuOTQxNCAxLjQwMzQ4TTg1Ljk3ODQgMTQuOTk4NkM4NS41Njc0IDIzLjI4MjggNzkuMjIyIDI5Ljk5ODYgNzAuODY4NSAyOS45OTg2QzYyLjUxNSAyOS45OTg2IDU2LjgzMzggMjMuMjgyOCA1Ny4yNDQ5IDE0Ljk5ODZDNTcuNjU1OSA2LjcxNDQyIDY0LjAwMTMgMCA3Mi4zNTYyIDBDODAuNzExMSAwIDg2LjM5MDggNi43MTU4MyA4NS45Nzk4IDE1TTI1LjM1NTkgMTkuNjU1N0MyNS4xMjc2IDI2LjMwOTUgMTguOTk2NyAyOS45MTY5IDEyLjY4NTkgMjkuOTE2OUM3LjMzODI3IDI5LjkxNjkgMi4zNDQ5OCAyNy4wMDU2IDAuMDAxOTUzMTIgMjUuMjM0NEwyLjYzODM4IDE3Ljc3NDVMMi43OTYxNSAxNy44MzIzQzcuMTMyMDYgMjQuNDMxMiAxMC44MTYxIDI4Ljk3NyAxNC42Njc3IDI4LjYyMTlDMTcuMjE1NSAyOC4zODggMTguNzI4MiAyNi44MDcgMTguODM2MSAyMy42NzMxQzE4Ljk4NTYgMTkuMzE0NyAxNS43MTgxIDEzLjkxMDggMy40MjMwOCAxNi4xNEwzLjIzOTAxIDE2LjA3MjNMOC43NzIwNCAwLjQxNTY4OEgyNy4zMjExTDI0LjgzMTQgNy40NjEyNUg3LjQ1MzE0TDUuODE0NTQgMTIuMDk3MkMxNS42MzUgNi45NjEwMSAyNS42MDUgMTIuMzc5MSAyNS4zNTQ1IDE5LjY1MjkiIGZpbGw9IiMwQTFFMjUiLz4KPC9nPgo8ZGVmcz4KPGNsaXBQYXRoIGlkPSJjbGlwMF8xMjg2XzUxNyI+CjxyZWN0IHdpZHRoPSI4NiIgaGVpZ2h0PSIzMCIgZmlsbD0id2hpdGUiLz4KPC9jbGlwUGF0aD4KPC9kZWZzPgo8L3N2Zz4K", "w wide"], antler: ["data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjMiIGhlaWdodD0iNjIiIHZpZXdCb3g9IjAgMCA2MyA2MiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGcgY2xpcC1wYXRoPSJ1cmwoI2NsaXAwXzE4NDhfNjQ5NykiPgo8cmVjdCB3aWR0aD0iNjIuMTg0IiBoZWlnaHQ9IjYyIiByeD0iMTMiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik0wIDBWNjJINjIuMTg0VjBIMFpNNDIuNzk4MSA0OC40NzI1TDMwLjk3NTcgMjAuODI4NEwxOS4xNjQ5IDQ4LjQ3MjVIMTIuODgxM0wyOC4yNDExIDEzLjUyNzVIMzMuOTQyOUw0OS4yNzk0IDQ4LjQ2MUg0Mi43ODY0TDQyLjc5ODEgNDguNDcyNVoiIGZpbGw9IiNFRDQ3NDYiLz4KPC9nPgo8ZGVmcz4KPGNsaXBQYXRoIGlkPSJjbGlwMF8xODQ4XzY0OTciPgo8cmVjdCB3aWR0aD0iNjIuMTg0IiBoZWlnaHQ9IjYyIiByeD0iMTMiIGZpbGw9IndoaXRlIi8+CjwvY2xpcFBhdGg+CjwvZGVmcz4KPC9zdmc+Cg=="], ef: ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASwAAAEsCAMAAABOo35HAAACOlBMVEVjAN1jANxlAdtmAtpkAdtjANttB9OAFsKDGMB+FMVvCdNlAtplAdp5EMl/FcRyC9GIHLjPUHXZWGzFSoOSJrhtCdVsB9OzO5DYV23JTX+bLbBxC9OUJK3yalT/dEjlYmWiM61xDNJvCdDNT3f+c0jpZWCtPKF1D9D4b0/0bFPbXG+dL7BwC9P7cUv1bVLgX2qoOKZ0DtD6cEzOUnuyPpqwPZyjM6mBGcdpBdjoZGC5Q5KlNaeHHsJrB9f3bk+qNpt4Es11D9FxDNPXVm+FG8ByDdJqBtf2bVCgLaJoA9hkANzSUnJ2DsqfLaJmAtl1DcqkMZ5vCdJrBtVqBdfQU3m2QJa0PpizPpmoNaWHHcJnA9n9c0n0bFbtaF/sZ2HYWnihMq3SU3J3D8n+c0n8ckvmZGapN6ZrBtbbWmuSJbWDGsWCGsV5EsxqBtj9cknoZGWpN6XvaVnPVH/JUIfHTomqOaR6FMz8ckr4b1D3b1H0bFTKUICGHsNmA9rQU3qIH8L5cEz2bU/1bFHgX2umNKjGSnymMZyjMJ6jL5+aKauAFsWiL59rBtRnA9jza1LbWWjXVm3UVHC0PpN/F8llAtvZWGuMHrR8E8N8EsR0DcypNJp2DsxzDM9yC9BuCNTbWWrGSn/FSYDARoalMqJ0Dc3KToL3b1LNUH+SI6/rZVr4bk7xaljITIR9FMXIS3vNTnd0Dct6EcWoM5quOJSrNpmWJq9wCtBpBNaWJquYJ6lkAdpoBNdpBNdkANvPvumrAAAC00lEQVR42u3dPWjUYBzA4fy9j9p62E0Qt266uLu4qGCnasGpm44iInRydO3goKAgutnFQaW0gyDoIoKbDu6iS9dqpV9xElq5wt37kthrnmcLTfKGX6+5kPdyLQoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABGR+RsGlHNQZVlUe4ZqVVWMkxra7j9tjMG61QVKyJ+7l4+FptVDNONte3aYk3UFWsiYqOCYcai9722WL0KY63+M1A1sYY8/iNO22KJJZZYYoklgVhiiSWWWGJJIJZYYoklVuO1K9hnt515uzkGvd87mTWT0R32tnIVsY5H5s35gbfvjX6sXnasX58GW3EitnP+quLt/481nhtrZdAVj8ZOHcNUGavoxOuaTrmtJe+GLh3EEguxxBJLLLHEQiyxxBJLLLEQSyyxxBJLLMTKVsm8YSuuJm0XL3fKpsVanUqbkY64Fs+bFut04ux9RPwYbosTkXD8l1aKxNdvzgPlp/aJ0j3/O2mH4xHxuN8PpvZ7knU64dcSEQ/Kg/PK2niTtt1MxPrQeVNixQGKVZ9uWqy795oYazFhm8kryZ9Tcp0lllhiiSUWYoklllhiiYVYYlWjkocz55JvK39rXKy5TuqERTxpXKwPFxJnLN4tlY2LVbyv7XnDQxCrNrcTJywaGWssKdazj42Mtdx+5TrLRalYYiGWWGKJJZZYiCWWWGKJJRZiiSWWWGKJhVhiiSXW6Ktk+n7z4lbW9itFUTYl1rmTiV9V8Nds3FprSqwXd7L/LcOjuabEWv+6nLeDs5dvNOactbGYuYPp6KwfxFjeDcUSSyyxxEIsscQSSyyxEEssscQS65DK+VLXxcxb7fvvOWJ29/LUwv2bfVfsxEydsXJuK49XGGvP8sOY779i93MxOrG2qjmoztPre5anF870X/HLvHMDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPn+AAKAUflzCdvKAAAAAElFTkSuQmCC"], spc: ["data:image/png;base64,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", "w"], "founders-inc": ["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAMAAAAKE/YAAAAAGFBMVEUUFBT///8uLi7n5+dfX1+kpKSHh4fFxcXawvAWAAAACXBIWXMAAAsTAAALEwEAmpwYAAACXElEQVR42u2cC27DMAxDZfmT+994w7qhW2vHbjNYJMB3ArYVI8qqYyaEEEIIIYQQQgghhBBCCCGEEGh4y7k6m+T0SWXSXL4kp5SJJB/pB5rKuEtmEe0tJTbRLSc20eVBMoHocqREJtprSmSiveXEJnogGVl0r5jBRftYMqrovv+gRfuwmHFFl4nkdDD575vsTP67gTa4PIS5bmk4SzO5Sy5s/ku58fmvOVUzwfQfXzHPJedCWMx8zYTQf4f8t6OZFLpi7jeTUgMf2PmtZnL7qFFPE3/Hfz8myJCi+/67+zaqPOqrzeS3b+Ga98B/B8Zg2+8sff9VnGn8WXa3mJ+bEFKD6TeTThPaJq+1iaSB/46ww5pbU+iHn+8fv/l639xbu0ObHf5KCNwd5tbT8UkI3B7mVqPbWQgMGKZWZJ8PYSH5czaOzHJr0Jh9Goqn40FMJjofsadZOy7nD0vbE67osezIb3p+2Dwo7RIoekX1WhTd+8ibH8YszCnbm4vnBdkFrCOunMkM41/kHrHl/y5tkHNGvDy96Mj10sY5bgScES848nklirWPRTz3eL/Z/H3e4+1YFkobcAEwkh16alquNpuQ8+mlZnMiO2gVcyH+1Rq3Pno//oGv5AD/R3Mh/plhr5nxduNX4h98acuR4fEPv7SbGd9fbOTI+PiH32xIHYkXSBbiH95jZKG0M9etHF0Z2SzbjOcaIsWFs5IJRQ/jn5kuUe6Jf2a6GLxHtnFcdq+Eoh9km7G9c4JKNOWrMu7xrxrZ619qzs1NCCGEEEIIIYQQQgghhBBCCCGu8AE7ABNdWVDw9QAAAABJRU5ErkJggg=="] };
-const logoB = (id, name) => { const l = LOGOS[id]; return h("span", { class: "lg " + (l ? l[1] || "" : "none"), "aria-hidden": "true" }, l ? h("img", { src: l[0], alt: "" }) : name[0]); };
-const rowB = (name, more, logo) => h("li", {}, logo, h("span", { text: name }), more ? h("small", { text: more }) : null);
-// a project's name is a button of its own: it opens that project, and is not asked for again
-const rowP = p => { const pick = e => { e.stopPropagation(); act({ do: "start", kind: "fix", cwd: p.cwd }, "fix"); }; return h("li", { role: "button", tabindex: "0", class: "go", "aria-label": p.name, onclick: pick, onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); pick(e); } } }, h("span", { text: p.name })); };
-const cardB = (key, title, words, ...inside) => h("div", { ...press(key, null, "cB"), type: null, disabled: null, role: "button", tabindex: "0", "aria-label": title, onclick: () => act({ do: "start", kind: key }, key), onkeydown: e => { if (e.key === "Enter") act({ do: "start", kind: key }, key); } },
-  h("div", { class: "sy" }, mustType(S.v) ? null : cmdKey(), h("q", { text: words })), h("h2", { text: title }), ...inside);
-// one tab of Command Center: its name, what the user does with it, and the words that start it
-const tab3 = (key, tab, title, words, inside) => { const f = () => act(key === "build" ? { do: "say", text: words } : { do: "start", kind: key }, key);
-  return h("div", { ...press(key, null, "cB"), type: null, disabled: null, role: "button", tabindex: "0", "aria-label": title, onclick: f, onkeydown: e => { if (e.key === "Enter") f(); } },
-    h("div", { class: "tb", text: tab }), h("h2", { text: title }), inside, h("div", { class: "sy" }, mustType(S.v) ? null : cmdKey(), h("q", { text: words }))); };
-function programs() {
-  if (!S.progs) { S.progs = []; fetch("/api/fundraising/state").then(r => r.json()).then(d => { S.progs = (d.real && d.real.programs) || []; $("last").dataset.sig = ""; redraw(); }).catch(() => {}); }
-  const when = p => p.passed ? "Closed" : p.deadline ? new Date(p.deadline + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : /^rolling/i.test(p.deadline_note || "") ? "Any time" : "No date yet";
-  return S.progs.filter(p => !p.passed).slice(0, 6).map(p => { const name = p.name.replace(/ \(.*\)$/, ""); return rowB(name, when(p), logoB(p.id, name)); }); // open ones only
-}
-const card3 = (key, o, label, inside, words) => h("div", { ...press(key, null, "gl st3"), type: null, disabled: null, role: "button", tabindex: "0", "aria-label": label, onclick: () => act(o, key), onkeydown: e => { if (e.key === "Enter") act(o, key); } }, inside, say3(words));
-/** Something new is asked for, and this page still shows what it could be: which way, and then what */
-const making = j => !!j && j.kind === "build" && (j.phase === "where" || (j.phase === "words" && !!j.where));
-// what could be built on Aide: things done again and again, in steps, each with the ability of Aide that carries it (all of them are in
-// its code: look, browse with its pictures and filters, several tabs at once, form filling that stops before send and pay, memory)
-const IDEAS = [
-  ["A job application tool", ["Read the job post", "check that it fits you", "fill in the form", "you send it"], "Sees your screen, fills in forms", "Built already"],
-  ["A flat finder", ["Filter the sites by your rules", "look for damp and dark rooms in the photos", "draft the message"], "Filters websites, looks at photos"],
-  ["A used car checker", ["Mileage and papers first", "then every photo, for dents and rust", "a list of questions for the seller"], "Looks at photos, remembers your rules"],
-  ["Shopping from abroad", ["Compare prices and shipping", "fill in the delivery service's form", "you pay"], "Several websites at once, fills in forms"],
-  ["A selling helper", ["Look at the photos of your things", "write the listing", "fill it in on each site", "you publish"], "Looks at photos, several websites at once"],
-  ["A work checker", ["Say \u201ccheck this\u201d in any app", "it reads your screen by your own rules", "says what to fix"], "Sees any app, remembers your rules"],
-  ["A tutor on your screen", ["Ask about what you are reading", "it draws a map", "goes through it with you, by voice"], "Sees your screen, talks with you"],
-];
-const keyed = words => h("div", { class: "keyed" }, mustType(S.v) ? null : cmdKey(), words);
-const low = words => h("div", { class: "low" }, keyed(h("span", { text: words })), h("p", { class: "beta", text: "Everything is a beta, so it can be buggy." }));
-const ideas = () => h("section", { class: "nw", "data-new": "inside" }, h("h1", { text: "What do you do again and again?" }),
-  h("div", { class: "il" }, h("div", { class: "r hd", "aria-hidden": "true" }, h("span", { text: "You could build" }), h("span", { text: "How it works" }), h("span", { text: "What Aide does for it" })),
-    IDEAS.map(([name, steps, by, done], n) => h("button", press("idea" + n, () => act({ do: "say", text: name + "." }, "idea" + n), "r"),
-      h("b", { text: name }, ), h("span", {}, steps.flatMap((s, i) => i ? [h("i", { "aria-hidden": "true", text: "\u2192" }), s] : [s])), h("span", { class: "by" }, done ? h("span", { class: "done", text: done }) : null, by)))),
-  low(`Or an idea of your own. Just ${mustType(S.v) ? "type" : "say"} it.`));
-const AGENTS = [["Research", "Finds out what is there already"], ["Design", "Draws how it looks and works"], ["Development", "Builds it and tests it"], ["Marketing", "Writes the page and the launch post"]];
-const agents = () => h("section", { class: "nw", "data-new": "own" }, h("h1", { text: "You say it. Agents make it." }),
-  h("div", { class: "fl" }, h("div", { class: "bx" }, h("b", { text: "You" }), h("span", { text: "Say what you want. No desktop app needed." })), h("i"),
-    h("div", { class: "bx me" }, h("b", { text: "Aide" }), h("span", { text: "Creates the project and gives each agent its part." })), h("i"),
-    h("div", { class: "bx" }, h("ul", {}, AGENTS.map(([a, b]) => h("li", {}, h("b", { text: a }), h("span", { text: b })))))),
-  low(`Anything you would make with Claude Code. Just ${mustType(S.v) ? "type" : "say"} it.`));
-function starts(j) {
-  const list = kids => h("ul", { class: "l3" }, kids), mine = (S.v.projects || []).filter(p => p.on !== false);
-  if (making(j) && j.phase === "words") { const m = main(j.where === "own" ? agents() : ideas()), low = hint(j); m.classList.add("c3"); return [m, S.lost || low ? h("div", { class: "lf" }, S.lost ? h("p", { class: "lnote", role: "status", text: S.lost }) : null, low) : null].filter(Boolean); }
-  const cards = h("div", { class: "own3" }, h("h1", { text: "Now build your own" }), h("div", { class: "t3" },
-        tab3("apply", "Program Apply", "Make this one yours", "Make Program Apply mine.", h("ul", {}, programs().slice(0, 3))),
-        tab3("fix", "Your project", "Continue your project", "Continue my project.", h("div", {}, mine.length ? h("p", { class: "seen", text: "Only folder names and chat counts, from Claude Code. Picking one is your yes to read it." }) : null, h("ul", {}, mine.length ? mine.slice(0, 3).map(p => rowP(p)) : rowB("Your projects show up here")))),
-        tab3("build", "+", "Build on top of Aide", "Build on top of Aide.", h("div", { class: "plusB" }, h("span", { "aria-hidden": "true", text: "+" }), h("small", { text: "A small tool of your own that uses Aide. For example, a flat finder." })))));
-  const m = main(cards), low = j && j.phase !== "where" ? hint(j) : null, own = heardWords(); m.classList.add("c3");
-  return [m, S.lost || low ? h("div", { class: "lf" }, S.lost ? h("p", { class: "lnote", role: "status", text: S.lost }) : null, own ? h("p", { class: "lnote", text: `You said: \u201c${own}\u201d` }) : null, low) : null].filter(Boolean);
-}
-
-// the job a start began is done in Command Center itself (first-bar.js there shows Aide's line and the buttons)
-const PLACE = { apply: "fundraising/programs", fix: "project/agents", build: "cc/work" };
-function drawLast(job) {
-  if (job && job.kind && !(job.kind === "build" && (job.phase === "where" || job.phase === "words" && job.where)) && !S.gone) { S.gone = true; return location.replace("/?all#svc=" + (PLACE[job.kind] || "cc/work")); }
-  // nothing is drawn anew between press and release: a button that is swapped in that moment never gets its click
-  if (S.hold && now() - S.hold < 4000) return;
-  const last = $("last");
-  if (S.job !== JSON.stringify(job)) { S.job = JSON.stringify(job); if (S.sent && S.sent.job !== S.job) { S.sent = null; S.lost = ""; } }
-  if (S.sent && !waitingForAide()) { S.sent = null; S.lost = "Nothing changed yet. Try again, or say it another way. Is Aide running?"; }
-  const sig = JSON.stringify([job, S.sent, S.lost]);
-  if (last.dataset.sig === sig) return;
-  last.dataset.sig = sig;
-  const box = $("lbody"), was = box.dataset.s, now_ = making(job) ? job.phase + (job.where || "") : "pick", lists = [...box.querySelectorAll(".l3")].map(e => e.scrollTop);
-  const on = document.activeElement, focus = on && box.contains(on) ? (on.id === "typed" ? "#typed" : on.dataset.k ? `[data-k="${CSS.escape(on.dataset.k)}"]` : "") : "";
-  const caret = on && on.id === "typed" ? on.selectionStart : null, top = box.querySelector(".lm")?.scrollTop || 0;
-  if (was !== now_) { S.draft = ""; S.say0 = (job && job.say) || ""; }
-  box.dataset.s = now_; last.classList.toggle("white", now_ === "pick");
-  box.replaceChildren(...starts(job).flat());
-  const m = box.querySelector(".lm"); if (m && was === now_) m.scrollTop = top; if (was === now_) box.querySelectorAll(".l3").forEach((e, i) => { e.scrollTop = lists[i] || 0; });
-  if (focus && was === now_) { const e = box.querySelector(focus); e?.focus({ preventScroll: true }); if (caret != null && e?.setSelectionRange) e.setSelectionRange(caret, caret); }
-}
-const redraw = () => { if (S.v && S.v.step === "start") drawLast(S.v.job || null); };
-$("lbody").addEventListener("pointerdown", () => { S.hold = now(); });
-for (const e of ["pointerup", "pointercancel", "blur"]) addEventListener(e, () => { if (S.hold) setTimeout(() => { S.hold = 0; redraw(); }, 0); });
-// the same brush ring as the opening, faint behind the three starts
-(function copyRing(ms) {
-  const from = document.querySelector("#ring canvas"), to = document.querySelector("#lring canvas");
-  if (!$("last").hidden && from && from.width && !(ms - (S.ringAt || 0) < 32)) {
-    S.ringAt = ms;
+// behind the two switches: the opening's brush ring, large, white on black, lit half by half as each one goes on
+(function nightRing(ms) {
+  const from = document.querySelector("#ring canvas"), to = document.querySelector("#night canvas");
+  if (!$("night").hidden && from && from.width && !(ms - (S.nightAt || 0) < 32)) {
+    S.nightAt = ms;
     if (to.width !== 1680) to.width = to.height = 1680;
     const c = to.getContext("2d"); c.clearRect(0, 0, 1680, 1680); c.drawImage(from, 0, 0, 1680, 1680);
   }
-  requestAnimationFrame(copyRing);
+  requestAnimationFrame(nightRing);
 })();
 
 // ---------- the state, and going on ----------
 function took(v) {
   const at = v.step + "/" + (v.view || "");
-  if (at !== S.at) { S.at = at; S.since = now(); S.told = S.over = 0; S.still = ""; }
+  if (at !== S.at) { S.at = at; S.since = now(); S.told = S.over = 0; S.still = ""; if (at === "yours/t1") for (const k in S.did) if (k.startsWith("yours/")) delete S.did[k]; }   // Tour pressed again: the stops go on again
   if (v.told && !S.told) S.told = now();
   if (v.told && v.over && !S.over) S.over = now();
   if (v.opened || at !== "voice/") S.opened = true;
@@ -975,9 +901,10 @@ document.addEventListener("click", async e => {
 // typed: there is no talk key, a button brings Aide back
 $("kbdbox").addEventListener("click", e => { if (framed && S.at === "see/back" && e.target.closest("#bring")) parent.postMessage({ source: "aide-welcome", type: "open" }, "*"); });
 // the lit key can be pressed with the pointer too
-$("kbdbox").addEventListener("mousedown", e => { if (!framed || !TWO[S.at] || away()) return;
+$("kbdbox").addEventListener("mousedown", e => { if (framed && S.v?.step === "name" && e.target.closest("#rcmd,.keytip.demo")) { e.preventDefault(); S.held = true; paint(); tell(true); return; }
+  if (!framed || !TWO[S.at] || away()) return;
   if (S.at === "see/esc" && e.target.closest("#kesc")) { e.preventDefault(); parent.postMessage({ source: "aide-welcome", type: "esc" }, "*"); }
-  if (S.at === "see/back" && e.target.closest("#rcmd")) { e.preventDefault(); S.held = true; paint(); tell(true); } });
+  if (S.at === "see/back" && e.target.closest("#rcmd,.keytip.demo")) { e.preventDefault(); S.held = true; paint(); tell(true); } });
 $("ask").addEventListener("mousedown", e => { if (framed && e.target.closest(".cap")) { e.preventDefault(); S.held = true; paint(); tell(true); } });
 // the key keeps the pointer while it is down: let go anywhere, also over the form or outside, and it is let go
 $("ask").addEventListener("pointerdown", e => { const cap = e.target.closest(".cap"); if (framed && cap) try { cap.setPointerCapture(e.pointerId); } catch (_) {} });

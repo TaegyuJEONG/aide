@@ -74,6 +74,8 @@
 .pj-ag p{margin:3px 0 0;font-size:14.5px;line-height:1.45;color:var(--ink-black,#17181a)}.pj-ag p.c{font-size:13px;color:var(--ink-3)}.pj-ag .now{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13.5px;font-weight:600}.pj-ag .now svg{flex:none;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.pj-ag.at{background:rgba(23,24,26,.05)}.pj-ag.at .now svg{animation:pjat 1.1s ease-in-out infinite}@keyframes pjat{50%{opacity:.3}}
 .pj-ask{display:flex;align-items:center;gap:13px;margin:0 0 22px;padding:14px 16px;border-radius:14px;background:rgba(23,24,26,.05);font:600 14px var(--sans)}.pj-ask small{display:block;margin-top:2px;font-weight:400;font-size:13px;color:var(--ink-3)}.pj-ag p.y{font-size:13px;font-weight:600}.pj-beta{display:inline-block;vertical-align:middle;margin-left:10px;padding:2px 9px;border:1px solid var(--line);border-radius:99px;font:600 12px var(--sans);color:var(--ink-3)}.pj-empty{margin:0;font-size:14px;color:var(--ink-3)}#fr-side button .pj-beta{margin-left:8px;padding:0 7px;font-size:11px}#svc-body .fr[data-pjs] #fr-pane .lede:empty{display:none}.pj-h{margin:22px 0 9px;font:600 14px var(--sans);color:var(--ink-black,#17181a)}.pj-h small{margin-left:8px;font-weight:400;font-size:13px;color:var(--ink-3)}.fr-foot.pj-read{margin:4px 0 0}#fr-pane .pside{margin-bottom:10px}.pj-chats{display:flex;gap:8px;align-items:center;margin:0 0 12px;font:500 14px var(--sans);cursor:pointer}.pj-do{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}.fr[data-pjs] .fr-src .fr-b+.fr-b{margin-left:-4px}
 .pj-ask span{flex:none;display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--line);border-bottom-width:3px;border-radius:9px;background:#fff;font-size:16px}
+.ms{margin:0 0 20px}.ms-box{border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--line-2)}.ms-row{display:flex;align-items:center;gap:8px;padding:12px 14px}.ms-row+.ms-row{border-top:1px solid var(--line-2)}.ms-row p{flex:1;min-width:0;margin:0 6px 0 0}.ms-row b{display:block;font:500 14px/1.45 var(--sans);color:var(--ink-black,#17181a)}.ms-row small{display:block;margin-top:2px;font:13px/1.45 var(--sans);color:var(--ink-3);overflow-wrap:anywhere}
+.ms button{flex:none;padding:6px 13px;border:1px solid var(--line);border-radius:99px;background:#fff;font:600 13px var(--sans);color:var(--ink-black,#17181a);cursor:pointer}.ms button.main{background:#17181a;border-color:#17181a;color:#fff}.ms button:disabled{opacity:.45;cursor:default}
 @media(prefers-reduced-motion:reduce){.pj-ag.at .now svg,.pj-ag.at .f{animation:none}}
 </style>`);
   const PIC = { see: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>', remember: '<path d="M5 4h11l3 3v13H5zM8.500 10h7M8.500 14h7"/>', act: '<path d="M6 4l13 7-5.500 1.800L11 19z"/>', change: '<path d="M4.500 19.500l1-4.500L16 4.500 19.500 8 9 18.500z"/>' };
@@ -118,9 +120,42 @@
     return `${it ? `<div class="pj-ask">${document.body.classList.contains("no-mic") ? "" : '<span aria-label="Command key">\u2318</span>'}<div>\u201c${esc(it.ask)}\u201d<small>${esc(it.why)}</small></div></div>` : ""}${agentsPage(named(j.team || saved.agents), "", now, true)}`;
   }
   const part = (title, list, empty) => `<div class="pj-h" role="heading" aria-level="3">${title}</div>${list.length ? `<div class="fr-rows">${list.map(x => row(x.title, x.text)).join("")}</div>` : `<p class="pj-empty">${empty}</p>`}`;
-  const memory = r => `${h2("Memory")}${r.kind === "folder" ? part("What Claude Code remembers", r.claude || [], "Claude Code has saved no memory for this project yet.") : ""}${part("What Aide learned here", r.learned || [], "Nothing yet. It grows as you work.")}
+  // What the user's past chats here suggest to remember (cc/memsuggest.py), on this page and on the project's page in Settings.
+  // Only Keep writes a memory.
+  const MS = {}, MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  async function msGet(id, how, body) {
+    const m = MS[id] ||= {}; clearTimeout(m.t); m.busy = true;
+    const r = await fetch("/api/own-projects/suggest" + (body ? "" : `?id=${encodeURIComponent(id)}${how || ""}`), body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(x => x.ok ? x.json() : x.status === 404 && !body ? { state: "none", rows: [] } : null).catch(() => null);
+    const was = JSON.stringify(m.got); m.busy = false; m.at = Date.now(); m.got = r || (body ? m.got : { state: "failed", rows: [] });
+    if (m.got.state === "reading") m.t = setTimeout(() => msGet(id), 1500);
+    if (body && r) { await load(); if (typeof VM !== "undefined") VM.page = null; } // a kept line shows among the saved ones
+    if (!body && was === JSON.stringify(m.got)) return;
+    if (typeof SVC !== "undefined" && SVC.cur === "p-" + id) apply();
+    const at = typeof VM !== "undefined" && VM.stack[VM.stack.length - 1]; if (!at || at.kind !== "project" || at.a !== id || at.b) return;
+    if (body && r) return vmShow(true);
+    const el = document.querySelector(`#vm-body [data-ms="${id}"]`); if (el) el.outerHTML = memSuggest(id); // only this block: a line being edited below stays as it is
+  }
+  /** The block for one project; "" when there is nothing to say. The first call reads. */
+  window.memSuggest = id => {
+    const m = MS[id]; if (!m || !m.busy && (!m.got || m.got.state === "empty" && Date.now() - m.at > 65000)) msGet(id);
+    const { state, rows } = MS[id].got || { state: "reading", rows: [] }, en = typeof lang === "undefined" || lang === "en", t = (ko, e) => en ? e : ko;
+    const day = d => { const x = /^\d{4}-(\d\d)-(\d\d)$/.exec(d); return x ? t(`${+x[1]}월 ${+x[2]}일`, `${MONTH[x[1] - 1]} ${+x[2]}`) : ""; };
+    const from = r => { const d = day(r.day), q = en && /[가-힣]/.test(r.quote) ? "" : `\u201c${r.quote}\u201d`; return q ? t(`${d}에 쓴 말: ${q}`, `You wrote${d ? ` on ${d}` : ""}: ${q}`) : `From your chat${d ? ` on ${d}` : ""}`; };
+    const say = { reading: t("이 프로젝트의 지난 대화를 읽고 있어요…", "Reading your past chats in this project\u2026"), empty: t("이 프로젝트에는 지난 Claude Code 대화가 없어서 제안할 것이 없어요.", "No past Claude Code chats in this project, so there is nothing to suggest."),
+      nothing: t("지난 대화를 읽었지만 기억해 둘 만한 것은 없었어요.", "I read your past chats here and found nothing worth keeping."), closed: t("말씀하신 대로 여기 지난 대화는 읽지 않아요.", "Your past chats here stay unread, as you asked."), failed: t("지금은 지난 대화를 읽지 못했어요.", "I couldn't read your past chats just now.") }[state];
+    if (!say && !rows.length) return "";
+    return `<div class="ms" data-ms="${esc(id)}"><div class="pj-h" role="heading" aria-level="3">${t("지난 대화에서 찾은 제안", "Suggested from your past chats")}${rows.length ? `<small>${t("남기기를 눌러야만 저장돼요.", "Saved only if you press Keep.")}</small>` : ""}</div>${rows.length ? `<div class="ms-box">${rows.map(r => `<div class="ms-row"><p><b>${esc(r.line)}</b><small>${esc(from(r))}</small></p><button type="button" data-ms-no="${esc(r.id)}">${t("아니요", "No")}</button><button type="button" class="main" data-ms-keep="${esc(r.id)}">${t("남기기", "Keep")}</button></div>`).join("")}</div>`
+      : `<p class="pj-empty" role="status">${say}${state === "failed" ? ` <button type="button" data-ms-again>${t("다시", "Try again")}</button>` : ""}</p>`}</div>`;
+  };
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-ms] button"); if (!b) return;
+    const id = b.closest("[data-ms]").dataset.ms; b.closest(".ms-row,p").querySelectorAll("button").forEach(x => x.disabled = true);
+    if (b.hasAttribute("data-ms-again")) return msGet(id, "&again=1");
+    msGet(id, "", { id, line: b.dataset.msKeep || b.dataset.msNo, keep: !!b.dataset.msKeep }).then(() => b.isConnected && b.closest(".ms-row").querySelectorAll("button").forEach(x => x.disabled = false));
+  });
+  const memory = r => `${h2("Memory")}${r.kind === "folder" && r.id ? memSuggest(r.id) : ""}${r.kind === "folder" ? part("What Claude Code remembers", r.claude || [], "Claude Code has saved no memory for this project yet.") : ""}${part("What Aide learned here", r.learned || [], "Nothing yet. It grows as you work.")}
     ${r.kind === "folder" ? '<p class="fr-foot">Aide reads Claude Code\'s memory and never changes it.</p>' : ""}`;
-  const skills = r => `${h2("Skills")}${(r.skills || []).length ? `<div class="fr-rows">${r.skills.map(s => row(s.name, s.does, s.from)).join("")}</div>` : `<p class="pj-empty">No skills yet. A skill is a few words that run steps you do often. ${r.kind === "folder" ? "Ask Claude Code to save one in this project, and it shows up here." : "Aide saves one when it makes a tab, and it shows up here."}</p>`}`;
+  const skills = r => `${h2("Skills")}${(r.skills || []).length ? `<div class="fr-rows">${r.skills.map(s => row(s.name, s.does_en ?? s.does, s.from)).join("")}</div>` : `<p class="pj-empty">No skills yet. A skill is a few words that run steps you do often. ${r.kind === "folder" ? "Ask Claude Code to save one in this project, and it shows up here." : "Aide saves one when it makes a tab, and it shows up here."}</p>`}`;
 
   /** The side menu of a project: the three, then its own tabs */
   const side = (sid, name, list) => `<nav id="fr-side" aria-label="${esc(name)}"><div class="fr-h" style="overflow-wrap:anywhere">${esc(name)}</div>${list.map(v => `<button type="button" data-view="${esc(v.id)}"${sid === PICK ? " disabled" : ""}>${esc(v.title_en)}${v.kind === "pipeline" ? BETA : ""}<span class="n"></span></button>`).join("")}</nav>`;

@@ -208,12 +208,12 @@ struct EnsoView: NSViewRepresentable {
     var level: Double = 0
     var size: CGFloat = 72
     var typing = false // Text is being written in the compose box: alive, the same as listening
-    var white = false // Small collapsed circle: white instead of ink (2026-12-06, user)
+    var bare = false // the small closed circle, no paper behind it: black ink with a white edge (2026-12-29, user)
     var idleTurn: Double? = nil // (For the old rotation, no longer used: the circle doesn't rotate, it spreads)
 
     private var hearing: Bool { mode == "listening" || (typing && (mode == "idle" || mode == "listening")) }
 
-    func makeNSView(context: Context) -> EnsoLayerView { EnsoLayerView(size: size, white: white) }
+    func makeNSView(context: Context) -> EnsoLayerView { EnsoLayerView(size: size, bare: bare) }
     func updateNSView(_ v: EnsoLayerView, context: Context) {
         let state: EnsoLayerView.State = mode == "speaking" ? .speaking : hearing ? .hearing
             : (mode == "thinking" || mode == "working" || mode == "tool") ? .busy : .idle
@@ -243,13 +243,13 @@ final class EnsoLayerView: NSView {
     static let paleTone: Float = 0.2 // Density of the ring that has receded at the start of speech
     static let bandMin: CGFloat = 0.024, bandMax: CGFloat = 0.68 // Thickness of the opening brush path (ratio to the circle's diameter: twice the mockup's HMIN·HMAX)
 
-    init(size: CGFloat, white: Bool) {
+    init(size: CGFloat, bare: Bool) {
         self.size = size
         super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
         wantsLayer = true
         let root = layer!
         let b = CGRect(x: 0, y: 0, width: size, height: size)
-        let ring = Enso.image(.ring, pt: size, white: white)
+        let ring = Enso.image(.ring, pt: size)
         func fill(_ l: CALayer, _ img: CGImage?) { l.frame = b; l.contents = img; l.contentsGravity = .resize; l.contentsScale = 2 }
         for l in [voiceGroup, swayGroup, spin, inkGroup, ringGroup, pupilBox, openBox] { l.frame = b }
         root.addSublayer(voiceGroup)
@@ -279,7 +279,7 @@ final class EnsoLayerView: NSView {
         openBox.mask = openPath
         openBox.opacity = 0
         ringGroup.addSublayer(openBox)
-        fill(ink, Enso.image(.fill, pt: size, white: white))
+        fill(ink, Enso.image(.fill, pt: size))
         inkScratch.frame = mask.frame
         inkScratch.contents = Enso.image(.fillScratchMask, pt: size); inkScratch.contentsGravity = .resize
         ink.mask = inkScratch
@@ -290,7 +290,7 @@ final class EnsoLayerView: NSView {
         pupilBox.addSublayer(pupil)
         inkGroup.mask = pupilBox
         inkGroup.opacity = 0
-        if white { root.shadowColor = NSColor.black.cgColor; root.shadowOpacity = 0.35; root.shadowRadius = 1.2; root.shadowOffset = .zero }
+        if bare { root.shadowColor = NSColor.white.cgColor; root.shadowOpacity = 1; root.shadowRadius = 2; root.shadowOffset = .zero }
     }
     required init?(coder: NSCoder) { fatalError() }
 

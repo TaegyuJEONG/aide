@@ -24,9 +24,13 @@ Everything is kept in the Aide home (~/.aide or AIDE_HOME), so it shows only onc
 Nothing here is pretend: the project list is read from ~/.claude/projects, the permissions from the helper, the journal
 lines from me/journal.jsonl.
 """
+import threading
 import json
 import os
+import re
 import time
+import shutil
+import subprocess
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,15 +39,15 @@ from aide import aidepaths as ap
 
 STEPS = ("voice", "name", "see", "project", "apply", "change", "build", "yours", "start", "done")
 # the places inside each step, in the order they come ("" first; the words are in firstrun-steps.json)
-VIEWS = {"voice": ("mic", "speech", "micno"), "name": ("hi",), "see": ("ax", "scr", "fish", "sodo", "esc", "back", "ready"),
-         "project": ("sources", "mem", "own", "kit", "ask", "built", "programs", "memory", "skills", "tree"), "apply": ("asks", "go", "fill", "filled", "own"), "change": ("two",),
+VIEWS = {"voice": ("mic", "speech", "micno"), "name": ("hi",), "see": ("ax", "scr", "reopen", "fish", "sodo", "esc", "back", "ready"),
+         "project": ("sources", "mem", "own", "kit", "ask", "built", "programs", "memory", "skills", "tree"), "apply": ("asks", "go", "fill", "filled", "own", "facts", "skill"), "change": ("two",),
          "build": ("ask", "chose", "half", "both"), "yours": ("ready", "t1", "t2", "t3", "t4", "gone", "center"), "start": ("pick", "job", "end")}
 # places an older file may still name, and places with no line of their own: where they land (src/first-run-card.ts PLACES, the same)
 PLACES = {("yours", "folders"): ("start", "pick"), ("yours", "go"): ("start", "pick"),
           ("yours", ""): ("yours", "ready"), ("yours", "why2"): ("yours", "ready"), ("yours", "t0"): ("yours", "ready"), ("start", ""): ("start", "pick")}
 # inside the last step the picks may be gone back to: start again, try another
 FREE = ("pick", "job", "end")
-JOB_DOS = ("start", "reach", "program", "project", "say", "answer", "keep", "shorter", "undo", "stop", "again", "back", "finish", "open")
+JOB_DOS = ("start", "reach", "program", "project", "say", "answer", "keep", "shorter", "undo", "stop", "again", "back", "finish", "open", "pick")
 EXAMPLES = ("fundraising", "demo-command-center")
 # earlier first runs: their ids still found in a home's first-run.json mean the step that took their place ("apply" is a step
 # of its own again)
@@ -124,6 +128,12 @@ def active(h: Path) -> bool:
     """The welcome comes first: not when it is over, nor when the user pressed Finish later."""
     s = state(h)
     return s.get("step") != "done" and not s.get("left_at")
+
+
+def example(h: Path) -> bool:
+    """The walk is showing its made-up story, so the pages it opens are filled with sample data."""
+    s = state(h)
+    return s.get("step") in ("see", "project", "apply", "change", "build", "yours") and not s.get("left_at")   # "see": the page loads them ahead, hidden
 
 
 # ---------------------------------------------------------------- the guide bar: where, how long, back and forward
@@ -233,6 +243,12 @@ def guide(h: Path, s: dict) -> dict:
         mine = [(k, x) for k, x in enumerate(stops) if x["part"] == n]
         parts.append({"name": name, "here": n == here, "open": mine[0][0] <= far,
                       "done": n != here and all(k < far and x["id"] not in out for k, x in mine)})
+    # the smaller steps of the part in progress; one that was skipped gets no check
+    mine, at = (table.get("subs") or [])[here:here + 1], f'{s["step"]}/{s.get("view") or ""}'
+    mine = mine[0] if mine else []
+    now = next((k for want in (at, s["step"]) for k, x in enumerate(mine) if want in x["has"]), 0)
+    subs = [{"name": x["name"], "here": k == now,
+             "done": k < now and stops[stop_of(*(x["has"][0].split("/") + [""])[:2])]["id"] not in out} for k, x in enumerate(mine)]
     spent = tick(h, s)
     if here == len(table["parts"]) - 1:
         left = "Last part, no rush"
@@ -244,10 +260,10 @@ def guide(h: Path, s: dict) -> dict:
     phase = (job(h) or {}).get("phase") if job_back else None
     if phase in MATERIAL_NEXT:
         nxt = MATERIAL_NEXT[phase][0]
-    return {"parts": parts, "n": here + 1, "left": left, "paused": bool(s.get("paused_at")), "gone": bool(s.get("left_at")),
+    return {"parts": parts, "subs": subs, "n": here + 1, "left": left, "paused": bool(s.get("paused_at")), "gone": bool(s.get("left_at")),
             "visit": int(s.get("visit") or 0), "back": job_back or _back_to(h, s) is not None,
             "next": nxt,
-            "choose": stops[cur]["id"] not in ("start", "voice"), "again": cur < far}
+            "again": cur < far}
 
 
 def _back_to(h: Path, s: dict):
@@ -261,7 +277,7 @@ def _back_to(h: Path, s: dict):
 def nav(h: Path, what: str, part=None) -> None:
     """A press on the bar. Back and Next bump "visit": Aide then drops what it was saying and says the new place's line,
     and the page loads that place afresh. What was done stays: permissions, the name, the job, the answers."""
-    if what not in ("back", "next", "choose", "part", "pause", "resume", "leave"):
+    if what not in ("back", "next", "part", "pause", "resume", "leave"):
         raise KeyError("no such act")
     table = stop_table()
     stops = table["stops"]
@@ -301,8 +317,6 @@ def nav(h: Path, what: str, part=None) -> None:
                 s["view"], s["screen_at"] = "scr", _now()
             elif stops[to]["id"] == "eyes" and not _switches(h)[1]:
                 to += 1
-        elif what == "choose":
-            to, how = len(stops) - 1, "skip"
         elif what == "part":
             first = next((k for k, x in enumerate(stops) if x["part"] == part), None)
             if first is not None and first <= far and first != cur:
@@ -313,7 +327,7 @@ def nav(h: Path, what: str, part=None) -> None:
                 view = "hi"
             enter(h, s, (step, view), how)
             s["step"] = step
-            for k in ("view", "say", "say_for", "missed", "restart_asked_at"):
+            for k in ("view", "say", "say_for", "missed", "restart_asked_at", "pick"):
                 s.pop(k, None)
             if view:
                 s["view"] = view
@@ -406,21 +420,46 @@ def _skip(cwd: str, h: Path) -> bool:
             pass
     if not p.is_dir():
         return True
-    if Path.home().resolve() in p.parents:
-        return False
-    return str(p).startswith(("/private/var/", "/private/tmp/", "/tmp/", "/var/folders/"))
+    if "/Claude/scratch-workspaces/" in str(p):  # a Claude app session with "No folder"
+        return True
+    home = Path.home().resolve()
+    if home in p.parents:  # a hidden folder (a tool's own work folder) is not a project
+        return any(part.startswith(".") for part in p.relative_to(home).parts)
+    return f"{p}/".startswith(("/private/var/", "/private/tmp/", "/tmp/", "/var/folders/"))
 
 
-def _found(h: Path) -> list:
-    """One row per folder Claude Code has worked in on this Mac, most recently used first."""
+def _project(cwd: str) -> str:
+    """The project a chat's folder belongs to: its Git repository (a worktree counts as the repository it came from), so
+    subfolders and worktrees are not rows of their own. Outside a repository, and when the home folder is one: the folder."""
+    p, home = Path(cwd), Path.home()
+    for d in (p, *p.parents):
+        if d == home:
+            break
+        g = d / ".git"
+        try:
+            if g.is_file():
+                to = g.read_text(errors="replace").partition("gitdir:")[2].strip()
+                return to.split("/.git/worktrees/")[0] if "/.git/worktrees/" in to else str(d)
+            if g.is_dir():
+                return str(d)
+        except OSError:
+            break
+    return cwd
+
+
+def _found(h: Path, skip=()) -> list:
+    """One row per folder Claude Code has worked in on this Mac, most recently used first. skip: chat folders not opened."""
     root = _claude_root()
     by = {}
     for d in root.iterdir() if root.is_dir() else []:
-        sessions = list(d.glob("*.jsonl")) if d.is_dir() else []
+        sessions = list(d.glob("*.jsonl")) if d.is_dir() and d.name not in skip else []
         if not sessions:
             continue
         cwd = _cwd(d)
-        if not cwd or _skip(cwd, h):
+        if not cwd:
+            continue
+        cwd = _project(cwd)
+        if _skip(cwd, h):
             continue
         row = by.setdefault(cwd, {"slugs": [], "sessions": 0, "last": 0})
         row["slugs"].append(d.name)
@@ -458,6 +497,106 @@ def projects(h: Path) -> list:
     for r in rows:
         r["on"] = all(ch.get(s, True) for s in r["slugs"])
     return rows
+
+
+def _gh() -> str:
+    """The gh tool, also when the app's PATH does not have it ("" none). VS_GH: tests (empty: none)."""
+    if "VS_GH" in os.environ:
+        return os.environ["VS_GH"]
+    return shutil.which("gh") or next((p for p in ("/opt/homebrew/bin/gh", "/usr/local/bin/gh") if os.path.exists(p)), "")
+
+
+def _github() -> list:
+    """The user's GitHub projects, only when gh is there and signed in; else nothing, and nothing is said about it."""
+    gh = _gh()
+    if not gh:
+        return []
+    try:
+        r = subprocess.run([gh, "repo", "list", "--limit", "200", "--json", "name,nameWithOwner,isPrivate,updatedAt"], capture_output=True,
+                           text=True, timeout=20, env={**os.environ, "GH_PROMPT_DISABLED": "1"})
+        rows = json.loads(r.stdout) if r.returncode == 0 else []
+        return [{"name": str(x["name"]), "repo": str(x["nameWithOwner"]), "tag": "Private" if x.get("isPrivate") else "Public",
+                 "last": datetime.fromisoformat(str(x["updatedAt"]).replace("Z", "+00:00")).timestamp()} for x in rows]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return []
+
+
+def _origin(cwd: str) -> str:
+    """"owner/name" of the folder's GitHub origin, in small letters ("" none)."""
+    try:
+        r = subprocess.run(["git", "-C", cwd, "config", "--get", "remote.origin.url"], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", r.stdout.strip(), re.I)
+    return m.group(1).lower() if m else ""
+
+
+def picker(h: Path, github: bool = False) -> dict:
+    """The last page's list: names only. Claude Code projects that are switched on (not the home folder, which holds all the
+    others), then with github=True the GitHub ones merged in: one row for a name that is in both places."""
+    off, home = off_slugs(h), str(Path.home())
+    rows = [{"name": r["name"], "cwd": r["cwd"], "claude": True, "tag": "", "repo": "", "last": r["last"]}
+            for r in _found(h, off) if r["cwd"] != home]
+    theirs = _github() if github else []
+    by = {r["name"].lower(): r for r in reversed(rows)}
+    cloned = {}  # one row per GitHub repository: of two folders of it, the one used last
+    for r in list(rows) if theirs else []:
+        o = _origin(r["cwd"])
+        if o and o in cloned:
+            rows.remove(r)
+        elif o:
+            cloned[o] = r
+    offed = {r["name"].lower() for r in projects(h) if not r["on"]} if theirs else set()
+    for g in theirs:
+        mine = cloned.get(g["repo"].lower()) or by.get(g["name"].lower())
+        if mine and not mine["repo"]:
+            mine.update(tag=g["tag"], repo=g["repo"])
+        elif g["name"].lower() not in offed:
+            rows.append({"name": g["name"], "cwd": "", "claude": False, "tag": g["tag"], "repo": g["repo"], "last": g["last"]})
+    rows.sort(key=lambda r: -r["last"])
+    return {"github": bool(theirs), "projects": [{**{k: r[k] for k in ("name", "cwd", "claude", "tag", "repo")}, "when": _when(r["last"])} for r in rows]}
+
+
+# ---------- the list is read ahead: reading every chat takes seconds, and nobody waits for it on the last page ----------
+_LIST = {"key": None, "at": 0.0, "value": None}
+_LIST_LOCK = threading.Lock()
+
+
+def _list_key(h: Path) -> tuple:
+    try:
+        return str(h), choices_file(h).stat().st_mtime_ns  # a project switched on or off: read again
+    except OSError:
+        return str(h), 0
+
+
+def _keep_list(h: Path, older: float):
+    with _LIST_LOCK:
+        key = _list_key(h)
+        if _LIST["key"] != key or time.time() - _LIST["at"] > older:
+            value = picker(h, github=True)
+            _LIST.update(key=key, value=value, at=time.time())
+        return _LIST["value"]
+
+
+def read_ahead(h: Path, older: float = 120):
+    """Called on the page's every look. From the moment the two switches are on (or the permission step is behind) the list
+    is read in the background, and again when it is older than `older` seconds."""
+    if _LIST_LOCK.locked() or (_LIST["key"] == _list_key(h) and time.time() - _LIST["at"] <= older):
+        return
+    s = state(h)
+    if not s or s.get("step") == "done" or not (s.get("step") in STEPS[STEPS.index("project"):] or all(_switches(h)) and perms(h)["seen"]):
+        return
+    threading.Thread(target=_keep_list, args=(h, older), daemon=True).start()
+
+
+def listed(h: Path, github: bool = False) -> dict:
+    """picker() for the page: what was read ahead, at once; a fresh read follows when it is a minute old."""
+    if _LIST["key"] == _list_key(h):
+        read_ahead(h, 60)
+        return _LIST["value"]
+    if not github and not _LIST_LOCK.locked():
+        return picker(h)  # nothing is read yet: the Claude Code ones first, as before
+    return _keep_list(h, 60)
 
 
 def set_project(h: Path, cwd: str, on: bool) -> list:
@@ -513,7 +652,7 @@ def perms(h: Path) -> dict:
         return {"seen": False}
     return {"seen": True, "accessibility": bool(p.get("accessibility")), "screen": bool(p.get("screen")),
             "accessibility_refused": bool(p.get("accessibility_refused")), "screen_refused": bool(p.get("screen_refused")),
-            "screen_waits": bool(p.get("screen_waits")), "reopened": bool(p.get("reopened")),
+            "screen_waits": bool(p.get("screen_waits")), "reopen_box": bool(p.get("reopen_box")), "reopened": bool(p.get("reopened")),
             "microphone": str(p.get("microphone") or ""), "speech": str(p.get("speech") or ""), "at": p.get("at"),
             "typed": bool(p.get("typed"))}  # no microphone here (the real beta in a browser): every line asks to type
 
@@ -597,6 +736,11 @@ def page_note(h: Path, body: dict):
                 new[key] = {k: max(0, min(99, int(body[key].get(k) or 0))) for k in names}
             except (AttributeError, TypeError, ValueError):
                 raise KeyError(f"not a count: {key}")
+    if "place" in body:  # where on the screen Aide's own browser window goes, beside Aide's card and above the guide bar
+        try:
+            new["place"] = {k: max(-20000, min(20000, int(body["place"][k]))) for k in ("x", "y", "w", "h")}
+        except (KeyError, TypeError, ValueError):
+            raise KeyError("not a place on the screen")
     if "fill" in new:
         new["fill"]["label"] = str(body["fill"].get("label") or "")[:80]
     if new:
@@ -635,7 +779,14 @@ def beat(h: Path) -> dict:
     return {"active": s["step"] != "done", "step": s["step"], "view": s.get("view") or "", "name": s.get("name") or "",
             "opened": bool(s.get("opened_at")), "missed": bool(s.get("missed")), "say": _say(s), "job": job(h), "mark": s.get("mark") or "",
             "listening": key_held(h), "key_at": str((_read(key_file(h), None) or {}).get("at") or ""), "perms": perms(h), **_line(h, s),
+            "pick": s.get("pick"), "picked": s.get("picked") or "",
             "guide": guide(h, s)}
+
+
+def meet(h: Path) -> dict:
+    """After the pick: which part of the project Aide is naming now (src/first-pick.ts heard): {id, at}."""
+    m = _read(ap.me_dir(h) / "first-run-meet.json", None)
+    return {"id": str(m.get("id") or ""), "at": str(m.get("at") or "")} if isinstance(m, dict) else {"id": "", "at": ""}
 
 
 def view(h: Path) -> dict:
@@ -645,7 +796,7 @@ def view(h: Path) -> dict:
             s = state(h)
             s.setdefault("started_at", _now())
             save_state(h, s)
-    rows, p = projects(h), perms(h)
+    p = perms(h)  # no project list here: the page asks every 180 ms, and reading every Claude Code chat for it took seconds (picker() reads it, once)
     return {
         "active": s["step"] != "done", "step": s["step"], "view": s.get("view") or "", "name": s.get("name") or "", "path": s.get("path"),
         "steps": step_table(), "opened": bool(s.get("opened_at")), "back": bool(s.get("back_at")),
@@ -656,9 +807,9 @@ def view(h: Path) -> dict:
         "say": _say(s), "job": job(h), "mark": s.get("mark") or "",
         "listening": key_held(h),
         "key_at": str((_read(key_file(h), None) or {}).get("at") or ""),
-        "projects": [{k: r[k] for k in ("cwd", "name", "detail", "guarded", "on")} for r in rows],
         "voice": voice(h), "perms": p,
         "journal": journal(h, s.get("started_at", "")),
+        "pick": s.get("pick"), "picked": s.get("picked") or "",
         "guide": guide(h, s),
     }
 
@@ -717,12 +868,17 @@ def change(h: Path, body: dict) -> dict:
     never back ("done" ends the welcome); {"opened": true} the black opening is over; {"asked": "screen"} the page asked macOS
     for Screen Recording again; {"restart": true} Restart Aide was pressed; {"job": {"do": ...}} the last page pressed
     something (kept for Aide, see press()); "shown", "asks" and "fill" are the page's notes about its screen (page_note());
-    {"nav": "back"|"next"|"choose"|"part"|"pause"|"resume"|"leave"} a press on the guide bar (nav()); "how" with a move:
+    {"nav": "back"|"next"|"part"|"pause"|"resume"|"leave"} a press on the guide bar (nav()); "how" with a move:
     "auto" (the page's own timers) or "skip".
     The last step fixes the path: any project on = "continue" (path B), all off = "scratch" (path A)."""
     if "nav" in body:
         nav(h, str(body["nav"]), body.get("part"))
     if "job" in body:
+        if isinstance(body["job"], dict) and body["job"].get("do") == "pick":
+            with locked(h):  # the last pick's "it did not work" is over
+                s = state(h)
+                if s.pop("pick", None):
+                    save_state(h, s)
         press(h, body["job"])
     page_note(h, body)
     if body.get("esc") and state(h)["step"] == "see":  # Escape typed in the page: Aide's Mac app closes its card
@@ -754,4 +910,4 @@ def change(h: Path, body: dict) -> dict:
             raise KeyError("no such view")
         if step == state(h)["step"]:
             _move(h, step, v, str(body.get("how") or "user"))
-    return beat(h) if not set(body) - {"shown", "asks", "fill"} else view(h)  # its notes come often: the quick answer is enough
+    return beat(h) if not set(body) - {"shown", "asks", "fill", "place"} else view(h)  # its notes come often: the quick answer is enough

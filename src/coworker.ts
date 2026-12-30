@@ -11,8 +11,8 @@ import { existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSy
 import { resolve } from "node:path";
 import { Brain } from "./brain.js";
 import { latinName } from "./latin.js";
-import { startVoice, getSpeed, stop, isSpeaking, enqueue, whenIdle, onSentenceStart, synthLoad } from "./voice.js";
-import { planSpeech } from "./speech-plan.js";
+import { startVoice, getSpeed, stop, isSpeaking, enqueue, whenIdle, onSentenceStart, synthLoad, prepare, WALK_LEAD } from "./voice.js";
+import { planSpeech, splitSentences } from "./speech-plan.js";
 import { startWhisper, whisper, whisperReady, type Heard } from "./stt.js";
 import { CcVoice } from "./cc/voice.js";
 import { rewrite } from "./replacements.js";
@@ -60,11 +60,17 @@ import { Archive, due, gone } from "./box-tidy.js";
 import { followersOf, nowText, type Facts as SettleFacts } from "./settled.js";
 import * as firstRunCard from "./first-run-card.js";
 import * as firstRunTalk from "./first-run-talk.js";
+import { follow as followFormWindow, formWindow } from "./first-run-window.js";
+import { pickedNote as projectPicked } from "./project-work.js";
+import * as firstPick from "./first-pick.js";
+import { entryOf as projectOf, state as projectState } from "./user-projects.js";
 import * as firstRunButtons from "./first-run-buttons.js";
 import { jobNow } from "./first-job.js";
 import { row as jobRow } from "./cc/project-cards.js";
 import { ensure as ownProject } from "./user-projects.js";
 import { frontNow } from "./cc/page.js";
+import * as chromeConsent from "./chrome-consent.js";
+import { frontChrome } from "./chrome-consent.js";
 import { waitForPort } from "./port-wait.js";
 import { asksToSend, revoke as revokeSendYes } from "./cc/sendgate.mjs";
 import { launchDedicatedChrome } from "./dedicated.js";
@@ -201,7 +207,7 @@ const continuity = new Continuity({ patch: (v) => uiPatch({ continuing: v } as a
 // Tour (src/show.ts, 2026-12-07): the moment the user says they'll listen, the code brings up that tab and plays the script. While it plays, nothing else is asked or read.
 const tour = new TourPlayer({
   connect: () => ensureMux(),
-  raise: () => void runJxaViaHelper('function run() { Application("Google Chrome").activate(); return "ok"; }', "").catch(() => {}),
+  raise: () => void frontChrome(),
   log: (l) => console.log(l),
 });
 // No matter who started it (even if a role started it directly), while the tour is reported as running, the quiet between steps also counts as speaking
@@ -376,7 +382,7 @@ function speakLine(text: string, by?: string) {
   if (!c) return;
   queued.push(c);
   queuedBy.push(by);
-  enqueue(text, { korean: koreanAsked && !by });
+  enqueue(text, { korean: koreanAsked && !by, ...(wholeSentences ? { lead: WALK_LEAD } : {}) });
 }
 function caption() {
   const k = spokenSoFar.length;
@@ -398,6 +404,7 @@ let lineSound: { at: number; ms?: number } | null = null, lineText = "";
 onSentenceStart((text, speechMs, startAt) => {
   lineSound ??= { at: startAt, ms: text === lineText && speechMs ? speechMs : undefined };
   spokenSoFar.push(text);
+  firstPick.heard(text, startAt);
   extra.sayMs = speechMs || null; // The caption follows this sentence over this duration (2026-12-02: a fixed character speed ran 35% ahead of the voice)
   extra.sayAt = startAt; // The time the sound will start: the text arrives before that, so the line comes up first and words turn solid slightly ahead of the sound
   caption();
@@ -741,15 +748,25 @@ function syncUnheard() {
   for (const r of roles.values()) if (r.unheard && !ids.has(r.id) && !isExample(r.id)) { r.unheard = false; r.hear = undefined; changed = true; }
   if (changed) pushRoles();
 }
+/** An example card whose report was heard or skipped loses its buttons, also when its step draws it again */
+const heardExamples = new Map<string, string>();
+function heardExample(r: { role: string; reply: string; unheard?: boolean; hear?: unknown }) {
+  const after = heardExamples.get(r.role);
+  if (after && r.hear) { r.hear = undefined; r.unheard = false; r.reply = after; }
+}
 /** The buttons on the first run's cards: nothing real is behind an example card, and the first request is stopped where it runs */
 {
   const stopTask = brain.stopTask.bind(brain), press = inbox.press.bind(inbox);
   brain.stopTask = (id) => isExample(id) ? closeBox(id) : id.startsWith("first-run-") ? firstRunTalk.cancel() : stopTask(id);
   inbox.press = (id) => {
-    if (!id.endsWith(`:${firstRunCard.EXAMPLE_ROW}`)) return press(id);
-    const s = firstRunCard.step(); // the example Designer's "Tour, Tell me, Skip"
-    if (id.startsWith("inbox:tell:")) { if (isSpeaking()) stopSpeaking(); return firstRunTalk.tellMe(firstRunDeps()); }
-    return !!s && s.step === "yours" && firstRunCard.move(firstRunCard.keyOf(s), id.startsWith("inbox:skip:") ? "start/pick" : "yours/t1");
+    const m = new RegExp(`^inbox:(now|show|tell|skip):${firstRunCard.EXAMPLE_ROW}-(coder|designer)$`).exec(id);
+    if (!m) return press(id);
+    const role = m[2] === "coder" ? "Coder" : "Designer";
+    const after = firstRunButtons.pressCard(m[1] as "now" | "show" | "tell" | "skip", role, { deps: firstRunDeps(), quiet: quietFirstRun });
+    if (after === null) return false;
+    const r = roles.get(`example-${m[2]}`);
+    if (after) { heardExamples.set(role, after); if (r) { heardExample(r); pushRoles(); } }
+    return true;
   };
 }
 /** Closing a box = "I won't do it" (2026-12-07, reason: so that things the user said they would not do can be closed). The box's ✕ and the main session's
@@ -943,18 +960,28 @@ function addRoleStep(r: RoleBox, d: Omit<Activity, "id" | "count" | "state">, st
   else r.steps.push({ ...d, id, count: 1, details: d.details.filter(Boolean), state });
   pushRoles();
 }
+/** The project picked at the end of the first run, on Aide's card once the run is over ("": no run has ended just now) */
+const currentProject = () => { if (firstRunCard.step()) return null; const c = projectState().current; return c ? projectOf(c)?.name ?? null : null; };
 /** The card at a place of the first run (src/first-run-card.ts): the row that says what Aide does now, the Why line, the project
  *  tab, the key hint (the keyboard, at the first ask) and the played role cards. "": the first run is over. */
+/** the black fish step: "What Aide saw" stays open there, and goes when the step is left */
+let showingSaw = false;
 function dressFirstRun(key: string) {
+  const saw = key === "see/fish" || key === "see/sodo";
+  if (saw !== showingSaw) {
+    showingSaw = saw;
+    if (!saw) shots = [];
+    uiPatch({ shotKeep: saw || null, ...(saw ? {} : { shot: null, shots: null }) } as any);
+  }
   const look = firstRunCard.lookOf(key), was = JSON.stringify([...roles.values()].filter((r) => isExample(r.id)));
   firstRunLeads = firstRunTalk.leading();
   activity = activity.filter((x) => x.id !== "first-run" && (x.kind !== "memory" || key === "name/hi"));
   if (["see/", "project/", "project/programs", "change/", "start/pick"].includes(key)) { heard = ""; shots = []; uiPatch({ shot: null, shots: null } as any); } // a new part: the last words and picture go
   if (look) activity.unshift({ id: "first-run", kind: "action", icon: `sf:${look.icon}`, title: look.title, count: 1, details: [], state: look.over ? "done" : "run" });
   for (const id of [...roles.keys()]) if (isExample(id)) roles.delete(id);
-  for (const c of firstRunCard.exampleCards(key).reverse()) roles.set(c.id, { ...c, since: Date.now() });
+  for (const c of firstRunCard.exampleCards(key).reverse()) { const r = { ...c, since: Date.now() }; heardExample(r); roles.set(c.id, r); }
   uiPatch({ activity: activity.length ? activity : null, turnAt, why: look?.why ?? null, keyhint: look?.hint ?? null,
-    ...(key === "start/job" || key === "start/end" ? {} : { pack: look?.pack ?? null }) } as any); // at the job the tab is the user's own project
+    ...(key === "start/job" || key === "start/end" ? {} : { pack: look?.pack ?? currentProject() }) } as any); // at the job the tab is the user's own project
   if (was !== JSON.stringify([...roles.values()].filter((r) => isExample(r.id)))) pushRoles();
 }
 /** The card of the user's first request (src/first-run-talk.ts doTask), the same as any role's: in Aide's box and, by its line
@@ -1234,7 +1261,7 @@ async function handleTurn(text: string, o: { plain?: boolean; note?: string; typ
     }
     if (extra.list) uiPatch({ list: null }); // If no skill took the words, clear away the previous list (e.g. picking music)
     // What the code said in the meantime and the answers it got (noteCode above): attached only to words going to the main (if the code took the words, they pile up until the next turn)
-    const ctalk = takeCodeTalk();
+    const ctalk = [takeCodeTalk(), o.plain ? "" : projectPicked()].filter(Boolean).join("\n");
     if (ctalk) o = { ...o, note: [ctalk, o.note].filter(Boolean).join("\n") };
     await brain.turn(text, o.plain || o.note ? { plain: o.plain, note: o.note } : undefined);
   } catch (err: any) {
@@ -1308,6 +1335,8 @@ firstRunTalk.watch((l) => { lineSound = null; lineText = forVoice(l); sayAlone(l
   away: (on) => uiPatch({ away: on || null } as any),
   speaking: () => isSpeaking() || held.length > 0,
   sound: () => lineSound,
+  // the walk's coming lines, cut and cleaned as say() and speakLine will, so their sound is ready when their turn comes
+  ahead: (lines) => prepare(lines.flatMap((l) => splitSentences(isEn() ? enOnly(withLatinName(l), "") : l))),
   busy: () => userTalking() || inTurn > 0,
   show: (l) => { if (!floor && lastMode === "idle") ui("idle", l); },
   dress: dressFirstRun,
@@ -1315,6 +1344,8 @@ firstRunTalk.watch((l) => { lineSound = null; lineText = forVoice(l); sayAlone(l
 });
 // the presses on the last page and on Program Apply's own page (src/first-job.ts), also after the first run
 firstRunTalk.watchJob(firstRunDeps());
+// the practice form has a window of Aide's own browser; Command Center keeps its tab
+followFormWindow();
 qfloor.onAsked(() => { firstRunTalk.dropSend(); });
 // the choices of the first run follow the engine: "Which program first?", Allow, Keep or Undo, the ways back
 const showChoices = () => {
@@ -1326,8 +1357,20 @@ const showChoices = () => {
 setInterval(() => { try { showChoices(); } catch (e: any) { console.log(`  (first run choices: ${e?.message ?? e})`); } }, 300).unref();
 // the real connector list, once at start (about 15 s, in the background)
 /** What the first run's work is given: the voice, the card, pages in Aide's own Chrome, role cards */
+/** Tour in the first run, as in the live tour (src/show.ts): the screen comes to the front first. The walk's tab is picked
+ *  only once macOS has an answer about Chrome (src/chrome-consent.ts); without it Chrome is only brought forward */
+function raiseWalk(): void {
+  void chromeConsent.held().then((held) => held ? frontChrome() : runJxaViaHelper(`function run() {
+  const c = Application("Google Chrome"); if (!c.running()) return "off";
+  try {
+    for (const w of c.windows()) { const i = w.tabs().findIndex((t) => /^https?:\\/\\/(127\\.0\\.0\\.1|localhost):\\d+\\/welcome/.test(t.url()));
+      if (i >= 0) { w.activeTabIndex = i + 1; w.index = 1; c.activate(); return "ok"; } }
+    return "no tab";
+  } catch (e) { c.activate(); return "front"; }
+}`, "")).catch(() => {});
+}
 function firstRunDeps(): firstRunTalk.Deps {
-  return { say: sayWalk, quiet: quietFirstRun, speaking: () => isSpeaking() || held.length > 0, card: (l) => ui("thinking", l), openPreview: openInAideChrome, point: pointInAideChrome, front: frontNow, open: async (url: string) => { spawn("open", [url], { stdio: "ignore" }).on("error", () => {}); },
+  return { say: sayWalk, quiet: quietFirstRun, speaking: () => isSpeaking() || held.length > 0, card: (l) => ui("thinking", l), openPreview: openInAideChrome, point: pointInAideChrome, front: frontNow, raise: () => { if (!formWindow()) raiseWalk(); }, open: async (url: string) => { spawn("open", [url], { stdio: "ignore" }).on("error", () => {}); },
     see: () => brain.snap().then((s) => s?.png ?? null), remembered: (l) => emit({ type: "memory", title: l, text: l } as any), job: firstJob };
 }
 /** A page of the last step, in Aide's own Chrome, with Aide's pointer on the words named. false: they were not found. */
@@ -1541,7 +1584,7 @@ setInterval(() => {
       floor = "listening";
       holdUnspoken(); // The user's speech comes first: cut off the speaking, and defer what a role was saying until after the answer
       // first run, "close me and bring me back": the press is the whole step (its own line is not said again)
-      if (firstRunTalk.cameBack(true)) held = held.filter((h) => !!h.by);
+      if (firstRunTalk.cameBack()) held = held.filter((h) => !!h.by);
       heard = ""; // So that past speech doesn't linger where the new captions go
       ccPhase = ccVoice ? "listening" : "off";
       ccVoice?.down();
@@ -1551,7 +1594,7 @@ setInterval(() => {
     } else if (ev.event === "closed") {
       firstRunTalk.cardClosed();
     } else if (ev.event === "opened") {
-      firstRunTalk.cameBack(false);
+      firstRunTalk.cameBack();
     } else if (ev.event === "mic_stuck") {
       pressWatch.micStuck(ev.what);
     } else if (ev.event === "mic_back") {
@@ -1574,7 +1617,6 @@ setInterval(() => {
       qfloor.reset(); inbox.restarted(); void login.boot(); // The box appeared (again): ask, once things are quiet, only about finished-work reports that have never been asked about
       restarter.progress?.ready(); // If started by a restart, check off "I'm on" and move on to handing interrupted work back to continue (D59)
     } else if (ev.event === "cancel") {
-      firstRunTalk.noWords();
       firstRunCard.keyHeld(false);
       setMode("idle"); // Canceled because the press was too short · talk mode turned off because typing started · the mic died
       talkDown = false;

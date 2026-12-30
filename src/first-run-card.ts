@@ -26,7 +26,9 @@ export type Step = { step: string; path?: string; view?: string; name?: string; 
   /** how often the words did not fit at this place: the page may offer "Skip for now" */ missed?: number;
   started_at?: string; opened_at?: string; restart_asked_at?: string; back_at?: string;
   /** the guide bar (cc/firstrun.py nav): Pause and Finish later, how often Back or Next was pressed, the furthest stop reached and the stops left out */
-  paused_at?: string; left_at?: string; visit?: number; far?: number; skipped?: string[] };
+  paused_at?: string; left_at?: string; visit?: number; far?: number; skipped?: string[];
+  /** the last page (first-pick.ts): a pick that is being copied or did not work, and the project that was picked */
+  pick?: { state: "busy" | "failed"; key: string; line: string }; picked?: string };
 export type How = "auto" | "user" | "skip";
 type Stop = { id: string; part: number; at: string; has: string[] };
 const STOPS_FILE = fileURLToPath(new URL("../command-center/cc/firstrun-stops.json", import.meta.url));
@@ -115,7 +117,7 @@ export const noScreen = (): boolean => permissions().screen === false;
 
 /** What the page tells about its own screen (cc/firstrun.py page_note): the place that is drawn and stands still, what the
  *  example form asks for (counted from the form), and how far it is filled. */
-export type Page = { shown?: string; asks?: Asks; fill?: { n: number; total: number; label?: string } };
+export type Page = { /** where the example form's own window goes (src/first-run-window.ts); only the installed page says it */ place?: { x: number; y: number; w: number; h: number }; shown?: string; asks?: Asks; fill?: { n: number; total: number; label?: string } };
 export type Asks = { total: number; text: number; dropdown: number; yesno: number; file: number };
 export const pageFile = () => join(meDir(), "first-run-page.json");
 export function page(): Page { try { return JSON.parse(readFileSync(pageFile(), "utf8")) ?? {}; } catch { return {}; } }
@@ -135,23 +137,26 @@ export const mustType = (): boolean => { const p = permissions(); return p.typed
 export function typing(line: string): string {
   if (!line || !mustType()) return line;
   return line.replace(/(Say: [^.?!]+[.?!]) Hold the right Command key, talk, then let go\./g, "$1")
+    .replace(/\bJust hold the Command key and say:/g, "Just type:")
+    .replace(/\b([Hh])old the right Command key,? and say:/g, (_, h) => (h === "H" ? "Type:" : "type:"))
     .replace(/Hold the right Command key, talk, then let go\./g, "Type it to me.")
     .replace(/Hold the right Command key and talk\./g, "Type it to me.")
     .replace(/hold the right Command key, say what you need, then let go/g, "type what you need")
     .replace(/Hold the (?:right Command )?key and (?:tell me|say it whenever)/g, (x) => (/whenever/.test(x) ? "Type it whenever" : "Type it to me"))
     .replace(/Keep the key down while you say the words, then let go\./g, "Type the words, then press Return.")
-    .replace(/To bring me back, hold the right Command key or click the pen\./g, "To bring me back, click the pen on my card.")
+    .replace(/To bring me back, hold the right Command key and say: I did it\. Or click the pen and type it\./g, "To bring me back, click the pen on my card and type: I did it.")
     .replace(/Hold the right Command key, then let go\./g, "Click the pen on my card.")
     .replace(/at the moment the right Command key is pressed/g, "at the moment you send your words")
     .replace(/at the moment you press the key/g, "at the moment you send your words").replace(/when you press the key/g, "when you send your words")
     .replace(/, the pen, or Command to open/g, " or the pen to open")
     .replace(/, I heard you well\./g, ".").replace(/^to check that I hear you, and to remember you/, "to remember you").replace(/\byou say (it|what)\b/g, "you type $1").replace(/\bto say\b/g, "to type")
-    .replace(/(^|[.?!:,] |\bor |\bor just )([Ss])ay\b/g, (_, a, s) => `${a}${s === "S" ? "Type" : "type"}`);
+    .replace(/(^|[.?!:,] |\bor |\bor just )([Ss])ay\b(?! you want)/g, (_, a, s) => `${a}${s === "S" ? "Type" : "type"}`);
 }
 /** When each thing a line names is named, in ms from its start: the page lights them in turn. */
 export function cuesOf(key: string, line: string, ms: number): { id: string; ms: number }[] {
   const [id, view] = key.split("/"), want = stepWords().find((x) => x.id === id)?.cues?.[view] ?? {};
-  return Object.entries(want).map(([k, words]) => ({ id: k, at: line.indexOf(words) })).filter((c) => c.at >= 0)
+  // without capitals: a line may begin a sentence with these words, or not ("Text boxes, ...", "because only you press")
+  return Object.entries(want).map(([k, words]) => ({ id: k, at: line.toLowerCase().indexOf(words.toLowerCase()) })).filter((c) => c.at >= 0)
     .map((c) => ({ id: c.id, ms: Math.round((c.at / Math.max(1, line.length)) * ms) }));
 }
 /** How long Aide speaks a line, when nobody has measured it (its own recordings: 60 to 70 ms a letter) */
@@ -236,7 +241,7 @@ function startViewNow(view: string): boolean {
 /** Something kept with the place the first run is at, without moving. */
 export function keep(at: string, more: Partial<Step>) { locked(() => { const s = step(); if (s && keyOf(s) === at) writeState(more); }); }
 
-const permissions = (): any => { try { return JSON.parse(readFileSync(join(meDir(), "permissions.json"), "utf8")); } catch { return {}; } };
+export const permissions = (): any => { try { return JSON.parse(readFileSync(join(meDir(), "permissions.json"), "utf8")); } catch { return {}; } };
 /** The welcome page's black opening and its voice step: Aide's card is not on screen. Not for longer than ten minutes: a page
  *  that was closed must not leave a Mac with no Aide to see. */
 export function solo(s = step()): boolean {
@@ -250,9 +255,9 @@ const BOOT = Date.now() - process.uptime() * 1000;
  *  is waited for. Back, but still not allowed: only back_at is written, and the page says what to do. True when it moved. */
 export function resumeAfterRestart(boot = BOOT): boolean {
   const s = step();
-  if (!s || halted(s) || s.step !== "see" || !["", "ax", "scr"].includes(s.view ?? "")) return false;
+  if (!s || halted(s) || s.step !== "see" || !["", "ax", "scr", "reopen"].includes(s.view ?? "")) return false;
   const asked = s.restart_asked_at && !s.back_at ? Date.parse(s.restart_asked_at) : 0;
-  if (asked > boot || !(asked || s.view === "scr")) return false;
+  if (asked > boot || !(asked || s.view === "scr" || s.view === "reopen")) return false;
   const back_at = new Date().toISOString();
   if (permissions().screen !== true) { if (asked) keep(keyOf(s), { back_at }); return false; }
   if (move(keyOf(s), "see/fish", { back_at }, "auto")) return true;
@@ -283,8 +288,7 @@ export function opened(): boolean {
 /** The card at one place. title: what Aide does now. why: the small "Why" line. pack: the project tab on the card.
  */
 export type Look = { icon: string; title: string; why: string; pack?: string | null; hint?: "big"; /** what the row says is finished */ over?: boolean };
-const PA = "Program Apply";
-const tour = (n: number, what: string, why: string): Look => ({ icon: "cursorarrow.rays", title: `Tour, ${n} of 4: ${what}`, why, pack: "Aide" });
+const tour = (n: number, what: string, why: string): Look => ({ icon: "cursorarrow.rays", title: `Tour, ${n} of 3: ${what}`, why, pack: "Aide" });
 const LOOKS: Record<string, Look> = {
   "paused": { icon: "pause.fill", title: "Paused", why: "press Resume on the page", over: true },
   "name/": { icon: "person.fill", title: "Asking your name", why: "to check that I hear you, and to remember you" },
@@ -292,29 +296,27 @@ const LOOKS: Record<string, Look> = {
   "see/": { icon: "eye", title: "Asking to see your screen", why: "so I can look at the same thing as you" },
   "see/ax": { icon: "accessibility", title: "Waiting for the Accessibility switch", why: "so I can read the words and click" },
   "see/scr": { icon: "rectangle.dashed.badge.record", title: "Waiting for the Screen Recording switch", why: "so I can see pictures and buttons" },
+  "see/reopen": { icon: "arrow.clockwise", title: "Waiting for your click", why: "so I start again with the new switch" },
   "see/fish": { icon: "eye", title: "Checking that I see your screen", why: "I look only when you press the key" },
   "see/sodo": { icon: "eye", title: "Checking that I see it too", why: "so you can check it yourself" },
   "see/esc": { icon: "hand.raised.fill", title: "Waiting for you to close me", why: "so you know how to put me away" },
   "see/back": { icon: "ear", title: "Waiting for you to bring me back", why: "so you know I am one key away" },
   "see/ready": { icon: "checkmark", title: "Everything is set up", why: "you can change any switch later", over: true },
   "project/": { icon: "brain", title: "Showing how I work", why: "your Claude Code thinks, I do the rest" },
-  "project/sources": { icon: "tray.full", title: "Showing your connected services", why: "what you connected, I can use" },
+  "project/sources": { icon: "tray.full", title: "Showing connected services", why: "what you connect, I can use" },
   "project/mem": { icon: "brain", title: "Showing your Claude Code memory", why: "you don't have to explain it again" },
   "project/tree": { icon: "person.2.fill", title: "Showing your agents", why: "you see who did what" },
-  "project/ask": { icon: "square.grid.2x2.fill", title: "Next: what you can do with me", why: "now you know how I work" },
   "project/kit": { icon: "square.grid.2x2.fill", title: "Showing my skills", why: "each one starts when you say its words" },
   "project/own": { icon: "list.bullet", title: "Showing what I add to it", why: "you can check and change it here" },
-  "project/built": { icon: "square.grid.2x2.fill", title: "Opening Program Apply", why: "you learn me fastest by using me", pack: PA },
-  "project/programs": { icon: "list.bullet", title: "Waiting for you to say: Let's apply this", why: "nothing starts before you say it", pack: PA },
-  "project/memory": { icon: "brain", title: "Opening the project's memory", why: "you tell your story once, not in every form", pack: PA },
-  "project/skills": { icon: "text.bubble", title: "Showing what you can say", why: "a few words start the whole job", pack: PA },
-  "apply/": { icon: "globe", title: "Opening my own browser", why: "your logins and payment stay in yours", pack: PA },
-  "apply/asks": { icon: "list.bullet", title: "Counting what the form asks for", why: "so you know what it wants before you start", pack: PA },
-  "apply/go": { icon: "ear", title: "Waiting for you to say: Let's apply this", why: "nothing starts before you say it", pack: PA },
-  "apply/fill": { icon: "pencil", title: "Filling the form with the Applier", why: "so you check answers instead of typing them", pack: PA },
-  "apply/filled": { icon: "hand.raised.fill", title: "Filled the example application", why: "only you press Submit", pack: PA },
-  "apply/own": { icon: "globe", title: "Showing you my own browser", why: "your cards and logins stay in yours", pack: PA },
-  "change/": { icon: "text.magnifyingglass", title: "Waiting for your change", why: "you can change any tool here", pack: PA },
+  "apply/": { icon: "globe", title: "Opening my own browser", why: "your logins and payment stay in yours" },
+  "apply/asks": { icon: "list.bullet", title: "Counting what the form asks for", why: "so you know what it wants before you start" },
+  "apply/go": { icon: "ear", title: "Waiting for you to say: Apply to this for me", why: "nothing starts before you say it" },
+  "apply/fill": { icon: "pencil", title: "Filling the form with the Applier", why: "it only does this job, so I stay free for you" },
+  "apply/filled": { icon: "hand.raised.fill", title: "Filled the example application", why: "only you press Submit" },
+  "apply/facts": { icon: "brain", title: "Showing what I know about Kilnbook", why: "you tell your story once, not in every form" },
+  "apply/skill": { icon: "list.bullet", title: "Showing each step I take", why: "so you know what happens after you say it" },
+  "apply/own": { icon: "globe", title: "Showing you my own browser", why: "your cards and logins stay in yours" },
+  "change/": { icon: "text.magnifyingglass", title: "Waiting for your change", why: "you can change any tool here" },
   "change/two": { icon: "arrow.triangle.branch", title: "Two agents are changing the tool", why: "you asked, they build", pack: "Aide" },
   "build/": { icon: "person.2.fill", title: "Running two agents at once", why: "they work side by side, you stay in charge", pack: "Aide" },
   "build/ask": { icon: "questionmark.bubble.fill", title: "Asking you the Designer's question", why: "it is your product, so you decide", pack: "Aide" },
@@ -325,10 +327,10 @@ const LOOKS: Record<string, Look> = {
   "yours/t1": tour(1, "the Coder's count", "you see the change, not the code"),
   "yours/t2": tour(2, "the Designer's marks", "it follows the answer you gave"),
   "yours/t3": tour(3, "try one", "you decide what changes in your answer"),
-  "yours/t4": { icon: "ear", title: "Waiting for you to press Fix all", why: "you asked for it, so you try it", pack: PA },
-  "yours/gone": { icon: "checkmark", title: "Your change is in the tool", why: "this is how you change anything", pack: PA },
+  "yours/t4": { icon: "ear", title: "Waiting for you to press Fix all", why: "you asked for it, so you try it" },
+  "yours/gone": { icon: "checkmark", title: "Your change is in the tool", why: "this is how you change anything" },
   "yours/center": { icon: "square.grid.2x2.fill", title: "Showing the three finished jobs", why: "every job you give me is in one place", pack: "Aide" },
-  "start/pick": { icon: "ear", title: "Waiting for your pick", why: "you say what you want, I find who does it" },
+  "start/pick": { icon: "ear", title: "Waiting for your pick", why: "it is your project, so you pick" },
 };
 /** The card's row while a job of the last step is on the page: by its kind and phase (src/first-job*.ts) */
 const row = (icon: string, title: string, why: string, over = false): Look => ({ icon, title, why, ...(over ? { over } : {}) });
@@ -416,28 +418,41 @@ export type ExampleCard = { id: string; pack: string; role: string; title: strin
   steps: { id: string; kind: "tool"; icon: string; title: string; count: number; details: string[]; state: "run" | "done" }[];
   asks?: boolean; listening?: boolean; context?: string; answer?: string; unheard?: boolean; hear?: { key: string; tour: boolean } };
 export const EXAMPLE = "example-";
-/** The row id behind the Designer card's Tour, Tell me and Skip buttons */
+/** The row ids behind the example cards' own buttons start with this; the role follows (the Coder's Hear, the Designer's Tour) */
 export const EXAMPLE_ROW = "example-review";
+/** The tool lines on the example cards, and what a finished one says about its report */
+const USED: Record<string, [string, string][]> = {
+  Coder: [["sf:doc.text", "Read the sample answer"], ["sf:pencil", "Edited the tool's code"], ["sf:checkmark", "Tested Fix all"]],
+  Designer: [["sf:eye", "Looked at the answer on screen"], ["sf:pencil", "Drew the marks and the button"], ["sf:eye", "Checked the new look"]],
+};
+const REPORTS: Record<string, string> = {
+  Coder: "Done. Press Hear for my report.",
+  Designer: "Done. You can see this one, so press Tour.",
+};
 export function exampleCards(key: string, s = step()): ExampleCard[] {
   const card = (role: string, title: string, icon: string, doing: string, more: Partial<ExampleCard> = {}, pack = "Aide"): ExampleCard => ({
-    id: EXAMPLE + role.toLowerCase(), pack, role, title, state: "run", model: "Example", reply: "", gather: false,
-    steps: doing ? [{ id: "now", kind: "tool", icon: `sf:${icon}`, title: doing, count: 1, details: [], state: more.state && more.state !== "run" ? "done" : "run" }] : [], ...more });
+    id: EXAMPLE + role.toLowerCase(), pack, role, title, state: "run", model: "Example", gather: false,
+    steps: [...(USED[role] ?? []).slice(0, more.state === "done" ? undefined : 1).map(([i, t], n) => ({ id: `used${n}`, kind: "tool" as const, icon: i, title: t, count: 1, details: [], state: "done" as const })),
+      ...(doing ? [{ id: "now", kind: "tool" as const, icon: `sf:${icon}`, title: doing, count: 1, details: [], state: more.state && more.state !== "run" ? "done" as const : "run" as const }] : [])],
+    reply: more.state === "done" ? REPORTS[role] ?? "" : "", ...more });
   const coder = (doing: string, more = {}) => card("Coder", "Find the AI signals", "chevron.left.forwardslash.chevron.right", doing, more);
   const designer = (doing: string, more = {}) => card("Designer", "Design how they are marked", "paintpalette.fill", doing, more);
   const waits = { state: "done" as const, unheard: true }, over = { state: "done" as const };
+  // as in the app: a report has Hear, and one that can be seen on screen has Tour (helper HearButtons)
+  const hear = { key: `${EXAMPLE_ROW}-coder`, tour: false }, tour = { key: `${EXAMPLE_ROW}-designer`, tour: true };
   const marking = `${s?.mark === "color" ? "Coloring" : s?.mark === "other" ? "Marking" : "Underlining"} each signal`, answer = s?.answer ?? "";
   switch (key) {
-    case "apply/fill": return [card("Applier", "Fill the YC application", "doc.text", filling()?.label ?? "Reading the questions", {}, PA)];
-    case "apply/filled": case "apply/own": return [card("Applier", "Fill the YC application", "doc.text", "", { state: "done" }, PA)];
+    case "apply/fill": return [card("Applier", "Fill the YC application", "doc.text", filling()?.label ?? "Reading the questions", {}, "")];
+    case "apply/filled": case "apply/own": return [card("Applier", "Fill the YC application", "doc.text", "", { state: "done" }, "")];
     case "change/two": return [coder("Finding AI-sounding words"), designer("Drawing the button")];
-    case "yours/t4": case "yours/gone": return [coder("", over), designer("", over)];
+    case "yours/t4": case "yours/gone": return [coder("", { ...over, hear }), designer("", { ...over, hear: tour })];
     case "build/": return [coder("Looking for long dashes and filler words"), designer("Drawing two ways to mark a signal")];
     case "build/ask": return [coder("Looking for long dashes and filler words"), designer("Drawing two ways to mark a signal", { state: "ask", asks: true,
       context: "I can color the words, or put a line under them.", reply: "How should I mark an AI signal in your answer?", listening: true })];
     case "build/chose": return [coder("Testing Fix all"), designer(marking, { answer })];
     case "build/half": return [coder("Testing Fix all", waits), designer(marking, { answer })];
-    case "build/both": case "yours/ready": return [coder("", waits), designer("", { ...waits, hear: { key: EXAMPLE_ROW, tour: true } })];
-    case "yours/center": return [card("Applier", "Fill the YC application", "doc.text", "", over, PA), coder("", over), designer("", over)];
+    case "build/both": case "yours/ready": return [coder("", { ...waits, hear }), designer("", { ...waits, hear: tour })];
+    case "yours/center": return [card("Applier", "Fill the YC application", "doc.text", "", over, ""), coder("", over), designer("", over)];
   }
   return [];
 }

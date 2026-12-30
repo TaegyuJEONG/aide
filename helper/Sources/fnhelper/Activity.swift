@@ -365,6 +365,12 @@ struct ActionChips: View {
 struct ShotStrip: View {
     @ObservedObject var s: OverlayState
     let width: CGFloat
+    /// " · 14:05": when the picture was taken (its file's own time)
+    private func takenAt(_ path: String) -> String {
+        guard let at = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date else { return "" }
+        let f = DateFormatter(); f.dateFormat = "HH:mm"
+        return " \u{00b7} " + f.string(from: at)
+    }
     var body: some View {
         let n = s.shots.count
         let i = min(max(s.shotIndex, 0), max(n - 1, 0))
@@ -373,7 +379,7 @@ struct ShotStrip: View {
                 Button(action: { Overlay.shared.toggleShots() }) {
                     HStack(spacing: 5) {
                         Image(systemName: "eye").font(.system(size: 9.5, weight: .bold))
-                        Text(L.t("에이드가 본 화면", "What Aide saw")).font(.system(size: 10.5, weight: .semibold))
+                        Text(L.t("에이드가 본 화면", "What Aide saw") + (s.shotKeep && n > 0 ? takenAt(s.shots[i]) : "")).font(.system(size: 10.5, weight: .semibold))
                         if n > 1 { Text("\(i + 1)/\(n)").font(.system(size: 10, weight: .semibold).monospacedDigit()).contentTransition(.numericText()) }
                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
                             .rotationEffect(.degrees(s.shotOpen ? 180 : 0))

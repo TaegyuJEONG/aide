@@ -1,9 +1,7 @@
 // The preview of the first run (scripts/preview/run.mts and shell.html), started as a person starts it and used in a real
 // Chrome that shows no window, with mouse events. It runs on free ports (VS_TEST_PORT, VS_TEST_CHROME_PORT).
-//   - a second Fix opens and lights the changed page again
-//   - the card says the line and shows the row of the phase the job is in
+//   - the walk ends on the project picker, and a pick ends the first run
 //   - Command Center still answers after "Replay"
-//   - the shell says Claude Code is a stand-in and suggests the words of each phase
 //   - no Mac pop-up stand-in is left behind by fast clicks, a late timer or "Replay"
 //   - the two sides that write first-run.json wait for each other
 //   npx tsx scripts/test-first-run-preview.mts
@@ -34,14 +32,6 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const get = async (p: string) => (await fetch(BASE + p)).json() as Promise<any>;
 const post = async (p: string, body: unknown) => (await fetch(BASE + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json() as Promise<any>;
 const state = () => get("/state");
-const job = async () => (await get("/api/firstrun")).job;
-const press = (body: object) => post("/api/firstrun", { job: body });
-const say = (text: string) => post("/act", { say: text });
-/** The "your things" step, as Command Center's page presses it */
-const things = (text: string) => post("/api/fundraising/press", { do: "things", id: "all", text });
-/** "Skip the rest" under the open question of the application material */
-const leaveQuestions = async () => post("/api/fundraising/press", { do: "material", id: (await job()).ask.id, text: "skip the rest" });
-
 let target: any;
 await until(async () => { try { target = (await (await fetch(`http://127.0.0.1:${CPORT}/json`)).json() as any[]).find((x) => x.type === "page"); } catch {} return !!target; });
 const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map<number, (m: any) => void>(), errors: string[] = [];
@@ -113,218 +103,16 @@ await until(async () => (await state()).buttons.some((b: any) => b.id === "tell"
 await post("/act", { button: "tell" });
 ok("Tell me: the change in words, and no tour is started", await until(async () => { const s = await state(); return s.line.startsWith("The Coder made a count") && s.place === "yours/ready"; }, 9000), JSON.stringify([(await state()).place, (await state()).line]));
 
-// ---------- the last step
+// ---------- the last step: the project picker (the same page as in the app; src/first-pick.ts is tried in test-first-pick.mts)
 const overview = async () => (await fetch(BASE + "/api/overview").catch(() => null))?.status;
 ok("Command Center answers after Replay", (await overview()) === 200, String(await overview()));
 await post("/api/firstrun", { step: "start", view: "pick" });
-await until(async () => (await state()).place === "start/pick");
-const shown = () => js("({open:!document.querySelector('#other').hidden,src:document.querySelector('#other').getAttribute('src')||'',words:document.querySelector('#typed').placeholder,stand:document.querySelector('#stand').textContent})") as Promise<any>;
-const row = async () => (await state()).activity.map((a: any) => a.title).join(" | ");
-/** The card while the job is at this phase: its line must be the phase's and its row too, as soon as the line before it is over */
-async function card(phase: string, title: string) {
-  const reached = await until(async () => (await job())?.phase === phase);
-  let j: any;
-  const right = await until(async () => { j = await job(); const s = await state(); return s.line === j.say && s.activity[0]?.title === title; }, 12000); // the line waits for the one before it
-  ok(`${j?.kind}/${phase}: the card says this phase's line and row`, reached && right, `${(await state()).line} / ${await row()} / job says ${j?.say}`);
-}
-const suggests = async (words: string) => {
-  const hit = await until(async () => (await shown()).words.includes(`"${words}"`), 6000), s = await shown();
-  ok(`the shell suggests "${words}" and calls Claude Code a stand-in`, hit && /Claude Code is a stand-in.*always (?:plays )?the same sample result/.test(s.stand), `${s.words} / ${s.stand}`);
-};
-/** The sample's GitHub sign-in: asked on the card, answered in the pop-up the walk draws for it */
-async function signGithub() {
-  await press({ do: "reach", id: "github", text: "open" });
-  await until(async () => (await state()).ask?.what === "github");
-  await post("/act", { allow: "github" });
-}
-const project = async (name: string) => press({ do: "project", cwd: (await job()).projects.find((p: any) => p.name === name).cwd });
-const changed = () => until(async () => { const s = await shown(), site = (await state()).site; return !!site?.show && !!site.text && s.open && s.src.includes("aide="); }, 12000);
-async function fix(end: "undo" | "keep", time: number) {
-  await press({ do: "start", kind: "fix" });
-  await card("which", "Waiting for you to attach a project");
-  await suggests("PRD Writer");
-  await project("soup-shelf");
-  if (time === 1) {
-    await card("connect", "Waiting for you to connect GitHub");
-    await suggests("Yes, sign in.");
-    await signGithub();
-  }
-  if (await until(async () => ["suggest", "words", "next"].includes((await job())?.phase), 15000) && (await job()).phase === "suggest") {
-    await card("suggest", "Waiting for your yes to these agents");
-    await suggests("Create them.");
-    await post("/act", { button: "say:Create them" });
-  }
-  await until(async () => (await job())?.phase !== "suggest" && !!(await job())?.phase);
-  await card("words", "Waiting for you to ask");
-  await say("Search can't find the rice bowl recipe.");
-  await card("look", "Waiting for you to keep or undo it");
-  const seen = await changed();
-  ok(`fix ${time}: the changed page is opened and lit`, seen, JSON.stringify([await shown(), (await state()).site]));
-  await suggests("Keep it.");
-  await press({ do: end });
-  await card("next", "Waiting for the next step");
-}
-await fix("undo", 1);
-await press({ do: "again" });
-ok("back at the picks the opened page is let go", await until(async () => !(await state()).point && !(await state()).site && !(await shown()).open, 6000), JSON.stringify([await shown(), (await state()).point]));
-ok("back at the picks the row asks for a pick", await until(async () => (await row()).startsWith("Waiting for your pick"), 8000), await row());
-await fix("keep", 2);
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-
-await press({ do: "start", kind: "build" });
-ok("build: on top of Aide without asking which way", await until(async () => (await job())?.where === "inside"), String((await job())?.where));
-await card("words", "Waiting for your idea");
-await suggests("A flat finder.");
-await say("A tab for content ideas.");
-await card("add", "Waiting for your first idea");
-await suggests("New idea: five quick soups");
-await say("New idea: five quick soups");
-await card("done", "Added your card");
-
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-await press({ do: "start", kind: "apply" });
-await card("which", "Waiting for you to pick a project");
-await project("soup-shelf");
-await card("things", "Getting your things ready");
-await suggests("Yes, look for them.");
-/** The pop-ups of the walk (folders, GitHub) are answered with yes while this waits */
-const allowing = (f: () => Promise<boolean>, ms = 60000) => until(async () => { const a = (await state()).ask; if (a) await post("/act", { allow: a.what }); return f(); }, ms);
-await things("yes");
-ok("the things are found after a yes", await allowing(async () => (await job())?.phase === "latest"), String((await job())?.phase));
-await things("latest");
-await card("missing", "Waiting for you to show me the rest");
-await things("skip");
-// the application material: the questions first, one at a time, then "ready"; only then a program
-await card("material", "Waiting for your answer");
-await suggests("Skip the rest.");
-await leaveQuestions();
-await card("material-ready", "Your application material is ready");
-await suggests("Choose a program.");
-await press({ do: "answer", id: "ready", text: "choose" });
-await card("program", "Waiting for you to pick a program");
-ok("the shortlist that comes with Aide is there", (await job()).programs.length >= 5);
-await press({ do: "program", id: (await job()).programs[0].id });
-ok("apply reaches the program's form", await until(async () => ["signin", "filling", "ask", "ready"].includes((await job())?.phase), 30000), String((await job())?.phase));
-await until(async () => (await job())?.phase === "signin", 15000);
-await card("signin", "Waiting for you to sign in");
-await post("/act", { button: "web:signin" });
-ok("after the user's sign-in Aide fills and asks", await until(async () => (await job())?.phase === "ask", 30000), String((await job())?.phase));
-await suggests("None yet, this is a sample answer.");
-await press({ do: "stop" });
-
-// ---------- the jump, and the end
-await post("/act", { jump: "start" });
-ok("the jump is at the last page, allowed and named", await until(async () => { const v = await get("/api/firstrun"); return v.step === "start" && v.name === "Sam" && v.perms.screen === true && !v.job; }));
-await say("In soup shelf, make the title bigger");
-await card("connect", "Waiting for you to connect GitHub"); // a new home again
-await signGithub();
-await until(async () => (await job())?.phase === "suggest", 15000);
-await post("/act", { button: "say:Create them" });
-await card("look", "Waiting for you to keep or undo it");
-ok("the card has Keep it and Undo it", (await state()).buttons.map((b: any) => b.id).join() === "keep,undo");
-await post("/act", { button: "keep" });
-await card("next", "Waiting for the next step");
-ok("after the choice the welcome page is in front again", await until(async () => !(await state()).point && !(await state()).site?.show));
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-await say("In soup shelf, make the title bigger");
-ok("a second change waits for the choice too", await until(async () => (await job())?.phase === "look"), String((await job())?.phase));
-await post("/act", { button: "undo" });
-ok("... and is taken back", await until(async () => (await job())?.phase === "next" && (await job()).steps?.at(-1)?.state === "undone"), JSON.stringify((await job())?.steps));
-const review = async () => (await get("/api/work-board")).cards.filter((c: any) => c.lane === "mine").length;
-ok("on the board neither the kept change nor the undone one waits for a look: the user has decided", await until(async () => (await review()) === 0), String(await review()));
-// ---------- the bar at the foot of Command Center, in the smallest window: it covers nothing Aide speaks of
-await click("What is real"); // its list was opened above, and would lie over the page
-await cdp("Emulation.setDeviceMetricsOverride", { width: 1024, height: 576, deviceScaleFactor: 1, mobile: false });
-const inside = (code: string) => js(`(()=>{const w=document.querySelector("#frame").contentWindow,d=w.document;const box=e=>{const r=e?.getBoundingClientRect();return r&&r.height?{top:r.top,bottom:r.bottom,left:r.left,width:r.width}:null};return (${code})})()`) as Promise<any>;
-/** A real mouse click on a button inside Command Center */
-async function clickIn(label: string, among = "button"): Promise<boolean> {
-  let at: any, last = ""; // where it stands still, and nothing of the shell lies over it
-  if (!(await until(async () => { await sleep(120); const was = last; last = JSON.stringify(at = await inside(`(()=>{const f=document.querySelector("#frame").getBoundingClientRect(),b=[...d.querySelectorAll(${JSON.stringify(among)})].find(b=>b.textContent.trim().startsWith(${JSON.stringify(label)})&&b.getClientRects().length);if(!b)return null;const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return b.contains(d.elementFromPoint(x,y))&&document.elementFromPoint(f.left+x,f.top+y)?.id==="frame"?{x:f.left+x,y:f.top+y}:null})()`)) ?? ""; return !!at && last === was; }, 8000))) return false;
-  await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", clickCount: 1 });
-  await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
-  return true;
-}
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-/** Apply, up to the list of programs: the project, then none of one's own files */
-async function toPrograms() {
-  await press({ do: "start", kind: "apply" });
-  await until(async () => (await job())?.phase === "which");
-  await project("soup-shelf");
-  await until(async () => (await job())?.phase === "things");
-  await things("no");
-  await until(async () => (await job())?.phase === "missing");
-  await things("skip");
-  await until(async () => ["material", "material-ready"].includes((await job())?.phase), 20000);
-  if ((await job()).phase === "material") await leaveQuestions();
-  await until(async () => (await job())?.phase === "material-ready", 20000);
-  await press({ do: "answer", id: "ready", text: "choose" });
-  await until(async () => (await job())?.phase === "program", 20000);
-}
-// apply from the three starts stays in the page: each program is a row with its own "Start application", the form opens in
-// Aide's browser (no side panel), and "just practice" has no form to open: the answers are kept and the job is done
-const rows = '[...d.querySelectorAll(".fr-prog")].map(box).filter(r=>r&&r.top>=(box(d.querySelector("aside.side"))?.bottom??0)-1).length';
-await toPrograms();
-ok("Which program?: at least four programs stand on the page, with no bar over them", await until(async () => (await inside(rows)) >= 4 && !(await inside('box(d.querySelector("#first-bar"))')), 9000), String(await inside(rows)));
-await press({ do: "program", id: (await job()).programs[0].id });
-ok("the page says where the program's form is open, with no bar over it", await until(async () => /Aide has this form open in its own browser/.test(await inside('d.querySelector("#fr-pane")?.innerText??""')) && !(await inside('box(d.querySelector("#first-bar"))')), 20000), String(await inside('d.querySelector("#fr-pane")?.innerText??""')));
-await press({ do: "stop" });
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-await press({ do: "start", kind: "apply" });
-await until(async () => (await job())?.phase === "which");
-await post("/act", { button: "say:None of these" });
-ok("None of these can be pressed on the card, and Aide asks for the name", await until(async () => (await job())?.ask?.id === "company_name", 9000), JSON.stringify((await job())?.ask));
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-await toPrograms();
-await press({ do: "program", id: "" });
-ok("Just practice keeps the answers and says nothing was sent", await until(async () => (await job())?.phase === "done" && /keep your answers for later\. Nothing was sent/.test((await job()).say), 20000), JSON.stringify(await job()));
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-await say("Make me a tab for my content ideas");
-await until(async () => (await job())?.phase === "made", 20000);
-ok("the new tab: the header cuts through no row above the cards", await until(async () => await inside('(()=>{const l=box(d.querySelector("#svc-body .plist")),h=box(d.querySelector("aside.side"));return !!l&&!!h&&l.top>h.bottom&&![...d.querySelectorAll("#svc-body *")].some(e=>{const r=box(e);return r&&r.bottom-r.top>20&&r.bottom-r.top<120&&r.top<h.bottom-1&&r.bottom>h.bottom+1})})()'), 9000));
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-// an app of its own: its page comes up by itself, and again by Open in the panel of its card
-await say("An app of its own that counts my candle stock");
-const appPage = async () => { const p = (await state()).point; return !!p && /^\/made\/made\d+\/index\.html$/.test(p.url) && /<h1>Candle stock<\/h1>/i.test(await (await fetch(BASE + p.url)).text()) ? p : null; };
-ok("an app of its own is made, and its page opens", await until(async () => (await job())?.phase === "made" && !!(await appPage()), 20000), JSON.stringify([await job(), (await state()).point]));
-ok("back in Command Center its card is open, with an Open button in the panel", (await click("\u2190 Back to Welcome to Aide")) && await until(async () => await inside('/Candle stock/i.test(d.querySelector("#wb-side:not([hidden])")?.innerText??"")&&!!box(d.querySelector("#wb-side [data-own-open]"))'), 15000), String(await inside('d.querySelector("#wb-side")?.innerText??""')));
-ok("Open in the panel is pressed, and the app's page is in front again", (await clickIn("Open", "#wb-side [data-own-open]")) && await until(async () => (await appPage())?.asked === true && await js("!document.querySelector('#other').hidden&&/Candle stock/i.test(document.querySelector('#other').contentDocument?.body?.innerText??'')"), 9000), JSON.stringify([(await state()).point, await js("document.querySelector('#other').src")]));
-await click("\u2190 Back to Welcome to Aide");
-await press({ do: "again" });
-await until(async () => !(await job())?.kind);
-await say("In soup shelf, make the title bigger");
-await until(async () => (await job())?.phase === "look");
-// a continued project is on its own tab: its card is opened from the work board
-const cardId = async () => (await job()).card || (await job()).id;
-await inside('(w.svcGo("cc","work"),1)');
-const id = await cardId();
-await until(async () => { await inside('(w.wbRefresh(),1)'); return !!(await inside(`!!d.querySelector('#v-work .wc[data-wid="${id}"]')`)); }, 15000);
-await inside(`(w.wbSide("${id}",true),1)`);
-const panel = () => inside('d.querySelector("#wb-side:not([hidden])")?.innerText??""') as Promise<string>;
-ok("the open panel is the card of this change", await until(async () => (await panel()).includes("I made the title bigger."), 15000), await panel());
-await press({ do: "keep" });
-ok("... and says kept once it is kept", await until(async () => /You kept it/.test(await panel()), 15000), await panel());
-ok("Undo names the change it takes back", await until(async () => await inside('[...d.querySelectorAll("#first-bar button")].some(b=>/^Undo: .*title/.test(b.textContent))'), 3000), String(await inside('d.querySelector("#first-bar").innerText')));
-ok("the user's words stand once in the panel", !/What Aide called it/.test(await panel()), await panel());
-ok("a kept change's page can be opened from the panel, as soon as the board has it as done", await until(async () => await inside('!!box(d.querySelector("#wb-side [data-own-open]"))'), 6000), await panel());
-await inside('(d.querySelector("#wb-tr").click(),1)');
-ok("View conversation shows what was said, without Aide's own instructions", await until(async () => /title bigger/.test(await inside('d.querySelector("#wb-trbody")?.innerText??""')), 9000) && !/first-job|PAGE:|Nothing yet/.test(await inside('d.querySelector("#wb-trbody").innerText')), await inside('d.querySelector("#wb-trbody")?.innerText??""'));
-ok("Finish is pressed with the panel open", await clickIn("That's all") && await until(async () => (await job())?.phase === "done", 9000));
-await inside('(w.wbSide((w.WB||{}).open||[...d.querySelectorAll("#v-work .wc")].map(e=>e.dataset.wid)[0]),1)').catch(() => 0);
-// the bar is redrawn after the job says done: wait for that, then for the button
-await until(async () => !!(await inside('d.querySelector("#first-bar")?.dataset.phase?.endsWith("/done")')), 20000);
-ok("Finish on the bar can be pressed", await clickIn("Finish"), await inside('(()=>{const b=[...d.querySelectorAll("button")].filter(b=>b.textContent.trim()==="Finish"),n=e=>e?e.tagName+"#"+e.id+"."+e.className:"none";return b.map(b=>{const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,f=document.querySelector("#frame").getBoundingClientRect();return [Math.round(x),Math.round(y),n(d.elementFromPoint(x,y)),n(document.elementFromPoint(f.left+x,f.top+y))].join(" ")}).join(" | ")||"no Finish"})()'));
-ok("... and closes it: Command Center is not covered", await until(async () => (await panel()) === "" && (await inside('d.querySelector("#v-work").classList.contains("on")')), 9000), await panel());
-const board = () => js("(()=>{const w=document.querySelector('#frame').contentWindow;return w.location.pathname+w.location.search+w.location.hash+' '+[...w.document.querySelectorAll('.view.on')].map(e=>e.id)+' '+(w.document.querySelector('.view.on')?.innerText??'')})()") as Promise<string>;
-ok("the end is the work board, with the user's finished jobs counted", await until(async () => { const b = await board(); return b.startsWith("/?all#svc=cc/work v-work") && /done today/.test(b); }, 10000), await board());
-ok("Command Center opened with no place in its address is the work board too", await js("fetch('/?all').then(r=>r.text()).then(t=>/const SVC = \\{ list: \\[\\], cur: \"cc\"/.test(t))"));
+const frame = (code: string) => js(`(()=>{const d=document.querySelector("#frame").contentDocument;return ${code}})()`);
+ok("the walk ends on the picker: the sample's projects and New project, no three starts", await until(async () => !!(await frame('!!d.querySelector("#dlg .pj-row")&&!!d.querySelector("#p-new")&&!d.querySelector("#last")')), 20000));
+ok("Aide asks which project, and offers no choice buttons", await until(async () => { const v = await state(); return /Which project shall we open\?$/.test(v.line) && !v.buttons.length; }, 20000), JSON.stringify([(await state()).line, (await state()).buttons]));
+await frame('(d.querySelector("#dlg .pj-row").click(),1)');
+ok("a pick ends the first run on Memory, where the project now is", await until(async () => (await get("/api/firstrun")).active === false, 15000) && await until(async () => /#svc=aide\/memory/.test(String(await js('document.querySelector("#frame").contentWindow.location.hash'))), 15000), String(await js('document.querySelector("#frame").contentWindow.location.href')));
+ok("Aide's card then says what to do", await until(async () => (await state()).line === "Describe a task or ask a question.", 9000), (await state()).line);
 
 await post("/act", { reset: 1 });
 ok("Command Center answers after a reset with jobs before it", (await overview()) === 200, String(await overview()));

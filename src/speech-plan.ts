@@ -30,8 +30,8 @@ const RAMP = 2; // Cut short only up to the second and third chunks
 const MIN_PIECE = 6; // Don't cut shorter than this (the model mushes chunks that are too short, 2026-11-20)
 /** Estimate of the time to make one chunk when idle (ms). The actual time is voice.ts synthLoad() times this (larger the busier it is) */
 export const baseSynthMs = (s: string) => 260 + 30 * s.length;
-/** Estimate of how long one chunk plays (ms): 5.8 syllables per second at 1x speed (tts/server.py EVEN_RATE), one syllable ≈ 1.4 characters, a 0.22 to 0.55 second pause at the end */
-export const playMs = (s: string, speed: number) => (s.length / 1.4 / (5.8 * speed)) * 1000 + (/[,，]$/.test(s) ? 220 : 550);
+/** Estimate of how long one chunk plays (ms): 5.8 syllables per second at 1x speed (tts/server.py EVEN_RATE), one syllable ≈ 1.4 characters, a 0.22 to 0.35 second pause at the end */
+export const playMs = (s: string, speed: number) => (s.length / 1.4 / (5.8 * speed)) * 1000 + (/[,，]$/.test(s) ? 220 : 350);
 
 /** places inside a chunk where it can be cut (number of characters up to that point): after a comma, after a sentence end that was joined on */
 function cuts(s: string): number[] {

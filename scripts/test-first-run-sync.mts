@@ -2,7 +2,8 @@
 //   npx tsx scripts/test-first-run-sync.mts --voice <folder of recordings> [--port 8992] [--answer underline|color] [--shots <folder>]
 // It answers at once wherever the user is asked, by real mouse presses, and logs for every line when its screen was there,
 // when the voice began and ended, and when the card and the board changed. It fails when one of the rules is broken:
-//   1. a line starts only when its screen is there; the light comes with the line and goes out with it
+//   1. a line starts only when its screen is there; the light comes with the line and goes out with it (the tour's stops:
+//      lit before the line, and the light slides on to the next stop)
 //   2. the row on Aide's card, the role cards and the board change within half a second of each other
 //   3. no line is cut by the next one, and nobody is asked to talk while Aide speaks
 //   4. every spoken line has a recording that sounds
@@ -127,7 +128,7 @@ async function main() {
     // the key alone says the suggested words, so another answer is typed first
     if (place === "build/ask" && over && HOW === "color" && !did.has(place)) await ev("document.getElementById('typed').value='Color them'");
     if (says && over) await once(place, () => press(place === "name/" ? "#key" : CAP, `"${says}"`, 300 + says.length * 60));
-    if (place === "yours/ready" && over) await once(place, () => press(`${FRAME}#f-cc >>> [data-wbact="demo-tour"]`, "Tour"));
+    if (place === "yours/ready" && over) await once(place, () => press(`[data-press="card:tour:Designer"]`, "Tour"));
     if (place === "yours/t3" && over) await once(place, () => press(`${FRAME}#f-form >>> [data-fix]`, "Fix"));
     if (place === "yours/t4" && over) await once(place, () => press(`${FRAME}#f-form >>> [data-fixall=make]`, "Fix all"));
     await sleep(50);
@@ -159,10 +160,12 @@ async function main() {
   // these lights stay on purpose until the user has pressed what they show
   const STAYS = new Set(["yours/ready", "yours/t3", "yours/t4"]);
   const LIT = new Set(["project/memory", "change/two", "build/", "build/ask", "build/both", "yours/ready", "yours/t1", "yours/t2", "yours/t3", "yours/t4", "yours/center"]);
+  // the tour's stops go the live tour's way: the part is lit before the line, and the light stays on to the next stop
+  const TOUR = new Set(["yours/t1", "yours/t2", "yours/t3", "yours/t4"]);
   for (const p of places) {
     const shown = tl.find((e) => e[1] === "shown" && e[2] === p.key)?.[0], s = sounds.find((x) => x.on >= p.at && x.on < p.end);
     const first = (k: string, any = false) => tl.find((e) => e[1] === k && e[0] >= p.at && e[0] < p.end && (any || e[2]))?.[0];
-    const row = first("row"), light = first("light"), was = (k: string) => value(k, p.at - 1), changed = (k: string) => tl.find((e) => e[1] === k && e[0] >= p.at && e[0] < p.end && e[2] !== was(k))?.[0];
+    const row = first("row"), lit = first("light"), light = lit ?? (TOUR.has(p.key) && value("light", p.at) ? p.at : undefined), was = (k: string) => value(k, p.at - 1), changed = (k: string) => tl.find((e) => e[1] === k && e[0] >= p.at && e[0] < p.end && e[2] !== was(k))?.[0];
     // Command Center coming into view is no change of the board: only its cards count
     const cards = changed("cards"), before = tl.filter((e) => e[1] === "board" && e[0] < p.at && e[2]).at(-1)?.[2] ?? "", board = tl.find((e) => e[1] === "board" && e[0] >= p.at && e[0] < p.end && e[2] && /: \w/.test(e[2]) && e[2] !== before)?.[0];
     const rel = (t?: number) => (t === undefined ? "     -" : sec(t - (s?.on ?? p.at)));
@@ -170,9 +173,9 @@ async function main() {
     if (p.key === "start/job" || p.key === "start/end") continue; // the last page has rules of its own (10)
     // 1. the screen first, then the line, and the light with it
     if (s && p.key !== "voice/") { if (shown === undefined || s.on < shown) broken.push(`1 ${p.key}: the line began ${shown === undefined ? "and its screen was never ready" : `${shown - s.on} ms before its screen`}`); worst.early = Math.max(worst.early, (shown ?? 0) - s.on); }
-    if (s && light !== undefined && light < s.on - 20) broken.push(`1 ${p.key}: the light came ${s.on - light} ms before the line`);
+    if (s && light !== undefined && light < s.on - 20 && !TOUR.has(p.key)) broken.push(`1 ${p.key}: the light came ${s.on - light} ms before the line`);
     if (s && LIT.has(p.key)) { const late = light === undefined ? Infinity : light - s.on; worst.lightOn = Math.max(worst.lightOn, late); if (late > NEAR) broken.push(`1 ${p.key}: the light came ${late} ms after the line`); }
-    if (s?.off && light !== undefined && !STAYS.has(p.key)) { const out = tl.find((e) => e[1] === "light" && e[0] >= s.off - 1500 && !e[2])?.[0], late = value("light", s.off) ? (out ?? Infinity) - s.off : 0; worst.lightOff = Math.max(worst.lightOff, late); if (late > NEAR) broken.push(`1 ${p.key}: the light stayed ${late} ms after the line`); }
+    if (s?.off && light !== undefined && !STAYS.has(p.key) && !TOUR.has(p.key)) { const out = tl.find((e) => e[1] === "light" && e[0] >= s.off - 1500 && !e[2])?.[0], late = value("light", s.off) ? (out ?? Infinity) - s.off : 0; worst.lightOff = Math.max(worst.lightOff, late); if (late > NEAR) broken.push(`1 ${p.key}: the light stayed ${late} ms after the line`); }
     // 2. card, roles and board together
     const together = [row, cards, board].filter((t): t is number => t !== undefined);
     if ((cards !== undefined || board !== undefined) && together.length > 1) { const gap = Math.max(...together) - Math.min(...together); worst.change = Math.max(worst.change, gap); if (gap > NEAR) broken.push(`2 ${p.key}: card, roles and board changed ${gap} ms apart`); }

@@ -21,7 +21,7 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cc import aide, instr, memmap, mempeek, memuse
+from cc import agents, aide, instr, memmap, mempeek, memuse
 
 ap = aide.ap
 HIDDEN = "•••"
@@ -222,6 +222,43 @@ def _parts(text: str):
     return [{"id": k, "text": v.strip()} for k, v in parts if v.strip()]
 
 
+# The headings inside the common rules, by how each begins. One not listed here is shown as it is written.
+_RULE_HEADS = [
+    {"head": "[Aide common rules]", "ko": "언제나", "en": "Always"},
+    {"head": "Looking at the screen", "ko": "화면 보기", "en": "Looking at the screen"},
+    {"head": "Ladder", "ko": "웹과 앱에서 일하기", "en": "Working on websites and apps"},
+    {"head": "How you work", "ko": "일하는 법", "en": "How they work"},
+    {"head": "Final report", "ko": "끝 보고", "en": "The report at the end"},
+]
+
+
+def _agent_texts(home):
+    """Every agent's file as Aide last built it, by the name to show (the role, with its project when two projects share the role),
+    and the projects whose agents are given rules of their own (aide src/project-work.ts workerCard)."""
+    rows = [(a["project"], a["role"], agents._file(home, key)) for key, a in agents.known(home).items()]
+    rows = [(p, r, _read(f, 2_000_000)) for p, r, f in rows if f.is_file()]
+    apart = sorted({p for p, _, t in rows if _RULE_HEADS[0]["head"] not in t})
+    rows = [x for x in rows if _RULE_HEADS[0]["head"] in x[2]]
+    names = [r for _, r, _ in rows]
+    return {(r if names.count(r) == 1 else f"{p} {r}"): t for p, r, t in rows}, apart
+
+
+def _rule_groups(text, given):
+    """The common rules by heading, one rule a line. not: the agents whose file leaves that rule out. A rule in nobody's file was
+    changed after Aide built them, so nothing is said about it."""
+    out = []
+    for line in text.split("\n"):
+        if line.startswith("- "):
+            if not out:
+                out.append({"title_ko": _RULE_HEADS[0]["ko"], "title_en": _RULE_HEADS[0]["en"], "items": []})
+            without = [n for n, t in given.items() if scrub(line) not in t]
+            out[-1]["items"].append({"text": line[2:], "not": without if len(without) < len(given) else []})
+        elif line.strip():
+            known = next((h for h in _RULE_HEADS if line.startswith(h["head"])), {"ko": line, "en": line})
+            out.append({"title_ko": known["ko"], "title_en": known["en"], "items": []})
+    return [g for g in out if g["items"]]
+
+
 def _rules(a, b):
     """Aide's common rules, as every role gets them (aide src/cc/prompts.ts COMMON and the rest of ROLE_RULES), read by
     importing that file: the same text the main and every role are given. Read only: they change in code."""
@@ -229,6 +266,8 @@ def _rules(a, b):
     try:
         t = memmap._run_prompts(text=True).get("rules", "")
         out["text"] = t.split("\n\n", 1)[1] if "\n\n" in t else t  # without the line that tells a role its own wins
+        given, out["apart"] = _agent_texts(aide.aide_home()[0])
+        out["groups"] = _rule_groups(out["text"], given)
     except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
         out["error"] = "unreadable"
     return out
@@ -521,6 +560,7 @@ def _project(a, b):
         for pid in ids:
             p = ap.load_pack(pid, home) or {}
             out.append({"id": pid, "name": p.get("name", pid), "name_ko": p.get("name_ko"), "name_en": p.get("name_en"),
+                        "summary": p.get("summary", ""), "summary_en": p.get("summary_en", ""),
                         "roles": p.get("roles") or [], "files": len(_rows(pid, home, p.get("roles") or []))})
         return {"items": out, "path": _short(ap.projects_dir(home))}
     if a != "me" and a not in ids:
@@ -547,15 +587,18 @@ def _project(a, b):
     if not item:
         raise KeyError(b)
     path = resolve(item, a, home)
+    # said once, at the top of the opened file: where it is edited, and that it is kept outside the project's folder
+    about = {"edit": str(item.get("edit") or ""), "outside": _base(item, a, home)[1] or item.get("base") == "setup",
+             "outside_ko": str(item.get("outside_ko") or ""), "outside_en": str(item.get("outside_en") or "")}
     if not path or not path.exists():
-        return {"missing": True, "path": _short(path) if path else ""}
+        return {**about, "missing": True, "path": _short(path) if path else ""}
     if path.is_dir():
         files = _dir_list(path, item.get("deep"))
         if not sub:
-            return {"dir": True, "path": _short(path), "items": [{k: v for k, v in x.items() if k != "_file"} for x in files]}
+            return {**about, "dir": True, "path": _short(path), "items": [{k: v for k, v in x.items() if k != "_file"} for x in files]}
         f = _pick(files, sub)["_file"]
-        return _content(f, {"columns": item.get("columns") if f.suffix == ".jsonl" else None})
-    return _content(path, item)
+        return {**about, **_content(f, {"columns": item.get("columns") if f.suffix == ".jsonl" else None})}
+    return {**about, **_content(path, item)}
 
 
 def _reveal_path(body: dict, home: Path):
@@ -602,20 +645,25 @@ def reveal(body: dict) -> dict:
     return {"ok": True, "path": _short(path), "dir": path.is_dir()}
 
 
+ROLE_CARD_MAX = 4000  # the same in the page's box (cc/app.html vmRcEdit)
+
+
 def set_role_card(body: dict) -> dict:
-    """A role's one line, edited on the memory map: written into the project's card (project.json role_cards). Only a role the
-    project lists. Empty text takes the line out (the role then has none)."""
+    """A role's job, edited beside the agent: written into the project's card (project.json role_cards). Only a role the project
+    lists. Empty text takes it out (the role then has none). Too long is refused, never cut: a cut lost the end of the Tutor's."""
     home, _ = aide.aide_home()
     pid, role, text = str(body.get("pack") or ""), str(body.get("role") or ""), str(body.get("text") or "").strip()
     if pid not in ap.pack_ids(home) or pid == "me":
         raise KeyError("no such project")
+    if len(text) > ROLE_CARD_MAX:
+        raise ValueError(f"longer than {ROLE_CARD_MAX} characters")
     f = ap.project_file(pid, home)
     card = json.loads(f.read_text())
     if role not in (card.get("roles") or []):
         raise KeyError("no such role")
     cards = card.setdefault("role_cards", {})
     if text:
-        cards[role] = text[:600]
+        cards[role] = text
     else:
         cards.pop(role, None)
     tmp = f.with_suffix(".json.tmp")

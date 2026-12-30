@@ -107,7 +107,7 @@ ok("A: Aide saved the first version itself, with the page in it", /^First versio
 const jA = journalLines();
 ok("A: one journal line, with the request, the project and the result", jA.length === 1 && jA[0].kind === "first-run" && jA[0].finished === true && jA[0].project === "bakery-website" && jA[0].title === "Asked: Build me a bakery website" && /bakery website/.test(jA[0].did), JSON.stringify(jA));
 page({ step: "start", view: "pick" });
-ok("A: at the last step, words go to its job, never to the task runner", T.route("Make the title bigger")?.kind === "job");
+ok("A: at the project picker, a task goes to the normal Aide, never to the task runner", T.route("Make the title bigger") === null);
 page({ step: "done", path: "scratch" });
 ok("A: 'where were we?' is the memory proof", T.route("Where were we?")?.kind === "recall");
 const ar = await talkTo("Where were we?");
@@ -207,12 +207,12 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
   await x.say("No, it's Tam.");
   ok("8 name: a name heard wrong can be put right, and the line is changed, not doubled", JSON.parse(readFileSync(P.meMemories(), "utf8")).memories.map((m: any) => m.text).join() === "The user's name is Tam." && /^Hi Tam\b/.test(x.said.at(-1)!.line), x.said.at(-1)!.line);
   await x.say("My name is Sam.");
-  step("see/", "see/ax"); await heardLine(x, "see/ax"); step("see/ax", "see/scr"); await heardLine(x, "see/scr");
+  step("see/", "see/ax"); await heardLine(x, "see/ax"); step("see/ax", "see/scr"); await heardLine(x, "see/scr"); step("see/scr", "see/reopen"); await heardLine(x, "see/reopen");
   // Restart: asked, then this Aide goes off and comes back with the switch on
   const perm = (screen: boolean) => writeFileSync(join(P.meDir(), "permissions.json"), JSON.stringify({ accessibility: true, screen }));
   page({ ...JSON.parse(readFileSync(card.stateFile(), "utf8")), restart_asked_at: new Date().toISOString() }); perm(false);
-  ok("8 see: a restart that has not happened yet is waited for", card.resumeAfterRestart() === false && at() === "see/scr");
-  ok("8 see: back, but Screen Recording is still off: the page keeps its place and can say what to do", card.resumeAfterRestart(Date.now() + 1) === false && at() === "see/scr" && !!card.step()!.back_at);
+  ok("8 see: a restart that has not happened yet is waited for", card.resumeAfterRestart() === false && at() === "see/reopen");
+  ok("8 see: back, but Screen Recording is still off: the page keeps its place and can say what to do", card.resumeAfterRestart(Date.now() + 1) === false && at() === "see/reopen" && !!card.step()!.back_at);
   perm(true);
   await wait(() => at() === "see/fish"); await heardLine(x, "see/fish");
   ok("8 see: back with the switch on, it goes on at the fish check", x.said.at(-1)!.line === L("see/fish"), x.said.at(-1)!.line);
@@ -225,26 +225,27 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
   await heardLine(x, "see/esc");
   T.cardClosed();
   ok("8 see: the card was closed: now waiting to be brought back", at() === "see/back");
-  ok("8 see: the talk key ends the step, and its words are not answered", T.cameBack(true) && at() === "see/ready" && (await T.heard("I clicked", {} as any)) === undefined);
+  ok("8 see: the talk key alone does not end the step", T.cameBack() && at() === "see/back");
+  await T.heard("I did it", { say: () => {} } as any);
+  ok("8 see: any words after it do", at() === "see/ready");
   await heardLine(x, "see/ready"); await new Promise((r) => setTimeout(r, 150)); step("see/ready", "project/");
-  await heardLine(x, "project/programs");
-  const tour = ["project/", "project/sources", "project/mem", "project/programs"];
-  ok("8 project: the walk tells its pages one by one, up to the one the user answers", tour.every((k) => x.said.some((s) => s.at === k && s.line === L(k))) && at() === "project/programs", JSON.stringify(x.places));
-  await x.say("Let's apply this.");
-  await wait(() => at() === "apply/");
+  await heardLine(x, "apply/go");
+  const tour = ["project/", "project/sources", "project/mem", "project/own", "project/kit"];
+  const order2 = tour.map((k) => x.places.indexOf(k));
+  ok("8 project: the walk tells its pages one by one, by itself, up to the open form", tour.every((k) => x.said.some((s) => s.at === k && s.line === L(k))) && order2.every((v, i) => !i || v > order2[i - 1]) && at() === "apply/go", JSON.stringify(x.places));
   await x.say("Is this a real company?");
   ok("8 apply: another question gets a short answer from a small model", x.said.at(-1)!.line.startsWith("It is a made-up company, so nothing real is sent."), x.said.at(-1)!.line);
   const n0 = calls().length;
   writeFileSync(card.pageFile(), JSON.stringify({ asks: { total: 12, text: 8, dropdown: 1, yesno: 1, file: 2 } })); // what the page counted
   await x.say("So what do I need to fill in?");
-  await heardLine(x, "apply/asks");
-  ok("8 apply: \"What do I have to fill in?\" is told from the form's own count", x.said.some((s) => s.at === "apply/asks" && s.line === "12 things: 8 text boxes, a dropdown, a yes or no, and 2 file uploads. I already know most of it."), x.said.at(-1)!.line);
+  await wait(() => x.said.some((s) => s.line.startsWith("12 things")));
+  ok("8 apply: \"What do I have to fill in?\" is told from the form's own count", x.said.some((s) => s.line === `12 things: 8 text boxes, a dropdown, a yes or no, and 2 file uploads. I already know most of it. ${T.askAgain("apply/go")}`), x.said.at(-1)!.line);
   T.heard("Okay, let's apply for this one.", x.d); // typed: the same way in, with no key held
   await heardLine(x, "apply/fill");
   ok("8 apply: typed words in another wording start the filling, with no model", calls().length === n0 && x.cards["apply/fill"][0].role === "Applier");
   await new Promise((r) => setTimeout(r, 80)); step("apply/fill", "apply/filled");
   await heardLine(x, "change/");
-  await x.say("Make a feature that takes the AI signs out.");
+  await x.say("Remove the AI-sounding words.");
   await wait(() => at() === "change/two");
   ok("8 change: the words for the tool go to its second half", at() === "change/two", at());
   step("change/two", "yours/t4"); await heardLine(x, "yours/t4");
@@ -255,15 +256,14 @@ const heardLine = (x: Run, key: string, n = 1) => wait(() => x.said.filter((s) =
   await x.say("Something of my own.");
   await heardLine(x, "start/pick");
   ok("8 start: \"Something of my own\" goes on to the picks", at() === "start/pick" && T.leading() === false, at());
-  const FJ = await import("../src/first-job.ts");
-  for (const t of ["Let's apply to a program.", "Fix something small.", "What's the weather?"])
-    ok(`8 start: ${JSON.stringify(t)} goes to ${FJ.wants(t) ? "the job" : "the normal Aide"}, as first-job.ts says`, (T.route(t)?.kind === "job") === FJ.wants(t), JSON.stringify(T.route(t)));
+  for (const t of ["Let's apply to a program.", "Fix something small.", "What's the weather?", "How do I set up Supabase?"])
+    ok(`8 start: ${JSON.stringify(t)} goes to the normal Aide: no three starts, no small-step job`, T.route(t) === null, JSON.stringify(T.route(t)));
   ok("8 start: no task of the earlier first run starts from words", T.route("Build me a bakery website")?.kind !== "task" && x.jobs.length === 0);
   ok("8 start: the page goes to the job, back to the picks and to its end, in any order", card.startView("job") && at() === "start/job" && card.line() === "" && card.startView("pick") && at() === "start/pick" && card.startView("job") && card.startView("end") && at() === "start/end" && card.startView("pick"), at());
   ok("8 start: a view that is not of this step is refused", card.startView("t1") === false && at() === "start/pick");
   card.startView("done"); await wait(() => x.looks.at(-1) === ""); x.stop();
   ok("8: 'finish' ends the first run, and the card's first-run things are taken away", at() === "done" && x.looks.at(-1) === "" && T.stage() === "done" && card.startView("pick") === false, at());
-  const order = ["voice/", "voice/mic", "voice/speech", "name/", "see/", "see/fish", "see/sodo", "project/", "project/programs", "apply/", "change/", "yours/t4", "yours/center", "start/pick"];
+  const order = ["voice/", "voice/mic", "voice/speech", "name/", "see/", "see/fish", "see/sodo", "project/", "project/kit", "apply/go", "apply/facts", "apply/skill", "change/", "yours/t4", "yours/center", "start/pick"];
   const seenAt = order.map((k) => x.places.indexOf(k));
   ok("8: the steps came in the walk's order", seenAt.every((v, i) => v >= 0 && (!i || v > seenAt[i - 1])), JSON.stringify(x.places));
   const mine = calls().slice(before);
@@ -294,7 +294,7 @@ for (const [t, want] of [["What do I have to fill in?", true], ["what do i need 
   ok(`asks: ${JSON.stringify(t)} → ${want}`, T.saysAsks(t) === want);
 for (const [a, want] of [[{ total: 12, text: 8, dropdown: 1, yesno: 1, file: 2 }, "12 things: 8 text boxes, a dropdown, a yes or no, and 2 file uploads."], [{ total: 1, text: 1, dropdown: 0, yesno: 0, file: 0 }, "1 thing: a text box."], [undefined, "Text boxes, a dropdown, a yes or no, and file uploads."]] as const)
   ok(`count: ${want}`, card.asksLine(a) === want, card.asksLine(a));
-for (const [t, want] of [["Make a tool that finds AI-sounding words.", true], ["make a tool that finds a.i. sounding words", true], ["Build a tool to find those words", true], ["Add a feature to remove the AI signals.", true], ["add the feature to remove AI signals", true], ["Remove the long dashes", true], ["Can you get rid of the AI signals?", true], ["Add a feature to remove the eye signals", true], ["What is an AI signal?", false], ["Don't remove anything", false], ["Play some music", false]] as const)
+for (const [t, want] of [["Remove the AI-sounding words.", true], ["Find AI-sounding words.", true], ["Make a tool that finds AI-sounding words.", true], ["make a tool that finds a.i. sounding words", true], ["Build a tool to find those words", true], ["Add a feature to remove the AI signals.", true], ["add the feature to remove AI signals", true], ["Remove the long dashes", true], ["Can you get rid of the AI signals?", true], ["Add a feature to remove the eye signals", true], ["What is an AI signal?", false], ["Don't remove anything", false], ["Play some music", false]] as const)
   ok(`change: ${JSON.stringify(t)} → ${want}`, T.saysChange(t) === want);
 for (const [t, want] of [["Underline them", "underline"], ["Color the words", "color"], ["Don't color them, underline", "underline"], ["Highlight, not underline", "color"], ["You choose", "any"], ["Make them bold", "other"]] as const)
   ok(`mark: ${JSON.stringify(t)} → ${want}`, T.markOf(t) === want, T.markOf(t));
@@ -312,7 +312,7 @@ const at1 = async (state: any, ...said: string[]) => { const x = start(); page({
   r = await at1({ step: "build", view: "ask" }); await r.x.say("Color the words."); await heardLine(r.x, "build/chose");
   ok("mark: with color, Aide does not say underline", r.x.said.at(-1)!.line === T.LINES.color && card.step()!.mark === "color", r.x.said.at(-1)!.line); r.x.stop();
   r = await at1({ step: "apply", view: "go" }); await r.x.say("Play some music"); await r.x.say("Bananas"); 
-  ok("apply: words that do not fit, twice: the ask once, then one calm line; no model", r.x.said.slice(-2).map((s) => s.line).join(" | ") === `${card.lineOf("apply", "go")} | ${T.LINES.tryAgain}` && card.step()!.missed === 2, r.x.said.slice(-2).map((s) => s.line).join(" | "));
+  ok("apply: words that do not fit, twice: the ask once, then one calm line; no model", r.x.said.slice(-2).map((s) => s.line).join(" | ") === `${T.askAgain("apply/go")} | ${T.LINES.tryAgain}` && card.step()!.missed === 2, r.x.said.slice(-2).map((s) => s.line).join(" | "));
   await r.x.say("Skip this step."); ok("apply: 'skip' moves on", at() === "change/", at()); r.x.stop();
   r = await at1({ step: "apply", view: "go" }); await r.x.say("Let's apply this."); await heardLine(r.x, "apply/fill");
   ok("apply: asking to apply straight away is fine too, and skips the count", !r.x.said.some((s) => s.at === "apply/asks"), JSON.stringify(r.x.places)); r.x.stop();

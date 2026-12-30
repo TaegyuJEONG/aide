@@ -36,10 +36,11 @@
    "say": "Next, let me see your screen, so we can look at things together.",
    "views": {
     "ax": "It takes two switches. The first lets me read and click. Click Open System Settings, and turn on Aide.",
-    "scr": "The second lets me see. Click Open System Settings, turn on Aide, then Quit and Reopen.",
+    "scr": "The second lets me see. Click Open System Settings, and turn on Aide.",
+    "reopen": "That's on. Now click Quit and Reopen, and I'll be right back.",
     "fish": "I'm back. Let's check my eyes. What do you see?",
     "sodo": "Me too. A black ink fish.",
-    "esc": "When you don't need me, press Escape. To bring me back, hold the right Command key or click the pen. Try it.",
+    "esc": "When you don't need me, click my card and press Escape. To bring me back, hold the right Command key and say: I did it. Or click the pen and type it.",
     "back": "",
     "ready": "Okay, we're ready. I can see what you see, remember what you tell me, and act for you across your Mac."
    },
@@ -62,17 +63,12 @@
   },
   {
    "id": "project",
-   "name": "Program Apply",
+   "name": "How Aide works",
    "say": "So, how do I do all that? Let me show you in Command Center. It's my control room: what I can reach, what I remember, and what you can ask me to do.",
    "views": {
-    "sources": "Let's start here. I use your Claude Code as my brain. So the services you connected there, like your mail or calendar, are here for me, too.",
+    "sources": "Let's start here. I use your Claude Code as my brain. So the services you connect there, like your mail or calendar, are here for me, too.",
     "mem": "I brought your Claude Code memory as well. That's the instructions you wrote for each project, and what it learned along the way.",
     "own": "On top of that, I keep my own. A journal of what we do together, even outside Claude Code, like on Reddit or LinkedIn. And what you tell me about yourself, like your name and your taste.",
-    "ask": "Okay. So, what exactly can you do with me?",
-    "built": "The best way to understand me is to use me. So I built a project you can try right now, called Program Apply.",
-    "programs": "The best way to understand me is to use me. So I built a project you can try right now, called Program Apply. It applies to startup programs. Say: Let's apply this.",
-    "memory": "To write an application, I need to know the startup. This one is made up: Kilnbook, run by Lena. Later, you'll put yours here instead.",
-    "skills": "And this is how you start it. When an application form is open, you just say: Let's apply this. Let's try it on a Y Combinator form.",
     "tree": "Your agents. What you asked, and who did it.",
     "kit": "And when you do something often, you don't have to explain it every time. You say a few words, and I do the steps."
    },
@@ -84,10 +80,12 @@
    "say": "",
    "views": {
     "asks": "[asks] I already know most of it.",
-    "go": "The form is open, and I know Lena's startup. So use the skill. Say: Let's apply this.",
-    "fill": "Okay, watch. I see the form, remember the startup, and fill it in.",
+    "go": "Let's try one. This is a Y Combinator application, open in my browser. Hold the right Command key, and say: Apply to this for me.",
+    "fill": "Look. I called one of my agents, the Applier. It reads each question, finds the answer in my memory, and fills it in. The startup here is made up. It's called Kilnbook.",
     "filled": "Done. I stop here, because only you press Submit.",
-    "own": "I work in my own browser, not in yours. Your saved cards and logins stay in yours."
+    "own": "I work in my own browser, not in yours. Your saved cards and logins stay in yours.",
+    "facts": "Here's where those answers came from. In Settings, under Memory, is what I know about Kilnbook. You tell me once, and I use it in every form.",
+    "skill": "And here's what I do when you say: Let's apply this. I find the open form, and check that you haven't applied yet. Then I call the Applier. It matches each question to my memory, fills in the form, and leaves blank what I don't know. You check it, and you press Submit."
    },
    "example": true,
    "cues": {
@@ -106,10 +104,13 @@
      "yours": "not in yours",
      "cards": "Your saved cards"
     },
-    "fill": {
-     "screen": "see the form",
-     "memory": "remember the startup",
-     "browser": "fill it in"
+    "skill": {
+     "s0": "I find the open form",
+     "s1": "check that you",
+     "s3": "Then I call",
+     "s4": "It matches",
+     "s5": "fills in the form",
+     "s6": "You check it"
     }
    },
    "noname": {
@@ -119,12 +120,12 @@
   {
    "id": "change",
    "name": "Your change",
-   "say": "Before you do, look at this answer. It sounds like AI. So let's build a tool that catches that. Say: Find AI-sounding words.",
+   "say": "Here's the best part: you can change me to fit your needs. Say you want to add a tool that removes what sounds like AI, like this answer. Just hold the Command key and say: Remove the AI-sounding words.",
    "views": {
-    "two": "Okay. Two agents are building it for you now."
+    "two": "Look. I called the Designer and the Coder by myself, and they're on it."
    },
    "example": true,
-   "hear": "Find AI-sounding words."
+   "hear": "Remove the AI-sounding words."
   },
   {
    "id": "build",
@@ -143,11 +144,11 @@
    "name": "Tour of the change",
    "say": "",
    "views": {
-    "ready": "I can show you what changed, right on your screen. Click Tour.",
+    "ready": "They're done. Hear reads you a report, and Tour shows the change on your screen. Click Tour.",
     "t1": "The Coder finds the AI signals. There are three in this answer.",
     "t2": "The Designer underlined each one, the way you chose.",
     "t3": "Press Fix on this one.",
-    "t4": "They're done, and here's your new button. Press Fix all.",
+    "t4": "And this fixes them all at once. Now press your new button: Fix all.",
     "gone": "Fixed. You asked, my agents built it, and now the tool is yours.",
     "center": "Lena makes it in time. You asked, the agents did the work, and you decided."
    },
@@ -159,7 +160,7 @@
    "name": "Your first real job",
    "say": "",
    "views": {
-    "pick": "That was my example. Now, something of yours. Make this one yours, continue your project, or build on top of me?",
+    "pick": "Setup is done. Now ask me or give me a task, like in Claude Code, but by voice. When needed, I'll look at your screen, use what I remember about you and your project, and do the work. Which project shall we open?",
     "job": "",
     "end": ""
    }

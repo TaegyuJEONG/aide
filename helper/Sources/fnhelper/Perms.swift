@@ -86,12 +86,22 @@ enum Perms {
         let open = firstRun()
         switched(on: seen && !had && own.accessibility, screen: own.screen, open: open)
         closeAsked()
-        SwitchLabel.shared.follow(own.accessibility && !state.screen && open?["step"] as? String == "see" && open?["view"] as? String == "scr")
+        SwitchLabel.shared.follow(guide(open))
         guard !looking, !(own.accessibility && own.screen), lookedAt == .distantPast || (watching() && Date().timeIntervalSince(lookedAt) >= 1.5) else { return }
         looking = true
         work.async {
             let s = PermCheck.look()
             DispatchQueue.main.async { looking = false; lookedAt = Date(); took(s) }
+        }
+    }
+
+    /// The switch the guide on screen is for: 1 Accessibility, 2 Screen Recording, 0 none
+    static func guide(_ open: [String: Any]?) -> Int {
+        guard open?["step"] as? String == "see" else { return 0 }
+        switch open?["view"] as? String ?? "" {
+        case "ax": return state.accessibility ? 0 : 1
+        case "scr", "reopen": return state.screen ? 0 : 2
+        default: return 0
         }
     }
 
@@ -103,6 +113,9 @@ enum Perms {
         if s.screen && !PermCheck.own().screen && !lateScreen() { s.screen = false; s.screenWaits = true }
         let gone = (screen: state.screenRefused && !s.screenRefused && !s.screen,
                     accessibility: state.accessibilityRefused && !s.accessibilityRefused && !s.accessibility)
+        if let old = firstOld(s) { return renew(old, s) }
+        if misplaced == .screen, !s.screen { s.screenRefused = true }
+        if misplaced == .accessibility, !s.accessibility { s.accessibilityRefused = true }
         clean = gone.screen || gone.accessibility ? clean + 1 : 0
         if clean == 1 { s.screenRefused = s.screenRefused || gone.screen; s.accessibilityRefused = s.accessibilityRefused || gone.accessibility }
         state = s
@@ -110,6 +123,56 @@ enum Perms {
         guard clean == 2 else { return }
         clean = 0
         if gone.accessibility { request("accessibility") } else if gone.screen { request("screen") }
+    }
+
+    // Leftovers of an earlier Aide are cleared here, once per list, so the user meets a fresh row with a switch that works.
+    // If that does not help, the page says what to do by hand, as before ("..._refused").
+    private static var renewed = Set<PermCheck.Service>(), askedNow = Set<PermCheck.Service>()
+    private static var misplaced: PermCheck.Service?     // still saved under another app's id after a second try
+    static var savedAfter = 3.0                          // the entry is in the log at once; the log itself comes a little late
+    private static func firstOld(_ s: PermCheck.State) -> PermCheck.Service? {
+        guard watching() else { return nil }
+        if s.accessibilityRefused && !renewed.contains(.accessibility) { return .accessibility }
+        return s.screenRefused && !renewed.contains(.screen) ? .screen : nil
+    }
+    /// This app's own entry was made for an earlier build: take it out, and ask again if the user is already at that switch
+    private static func renew(_ old: PermCheck.Service, _ s: PermCheck.State) {
+        renewed.insert(old)
+        looking = true
+        work.async {
+            let done = PermCheck.dropOwn(old)
+            DispatchQueue.main.async {
+                looking = false; lookedAt = Date()
+                guard done else { return took(s) }
+                PermCheck.cleanSince = Date()
+                let view = firstRun()?["view"] as? String ?? ""
+                if askedNow.contains(old) || (reopened && view == (old == .screen ? "scr" : "ax")) { askList(old, again: true) }
+            }
+        }
+    }
+    /// Ask macOS for one of the two lists, then look under whose id it saved the entry. The pop-up helper is ended before the
+    /// first ask, unless one of its boxes is up, and once more if the entry still went to another app.
+    private static var forgot = false
+    private static func askList(_ list: PermCheck.Service, again: Bool = false, lastTry: Bool = false) {
+        let what = list == .screen ? "screen" : "accessibility"
+        if !forgot && !promptUp() { forgot = true; PermCheck.forgetPlaces() }
+        askedNow.insert(list)
+        misplaced = nil
+        let at = Date()
+        request(what)
+        if again { showList(what, pressed: false) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + savedAfter) {
+            work.async {
+                let text = PermCheck.log(Int(Date().timeIntervalSince(at)) + 1) ?? ""
+                guard PermCheck.savedElsewhere(list, in: text) else { return }
+                DispatchQueue.main.async {
+                    guard !(list == .screen ? state.screen || state.screenWaits : state.accessibility) else { return }
+                    if lastTry { misplaced = list; return }
+                    PermCheck.forgetPlaces()
+                    askList(list, again: true, lastTry: true)
+                }
+            }
+        }
     }
 
     /// Screen Recording is on, but this process still says no: macOS wants the app restarted, and its own box offers "Quit &
@@ -120,8 +183,14 @@ enum Perms {
     static var restartedAt = Date.distantPast
     static var quit: () -> Void = { exit(0) }
     static let lateAfter = 25.0   // long enough to read the Mac's own "Quit & Reopen" box
+    static let afterBox = 5.0
+    /// A "Quit & Reopen" box is on screen, the Mac's or Aide's own (SwitchLabel): only then Aide asks for that button, as a step of its own
+    static var reopenBox = false
+    static func box(_ up: Bool) { if up != reopenBox { reopenBox = up; write() } }
     private static func lateScreen() -> Bool {
         if Date().timeIntervalSince(restartedAt) < 600 { return true }
+        // the box is still up, and Aide is asking for its button: never go away under it. Closed with "Later": soon after
+        if reopenBox { lateSince = Date().addingTimeInterval(afterBox - lateAfter); return false }
         let since = lateSince ?? Date()
         lateSince = since
         guard Date().timeIntervalSince(since) >= lateAfter, !fnDown else { return false }
@@ -131,12 +200,15 @@ enum Perms {
         return false
     }
 
+    /// "Quit & Reopen" pressed in Aide's own box or on the page: only when the switch really is on. The engine starts Aide again
+    static func reopenNow() { if state.screenWaits { restartedAt = Date(); write(); quit() } }
+
     /// "at" is when an answer last changed, or when this app started: the welcome page tells from it that Aide came back
     private static var answers = "", answersAt = ""
     static func write() {
         var now: [String: Any] = ["accessibility": state.accessibility, "screen": state.screen,
                                   "accessibility_refused": state.accessibilityRefused, "screen_refused": state.screenRefused,
-                                  "screen_waits": state.screenWaits,
+                                  "screen_waits": state.screenWaits, "reopen_box": reopenBox,
                                   "microphone": mic(), "speech": speech()]
         let a = (try? JSONSerialization.data(withJSONObject: now, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
         if a != answers { answers = a; answersAt = iso.string(from: Date()) }
@@ -164,11 +236,10 @@ enum Perms {
         write()
         guard let when = iso.date(from: at), Date().timeIntervalSince(when) < 60 else { return }
         // "Quit and reopen Aide" on the welcome page: only when the switch really is on
-        if what == "reopen" { if state.screenWaits { restartedAt = Date(); write(); quit() }; return }
+        if what == "reopen" { reopenNow(); return }
         let list = what == "accessibility" || what == "screen"
         if list { watchUntil = Date().addingTimeInterval(600); lookedAt = .distantPast }
-        request(what)
-        if list { showList(what, pressed: o["open"] as? Bool ?? false) }
+        if list { askList(what == "screen" ? .screen : .accessibility); showList(what, pressed: o["open"] as? Bool ?? false) } else { request(what) }
     }
 
     /// The list in System Settings. After a press on the page's button it opens at once. When Aide asks on its own, the Mac's
@@ -190,6 +261,10 @@ enum Perms {
     static var tidy: () -> Void = {
         if let a = NSWorkspace.shared.frontmostApplication, a.bundleIdentifier == "com.apple.systempreferences" { a.hide() }
     }
+    /// Out of the way for Aide's own "Quit & Reopen" box, also when another window is in front. The Mac's box hangs on it and goes too
+    static var hideSettings: () -> Void = { NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first?.hide() }
+    /// The switch was just seen on: ask a new process now, not at the next turn
+    static func lookSoon() { lookedAt = .distantPast }
     private static var seen = false, tidiedBack = false, escFor = "", escAsked = ""
     /// What follows a switch turning on, and the step that closes Aide
     static func switched(on accessibility: Bool, screen: Bool, open: [String: Any]?) {
@@ -199,11 +274,12 @@ enum Perms {
             if step == "see" { tidy() }
         }
         // back after "Quit & Reopen": the list it was pressed in may still be in front
-        if !seen && screen && step == "see" && ["scr", "fish"].contains(view) && !tidiedBack { tidiedBack = true; tidy() }
+        if !seen && screen && step == "see" && ["scr", "reopen", "fish"].contains(view) && !tidiedBack { tidiedBack = true; tidy() }
         seen = true
-        // the step "press Escape": the card takes the keyboard itself, so Escape works without a click first
+        // the step "press Escape": the card is open and waits for the click. The keyboard stays with the app the user is in
         let at = "\(step)/\(view)"
-        if at != escFor { escFor = at; if at == "see/esc" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Overlay.shared.takeKeys() } } }
+        Overlay.shared.escStep(at == "see/esc")
+        if at != escFor { escFor = at; if at == "see/esc" { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Overlay.shared.standReady() } } }
     }
     /// Escape pressed in the welcome page (cc/firstrun.py): the card is closed from here
     static func closeAsked() {

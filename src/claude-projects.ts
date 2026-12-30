@@ -56,6 +56,21 @@ function* firstLines(file: string, n: number): Generator<string> {
   } finally { closeSync(fd); }
 }
 
+/** The project a chat's folder belongs to: its Git repository (a worktree counts as the repository it came from), so
+ *  subfolders and worktrees are not projects of their own. Outside a repository, and when the home folder is one: the
+ *  folder. The same rule as command-center cc/firstrun.py `_project`. */
+function projectOf(cwd: string): string {
+  for (let d = cwd; d !== homedir() && d !== dirname(d); d = dirname(d)) {
+    const g = join(d, ".git");
+    try {
+      if (statSync(g).isDirectory()) return d;
+      const to = readFileSync(g, "utf8").split("gitdir:")[1]?.trim() ?? "", at = to.indexOf("/.git/worktrees/");
+      return at >= 0 ? to.slice(0, at) : d;
+    } catch {}
+  }
+  return cwd;
+}
+
 /** Every folder Claude Code worked in on this Mac, most recently used first, read from ~/.claude/projects the way the
  *  welcome page does (command-center cc/firstrun.py `_found`): the real folder is the cwd a chat records. Aide's own home,
  *  throwaway folders and folders no longer on the Mac are left out. The switches file is written only once a switch is
@@ -84,10 +99,14 @@ export function found(aideHome?: string, skip = new Set<string>()): { slugs: str
       if (cwd) break;
     }
     if (!cwd) continue;
+    if (own.some((o) => resolve(cwd) === o || resolve(cwd).startsWith(o + "/"))) continue;
+    cwd = projectOf(cwd);
     const p = resolve(cwd);
     if (own.some((o) => p === o || p.startsWith(o + "/"))) continue;
+    if (p.startsWith(homedir() + "/") && p.slice(homedir().length).includes("/.")) continue; // a tool's hidden work folder
     try { if (!statSync(p).isDirectory()) continue; } catch { continue; }
-    if (!p.startsWith(homedir() + "/") && /^\/(private\/)?(var|tmp)\//.test(p)) continue;
+    if (!p.startsWith(homedir() + "/") && /^\/(private\/)?(var|tmp)(\/|$)/.test(p)) continue;
+    if (p.includes("/Claude/scratch-workspaces/")) continue; // a Claude app session with "No folder": not a project
     const row = by.get(cwd) ?? { slugs: [], last: 0, latest: "" };
     row.slugs.push(d);
     if (chats[0].t > row.last) { row.last = chats[0].t; row.latest = join(root, d, chats[0].f); }

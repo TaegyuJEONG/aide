@@ -1,15 +1,33 @@
 {
  "_note": "The first run's guide bar (cc/first-nav.js). stops = the places Back, Next and the time left count by, in the order of the walk; has = places (or whole steps) inside each; sec = how long it takes, in seconds (measured; a tester needed 7 minutes for the whole). Read by cc/firstrun.py and src/first-run-card.ts.",
  "parts": ["Permission", "Practice", "Build your own"],
+ "_subs": "The bar's second row: the smaller steps of the part in progress (has = step/view, or a whole step), in the order of the walk.",
+ "subs": [
+  [
+   {"name": "Voice", "has": ["voice"]},
+   {"name": "Name", "has": ["name"]},
+   {"name": "Screen access", "has": ["see/", "see/ax", "see/scr", "see/reopen"]},
+   {"name": "Screen check", "has": ["see/fish", "see/sodo"]},
+   {"name": "Keys", "has": ["see/esc", "see/back", "see/ready"]}
+  ],
+  [
+   {"name": "Command Center", "has": ["project"]},
+   {"name": "YC form", "has": ["apply"]},
+   {"name": "Answers", "has": ["apply/facts", "apply/skill"]},
+   {"name": "Your change", "has": ["change"]},
+   {"name": "Live board", "has": ["build"]},
+   {"name": "Tour", "has": ["yours"]}
+  ]
+ ],
  "stops": [
   {"id": "voice", "part": 0, "at": "voice/", "sec": 30, "has": ["voice"]},
   {"id": "name", "part": 0, "at": "name/", "sec": 40, "has": ["name"]},
-  {"id": "screen", "part": 0, "at": "see/", "sec": 100, "has": ["see/", "see/ax", "see/scr"]},
+  {"id": "screen", "part": 0, "at": "see/", "sec": 100, "has": ["see/", "see/ax", "see/scr", "see/reopen"]},
   {"id": "eyes", "part": 0, "at": "see/fish", "sec": 30, "has": ["see/fish", "see/sodo"]},
   {"id": "keys", "part": 0, "at": "see/esc", "sec": 45, "has": ["see/esc", "see/back", "see/ready"]},
-  {"id": "how", "part": 1, "at": "project/", "sec": 60, "has": ["project/", "project/sources", "project/mem", "project/own", "project/kit"]},
-  {"id": "programs", "part": 1, "at": "project/programs", "sec": 25, "has": ["project/ask", "project/built", "project/programs", "project/memory", "project/skills"]},
-  {"id": "apply", "part": 1, "at": "apply/", "sec": 60, "has": ["apply"]},
+  {"id": "how", "part": 1, "at": "project/", "sec": 60, "has": ["project"]},
+  {"id": "apply", "part": 1, "at": "apply/", "sec": 45, "has": ["apply"]},
+  {"id": "behind", "part": 1, "at": "apply/facts", "sec": 35, "has": ["apply/facts", "apply/skill"]},
   {"id": "change", "part": 1, "at": "change/", "sec": 40, "has": ["change", "build", "yours"]},
   {"id": "start", "part": 2, "at": "start/pick", "sec": 0, "has": ["start", "project/tree", "done"]}
  ]

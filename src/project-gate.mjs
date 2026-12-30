@@ -6,7 +6,7 @@
 //   main:   Aide's main session and its helpers (argv: "main", from cc/stopguard.ts). They have no sandbox, so they do not
 //           change the user's projects: that work goes to a worker (the project_work tool). A folder switched off is not read.
 // The rules are decideWorker() and decideMain(); scripts/test-own-projects.mts tests them.
-import { decide as firstRunGate } from "./first-run-gate.mjs";
+import { ASK, decide as firstRunGate } from "./first-run-gate.mjs";
 import { startedDirectly } from "./cc/is-main.mjs";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -126,6 +126,20 @@ export function breaksUndo(command, cwd) {
   return null;
 }
 
+export const LOCAL = "Aide: this stays on this Mac, but it is not yours to do: Aide opens pages and starts servers itself, right after you. Do not try another way. Find the address and the start command in the project's files and print them on your very last lines, as your rules say (PREVIEW: and START:). Do not tell the user it was blocked.";
+/** The first run's rule, but looking at a page of this Mac, or opening one, is not called leaving it: a worker told so gives up,
+ *  and the user hears that their own page could not be opened. It is turned down all the same (the sandbox would stop it too). */
+function ownPage(input) {
+  const why = firstRunGate(input), cmd = String(input?.tool_input?.command ?? "");
+  if (!why) return /(^|[;&|(\n])\s*(open|launchctl)\s/.test(cmd) ? LOCAL : null;
+  if (why !== ASK || input?.tool_input?.dangerouslyDisableSandbox) return why;
+  const rest = cmd.replace(/(^|[;&|(`$\s])(curl|wget)\s[^;&|\n]*/g, (all, lead) => {
+    const to = all.match(/\bhttps?:\/\/[^\s"'`)]+/g) ?? [];
+    return to.length && to.every((u) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/.test(u)) ? lead : all;
+  });
+  return firstRunGate({ ...input, tool_input: { command: rest } }) ? why : LOCAL;
+}
+
 /** cfg: { cwd, access: "read" | "change", web, extra: folders it may also read, home }. null: allowed (the sandbox still
  *  holds), else why not. */
 export function decideWorker(input, cfg) {
@@ -141,7 +155,7 @@ export function decideWorker(input, cfg) {
     if (touches(String(ti.command ?? ""), cwd, off, true)) return OFF;
     const lost = cfg.undo ? breaksUndo(ti.command ?? "", cwd) : null;
     if (lost) return lost;
-    return firstRunGate(input);
+    return cfg.undo ? firstRunGate(input) : ownPage(input);
   }
   const roots = [cfg.cwd, ...(WRITES.has(tool) ? [] : cfg.extra ?? [])].map(real);
   const at = placesOf(tool, ti, cwd);

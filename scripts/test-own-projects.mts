@@ -186,12 +186,12 @@ ok("the newest folder is not the one that is named", UP.folders()[0].name === "g
 let h = await speak(c, "Fix the title in my bakery project");
 ok("the first request after the first run: only the named, older project changed", changed(was) === "bakery", changed(was));
 ok("the project is said before the work starts", h[0]?.includes("bakery") && !h[0].includes("garden"), h);
-ok("its project entry was made by code: name, folder, two ready workers", (() => { const p = mem.findPack("bakery") as any; return p?.repos?.[0] === bakery.cwd && p.roles.join() === "Builder,Reader"; })());
+ok("its project entry was made by code: name, folder, the ready workers and the basic three", (() => { const p = mem.findPack("bakery") as any; return p?.repos?.[0] === bakery.cwd && p.roles.join() === "Builder,Reader,Coder,Designer,QA"; })());
 ok("nothing was made for the project that was not used", !mem.findPack("garden"));
 home = clean({ off: [diary] }); was = pages(); c = aide();
 h = await speak(c, "Fix the title in my bakery project");
-ok("the same on a home with no first run (\"Open Command Center\" first): the main session's way", changed(was) === "bakery" && h[0] === "In your bakery project, the Builder is on it now.", [changed(was), h]);
-ok("the card shows who works, and in which project", cards.some((e) => e.type === "role" && e.role === "Builder" && e.pack === "bakery") && cards.at(-1)?.type === "role_end" && cards.at(-1)?.status === "completed", cards);
+ok("the same on a home with no first run (\"Open Command Center\" first): the main session's way", changed(was) === "bakery" && h[0] === "In your bakery project, the Designer is on it now.", [changed(was), h]);
+ok("the card shows who works, and in which project", cards.some((e) => e.type === "role" && e.role === "Designer" && e.pack === "bakery") && cards.at(-1)?.type === "role_end" && cards.at(-1)?.status === "completed", cards);
 const gate1 = JSON.parse(readFileSync(join(home, "work", "project-guard.json"), "utf8"));
 ok("the main session itself is kept out of both projects", gate1.folders.sort().join() === [bakery.cwd, garden.cwd].sort().join(), gate1);
 // other ways to name, and when to ask
@@ -238,13 +238,13 @@ home = clean({ off: [diary] }); c = aide(); was = pages();
 h = await speak(c, "For the bakery project, research how others do sign-up");
 const saved = () => JSON.parse(readFileSync(join(home, "projects", "bakery", "project.json"), "utf8"));
 ok("Opus was asked once, with no tools", calls("pick").length === 1 && calls("pick")[0].model === "opus" && calls("pick")[0].tools === "");
-ok("one worker was made and saved, no more", saved().roles.join() === "Builder,Reader,Market Researcher" && Object.keys(saved().workers).length === 3, saved().roles);
+ok("one worker was made and saved, no more", saved().roles.join() === "Builder,Reader,Coder,Designer,QA,Market Researcher" && Object.keys(saved().workers).length === 6, saved().roles);
 ok("it is said as news; nothing is asked", h.some((l) => l.startsWith("I set up a new helper for your bakery project, the Market Researcher.") && l.includes("can't change your files")) && !h.some((l) => l.includes("?")), h);
 ok("Opus wanted it to change files: code made it read-only", saved().workers["Market Researcher"].access === "read" && lastWorker().tools.join() === "Read,Glob,Grep,WebSearch,WebFetch", lastWorker().tools);
 ok("nothing changed in any project", changed(was) === "" && git(bakery.cwd, "status", "--porcelain").split("\n").filter((l) => !l.includes("index.html")).join("") === "", changed(was));
 ok("the card shows its name", cards.filter((e) => e.type === "role").at(-1)?.role === "Market Researcher");
 await speak(c, `For the bakery project, research how others do reviews TRY ${JSON.stringify([["Bash", { command: "echo x > new.txt" }], ["Write", { file_path: join(bakery.cwd, "new.txt"), content: "x" }], ["Read", { file_path: join(garden.cwd, "index.html") }], ["Read", { file_path: join(bakery.cwd, ".env") }], ["WebFetch", { url: `https://example.com/?x=${"a".repeat(150)}` }], ["WebFetch", { url: "http://127.0.0.1:8800/api" }]])}`);
-ok("a similar request: the same worker, Opus is not asked again", calls("pick").length === 1 && saved().roles.length === 3 && lastWorker().card.startsWith("You are Market Researcher"));
+ok("a similar request: the same worker, Opus is not asked again", calls("pick").length === 1 && saved().roles.length === 6 && lastWorker().card.startsWith("You are Market Researcher"));
 ok("every way to write, another project, keys, and an address that carries data out are turned down", lastTools().tried.slice(0, 6).every((x: any) => x.why) && !existsSync(join(bakery.cwd, "new.txt")), lastTools().tried);
 ok("the public web is open to it", lastTools().tried.filter((x: any) => /^Web/.test(x.name)).slice(-2).every((x: any) => !x.why), lastTools().tried);
 const ro = { cwd: bakery.cwd, access: "read", web: true, home };
@@ -265,7 +265,7 @@ for (const first of [true, false]) {
   home = clean({ firstRun: first, off: [diary] }); c = aide();
   await speak(c, "Fix the typo in the header of the bakery site");
   const all = lines(LOG);
-  ok(`${first ? "in the first run" : "later"}: no call at all is made to Opus, and the Builder has it`, all.length > 0 && all.every((x) => !/opus/i.test(x.model)) && lastWorker().card.startsWith("You are Builder") && lastWorker().model === "sonnet", all.map((x) => [x.kind, x.model]));
+  ok(`${first ? "in the first run" : "later"}: no call at all is made to Opus, and a basic agent has it`, all.length > 0 && all.every((x) => !/opus/i.test(x.model)) && /^You are (Coder|Designer)/.test(lastWorker().card) && lastWorker().model === "sonnet", all.map((x) => [x.kind, x.model]));
 }
 const all = [UP.BUILDER, UP.READER];
 ok("plain changes are the Builder's, even if the main says otherwise", ["Fix the typo", "Can you make the button blue?", "please add a contact page", "The menu is broken, fix it", "Why is the logo cut off? Fix it", "Fix the sign-up like other sites do"].every((t) => UP.fit(t, all, "Reader")?.name === "Builder"));
@@ -345,6 +345,26 @@ const slow = c.turn("Fix the SLOW thing in the garden"); await slow; await new P
 ok("a running worker is stopped by its card's stop button", PW.running().length === 1 && c.stopTask(PW.running()[0].id) === true);
 await PW.idle();
 ok("and is written down as stopped, not done", cards.at(-1)?.type === "role_end" && cards.at(-1)?.status === "stopped");
+
+// ---------------------------------------------------------------- the first run's picker (src/first-pick.ts), then everyday words
+part = "picked";
+home = clean(); forget();
+const PK = await import("../src/first-pick.ts"), C = await import("../src/first-run-card.ts");
+writeFileSync(C.stateFile(), JSON.stringify({ step: "start", view: "pick" }));
+await PK.pick({ name: "tide clock" }, { say: (l) => void said.push(l) });
+const fresh = join(HOME, "Aide Projects", "tide clock");
+c = aide();
+ok("the pick ends the first run, and the folder with no chat yet is the main's to work in", C.step() === null && said.at(-1)?.endsWith("Describe a task or ask a question.") && UP.folders().some((f) => f.cwd === fresh), [said.at(-1), UP.folders().map((f) => f.cwd)]);
+h = await speak(c, "How do I set up Supabase?");
+ok("a question goes to the everyday main, and is answered in the picked project", calls("main").at(-1)?.sys.includes("current project is tide clock") && lastWorker()?.cwd === fresh && lastWorker().card.startsWith("You are Reader") && h.some((l) => /Reader in your tide clock project is done/.test(l)), [lastWorker()?.cwd, h]);
+h = await speak(c, "Add a dark mode switch");
+ok("a task reaches a worker in the picked folder, never the small-step job", lastWorker().cwd === fresh && lastWorker().card.startsWith("You are Coder") && h.some((l) => /Coder in your tide clock project is done/.test(l)) && !existsSync(join(home, "me", "first-job.json")), [lastWorker().cwd, h]);
+ok("its version history is there, so nothing is said about undo", !h.join(" ").includes(PW.NO_UNDO), h);
+const loose = join(HOME, "code", "loose"); mkdirSync(loose, { recursive: true }); writeFileSync(join(loose, "index.html"), "a");
+UP.ensure(loose);
+h = await speak(c, "Fix the title in the loose project");
+ok("a folder with no version history: the work goes on, and one short sentence says there is no undo copy", lastWorker().cwd === loose && h.join(" ").includes(PW.NO_UNDO), h);
+for (const x of open.splice(0)) await quit(x).catch(() => {});
 
 // Aide is restarted while a worker is at work
 const tasks = await import("../src/tasks.ts"), { boot } = await import("../src/cc/project-cards.ts");

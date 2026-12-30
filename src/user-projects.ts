@@ -19,6 +19,16 @@ export type Entry = { id: string; name: string; cwd: string; workers: Worker[]; 
 export const BUILDER: Worker = { name: "Builder", job: "Makes and fixes things in this project's files.", access: "change", from: "ready" };
 export const READER: Worker = { name: "Reader", job: "Looks through this project's files and answers questions about it. Changes nothing.", access: "read", from: "ready" };
 const READY = [BUILDER, READER];
+/** The three agents every new project starts with. More are added when a job needs one, or when the user asks */
+export const BASIC: Worker[] = [
+  { name: "Coder", job: "Builds and fixes things, one step at a time.", access: "change", words: [] },
+  { name: "Designer", job: "Makes it look good and easy to use.", access: "change", words: ["design", "look", "looks", "color", "colour", "font", "spacing", "layout", "style", "bigger", "smaller", "title", "prettier"] },
+  { name: "QA", job: "Checks the work when you ask, and says what could break.", access: "read", words: ["check", "review", "qa", "test", "break"] },
+];
+export function withBasic(e: Entry): Entry {
+  if (e.ours) for (const w of BASIC) e = addWorker(e, { ...w, team: true });
+  return e;
+}
 
 const read = <T>(f: string, d: T): T => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return d; } };
 function write(f: string, v: unknown) {
@@ -33,7 +43,9 @@ function write(f: string, v: unknown) {
 export type Choice = { at: string; text: string; job: string; role: string; among: string[]; first?: boolean };
 type State = { used?: Record<string, number>; sessions?: Record<string, string>; choice?: Choice | null;
   /** files a worker changed and nobody saved yet, with what is in them: Aide's own work, not the user's unsaved work */
-  left?: Record<string, Record<string, string>> };
+  left?: Record<string, Record<string, string>>;
+  /** the project the user picked on the first run's last page; currentNew: the open main session has not been told yet */
+  current?: string; currentNew?: boolean };
 export const stateFile = () => join(P.meDir(), "project-work.json");
 export const state = (): State => read<State>(stateFile(), {});
 export const patch = (p: Partial<State>) => write(stateFile(), { ...state(), ...p });
@@ -124,7 +136,11 @@ const folderName = (cwd: string) => (cwd === homedir() ? "Home folder" : basenam
  *  it holds every other project, so it is worked in only when it is named or is the only one. */
 export function folders(): Folder[] {
   const u = state().used ?? {}, all = metas();
-  return onFolders(P.AIDE_HOME()).map((f) => {
+  const chats = onFolders(P.AIDE_HOME());
+  // one Aide made or copied has no Claude Code chat yet, and is a project all the same
+  const fresh = all.flatMap(({ meta }) => (isOurs(meta) && typeof meta.repos?.[0] === "string" ? [meta.repos[0] as string] : []))
+    .filter((cwd) => !chats.some((f) => f.cwd === cwd) && existsSync(cwd) && !isOff(cwd)).map((cwd) => ({ cwd, name: folderName(cwd), last: 0, latest: "" }));
+  return [...chats, ...fresh].map((f) => {
     const meta = metaOf(f.cwd, all)?.meta, shown = String(meta?.name ?? f.name);
     return { cwd: f.cwd, name: shown, names: [...new Set([f.name, shown, ...((meta?.aliases ?? []) as string[])])], last: Math.max(f.last, u[f.cwd] ?? 0), latest: f.latest };
   }).sort((a, b) => Number(a.cwd === homedir()) - Number(b.cwd === homedir()) || b.last - a.last);
@@ -241,6 +257,8 @@ export function answerTo(text: string, among: string[]): Folder | null {
 const POLITE = /^(?:\s*(?:hey|hi|ok(?:ay)?|so|well|aide|please|now|then|also|and|can you|could you|would you|will you|i want you to|i(?:'d| would) like you to|i need you to|i want to|let's|help me(?: to)?|go(?: ahead)?(?: and)?)[\s,]+)+/i;
 const DO = "fix|change|add|remove|delete|build|make|create|update|rename|replace|move|write|edit|implement|improve|clean|refactor|install|translate|redesign|style|color|colour|set up|put|turn|correct|finish|undo|revert|save|push|publish|deploy|send|run|test|hide|center|centre|align|resize|swap|convert|connect|enable|disable|increase|decrease";
 const CHANGE = new RegExp(`\\b(?:${DO})\\b`, "i"), THEN_DO = new RegExp(`(?:[,.;?!]|\\b(?:and|then|please|just))\\s+(?:(?:and|then|please|just)\\s+)*(?:${DO})\\b`, "i");
+// "open the admin page", "check if the server is running and open it": the one who can also run things takes it
+const OPEN = "open|start|restart|launch|stop|see|view|go to|pull up|bring up", OPENS = new RegExp(`^(?:${OPEN})\\b`, "i"), THEN_OPEN = /(?:[,.;?!]|\b(?:and|then))\s+(?:(?:and|then|please|just)\s+)*(?:open|start|restart|launch)\b/i;
 const FIND_OUT = /\b(?:research(?:ing)?|look (?:up|into)|find out|compar(?:e|ing)|competitors?|benchmark|survey|best practices?|how (?:do |does |are |is )?(?:others?|other [\w-]+|companies|big [\w-]+)|(?:look|search|check|see) online|on the (?:web|internet)|inspiration)\b/i;
 const QUESTION = /^(?:what|which|where|who|why|when|how|is|are|does|do|did|has|have|explain|tell me|show me|describe|summari[sz]e|list|check|review|look|read|find|walk me)\b/i;
 
@@ -250,8 +268,8 @@ export function kindOf(text: string): "change" | "research" | "question" | "" {
   const t = text.replace(POLITE, "").trim();
   const c = CHANGE.exec(t)?.index ?? -1, f = FIND_OUT.exec(t)?.index ?? -1;
   if (f >= 0 && (c < 0 || f <= c)) return "research";
-  if (QUESTION.test(t)) return THEN_DO.test(t) ? "change" : f >= 0 ? "research" : "question";
-  return c >= 0 ? "change" : "";
+  if (QUESTION.test(t)) return THEN_DO.test(t) ? "change" : f >= 0 ? "research" : THEN_OPEN.test(t) ? "change" : "question";
+  return c >= 0 || OPENS.test(t) ? "change" : "";
 }
 
 /** The agent the user said yes to whose words these are, of one access */

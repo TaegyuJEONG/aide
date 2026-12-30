@@ -216,10 +216,9 @@ else
 fi
 "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' || fail "The Python that came with Aide does not run on this Mac."
 
-# the built-in example project (Fundraising, made-up founder), only for a home that has no Fundraising data yet.
-# It never overwrites anything: a second run does nothing (command-center/cc/fundraising.py).
-if [ ! -e "$DATA_HOME/projects/fundraising" ]; then
-  (cd "$ROOT/command-center" && "$PY" -m cc.fundraising seed --home "$DATA_HOME" --data "$DATA_HOME/command-center") || say_line "Could not add the Fundraising example. Aide still works."
+# an earlier Aide put a made-up example project in your data: put it aside if you never used it (nothing is deleted)
+if [ -f "$DATA_HOME/projects/fundraising/shared/seeded.json" ]; then
+  (cd "$ROOT/command-center" && "$PY" -m cc.fundraising retire --home "$DATA_HOME" --data "$DATA_HOME/command-center") || say_line "Could not put the old example project aside. Aide still works."
 fi
 
 if [ "${AIDE_SKIP_SPEECH:-}" != "1" ]; then

@@ -7,7 +7,7 @@ work, and does it through Claude Code.
 - **Work in sessions:** each piece of work is a Claude Code session with a one-line journal entry, so "continue" picks up where you left off. Each project keeps its own memory.
 - **See and act:** Aide reads your screen and does web work in background tabs of its own Chrome, not in yours.
 - **Safe by default:** nothing is sent, posted or submitted without your plain "yes", and Aide never pays for anything.
-- **Command Center:** a local page with the welcome steps, what Aide is doing now, your sessions, your memory, and settings (Aide on/off, Restart).
+- **Command Center:** a local page with your work as cards. Settings holds your memory, projects, skills and data sources.
 
 This version is English only.
 
@@ -27,7 +27,7 @@ The installer checks all of this first, before it downloads anything, and lists 
 
 ### From the Claude desktop app
 
-Open the Code tab, pick your home folder as the working folder, and paste this:
+Open the Code tab, start a new session (No folder is fine), and paste this:
 
 ```text
 Install Aide for me: run `git clone https://github.com/TaegyuJEONG/aide.git ~/aide && bash ~/aide/install/install.sh` in the terminal. If the installer lists problems, tell me each one in plain words and what I should do, then stop. Do not change anything else on my Mac.
@@ -41,7 +41,9 @@ cd aide
 bash install/install.sh
 ```
 
-Command Center opens at the welcome page when it is done. Hold the right Command key and talk.
+Command Center opens at the welcome page when it is done. There Aide asks your name and the permissions it needs, shows
+how it works on a made-up example (nothing is sent, and nothing of the example stays), and then you pick your first
+project. Aide comes with no project of its own.
 
 Your Mac may show notices about python and Node.js running in the background. They are parts of Aide. You can turn them off in Login Items, but Aide needs them to work.
 

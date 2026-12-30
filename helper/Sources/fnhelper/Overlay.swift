@@ -45,6 +45,8 @@ struct RoleItem: Equatable, Identifiable {
     var hearKey = ""        // The queue line of that report: the card gets "Listen now · Skip"
     var hearTour = false    // A report with a walkthrough that passed the check: "Walkthrough · Explain by voice"
     var waiting: Bool { state == "ask" && answer.isEmpty }
+    /// A played card of the first run (src/first-run-card.ts exampleCards): it shows its tools and its report line
+    var isExample: Bool { id.hasPrefix("example-") }
     /// A box with no role or project (Aide itself, such as the thinking agent aide-self:think). Shown on screen as "PM at Aide"
     /// (2026-12-07, the user). The internal name (role "Aide", no pack) is left as is.
     var isSelf: Bool { role == "Aide" && pack.isEmpty }
@@ -305,6 +307,7 @@ final class OverlayState: ObservableObject {
     @Published var steps: [WorkStep] = [] // Steps of work running in the background
     @Published var rec: RecInfo?          // Recording a skill
     @Published var compact = false        // State where only the recording line is left after speech ends
+    @Published var escCard = false        // First run, "press Escape": the card is black and sits under the Mac's notifications
     @Published var mini = false           // Idle: just the brushstroke circle + pencil
     @Published var speed: Double = 1.0    // Speech speed (playback speed button)
     @Published var writing = false        // The writing box is open
@@ -312,6 +315,7 @@ final class OverlayState: ObservableObject {
     @Published var focusTick = 0          // When this changes, put the cursor in the input field
     @Published var shot: String?          // Screen Aide saw for this utterance (screenshot file path)
     @Published var shotImage: NSImage?
+    @Published var shotKeep = false              // Shown open and not folded by itself (first run, the black fish step)
     @Published var shots: [String] = []          // Screens seen during this utterance (grows when the screen changes and is captured again)
     @Published var shotImages: [String: NSImage] = [:]
     @Published var shotIndex = 0                 // Page being viewed now
@@ -455,7 +459,7 @@ struct OrbView: View {
             if let role {
                 GatView(role: role, state: s.mode == "idle" ? "rest" : "think", size: 44)
             } else {
-                EnsoView(mode: s.mode, level: s.level, size: 72, typing: s.writing && !s.draft.isEmpty, white: aideHat, idleTurn: aideHat ? 40 : nil)
+                EnsoView(mode: s.mode, level: s.level, size: 72, typing: s.writing && !s.draft.isEmpty, bare: aideHat, idleTurn: aideHat ? 40 : nil)
             }
         }
             .scaleEffect(1 + bump * 0.12)
@@ -991,7 +995,8 @@ struct OverlayView: View {
                     }
                     roleStatus(r)
                 }
-                if r.unheard && !r.hearKey.isEmpty { HStack { Spacer(minLength: 0); HearButtons(r: r) } }
+                if r.isExample && r.state == "done" { exampleReport(r) }
+                if (r.unheard || r.isExample) && !r.hearKey.isEmpty { HStack { Spacer(minLength: 0); HearButtons(r: r) } }
                 if r.state == "ask" {
                     // Work that ended with a question (2026-12-07): explanation of the situation, the question, two answer buttons. Once answered, the answer shows instead of the buttons
                     askBlock(r).transition(.opacity)
@@ -1000,7 +1005,7 @@ struct OverlayView: View {
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .transition(.opacity)
-                } else if !s.expanded.contains("role-steps-\(r.id)") {
+                } else if !(r.isExample && r.state == "done") && !s.expanded.contains("role-steps-\(r.id)") {
                     // past tool lines are hidden by default; while it works the current one stays. A stopped box shows its last
                     // line, and with "Always show history" a finished one does too
                     if !r.steps.isEmpty && (r.state == "run" || r.state == "fail" || s.historyAlways) {
@@ -1023,6 +1028,24 @@ struct OverlayView: View {
                 }
             }
             .padding(.top, 5) // So that the bottom of the top-edge tab doesn't cover the hat
+    }
+
+    /// A finished example card of the first run: the last tools it used, then its report line, as the walk tells it
+    private func exampleReport(_ r: RoleItem) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if !r.steps.isEmpty && !s.expanded.contains("role-steps-\(r.id)") {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Tools used \u{00b7} \(r.steps.count)").font(.system(size: 10.5, weight: .semibold)).foregroundColor(ink.opacity(0.45))
+                    ForEach(r.steps.suffix(2)) { a in ActionChip(a: a, s: s) }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(0.035)))
+            }
+            if !r.reply.isEmpty {
+                Text(r.reply).font(.system(size: 12, weight: .medium)).foregroundColor(ink.opacity(0.78))
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     /// What straddles the top edge of an open role box: project tab · model · history · collapse · close
@@ -1538,6 +1561,8 @@ struct OverlayView: View {
                     stack.transition(.opacity)
                 }
             }
+            // The whole card turned over: silver becomes black, black words become white
+            .modifier(Inverted(on: s.escCard && !s.mini))
         }
         .tint(ink) // The cursor, text selection and spinner are also black instead of the Mac's accent color
         .padding(.horizontal, 14).padding(.bottom, 18) // So the shadow is not clipped at the window edge
@@ -1580,6 +1605,13 @@ struct OverlayView: View {
         .animation(smooth, value: s.offers)
         .animation(smooth, value: s.inbox)
         .animation(smooth, value: s.resume)
+    }
+}
+
+private struct Inverted: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.colorInvert() } else { content }
     }
 }
 
@@ -2156,14 +2188,21 @@ final class Overlay {
         if let m = escMonitor { NSEvent.removeMonitor(m) }
         escMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in _ = self?.escape(e) }
     }
-    /// The first run's "press Escape": the open card takes the keyboard (the app is not brought to the front)
-    func takeKeys() {
+    /// The first run's "press Escape": the card is open to be clicked. It never takes the keyboard by itself; Escape is
+    /// heard from any app (watchEsc)
+    func standReady() {
         guard panel != nil, !away else { return }
         state.mini = false
         hideWork?.cancel()
         fadeIn(); place()
-        panel?.makeKey()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.panel?.makeKey() }
+    }
+
+    /// A Mac notification shows at the top right of the screen, above every window: the card steps down below it
+    private let escDrop: CGFloat = 130
+    func escStep(_ on: Bool) {
+        guard panel != nil, state.escCard != on else { return }
+        state.escCard = on
+        place()
     }
 
     func pollMyTurn() {
@@ -2218,7 +2257,7 @@ final class Overlay {
     private func userMoved() {
         guard !placing, let p = panel, let screen = stageScreen() else { return }
         let v = screen.visibleFrame
-        anchor = CGPoint(x: p.frame.maxX - v.maxX, y: p.frame.maxY - v.maxY)
+        anchor = CGPoint(x: p.frame.maxX - v.maxX, y: p.frame.maxY - v.maxY + (state.escCard ? escDrop : 0))
     }
 
     /// Pencil: opens the writing box. To type, the window has to receive the keyboard (it does not bring the app to the front)
@@ -2263,7 +2302,9 @@ final class Overlay {
     // MARK: Collapsing
     /// Newly created cards start unfolded: only numbers seen for the first time go into userOpen (BoxScroll.swift newCards)
     private func openNew(_ ids: [String]) {
-        let (fresh, seen) = newCards(ids, seen: UserDefaults.standard.stringArray(forKey: "aide.box.seen"))
+        var (fresh, seen) = newCards(ids, seen: UserDefaults.standard.stringArray(forKey: "aide.box.seen"))
+        // an example card of the first run is new whenever it comes back, also on a Mac that has seen the walk before
+        fresh += ids.filter { id in id.hasPrefix("example-") && !fresh.contains(id) && !state.roles.contains { $0.id == id } }
         UserDefaults.standard.set(seen, forKey: "aide.box.seen")
         if !fresh.isEmpty { state.userOpen.formUnion(fresh) }
     }
@@ -2347,7 +2388,7 @@ final class Overlay {
             else if !fresh.isEmpty { state.shotIndex = list.count - 1; state.shotOpen = true }
         }
         relayout()
-        if !fresh.isEmpty && !shotPinned { scheduleShotCollapse() }
+        if !fresh.isEmpty && !shotPinned && !state.shotKeep { scheduleShotCollapse() }
     }
     private func scheduleShotCollapse() {
         shotCollapse?.cancel()
@@ -2580,7 +2621,7 @@ final class Overlay {
         let a = anchor ?? CGPoint(x: -16, y: -12)
         // The top (input box) is always in the same place: if the content overflows below the screen, do not push the window up.
         // First try collapsing the memo box, and if it still overflows, the window goes only to the bottom of the screen and the boxes below Aide scroll.
-        let top = min(v.maxY + a.y, v.maxY)
+        let top = min(v.maxY + a.y, v.maxY) - (state.escCard ? escDrop : 0)
         // Height available to the boxes below Aide (if the recording line is above, subtract that much). If they overflow, only that part scrolls.
         let room = top - v.minY - (state.rec.map { NSHostingView(rootView: RecBar(rec: $0)).fittingSize.height + boxGap } ?? 0)
         if state.room != room { state.room = room }
@@ -2849,6 +2890,9 @@ final class Overlay {
             if state.sayTo != sayTo { state.sayTo = sayTo }
             if state.sayMs != sayMs { state.sayMs = sayMs }
             if state.sayAt != sayAt { state.sayAt = sayAt }
+            // the first run's black fish step: what Aide saw stays open, with its time
+            let keep = (obj["shotKeep"] as? Bool) ?? false
+            if state.shotKeep != keep { state.shotKeep = keep; if keep { shotCollapse?.cancel() } }
             let shot = obj["shot"] as? String
             if state.shot != shot { state.shot = shot }
             // Screens: when a new one arrives, unfold it for 3 seconds to show it, then fold
